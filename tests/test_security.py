@@ -1,0 +1,163 @@
+"""Secret detection, credential handling (doc 03), and app access (NF-1)."""
+
+import json
+import stat
+
+import pytest
+
+from bta import credentials, db, orchestrator
+from bta.config import agent_and_role, settings
+from bta.sensitive import find_secrets, scrub
+
+
+@pytest.mark.parametrize("prompt", [
+    "Log in with password: hunter2 and create the charge",
+    "my passcode is 1234-abcd",
+    "use api key sk-abcdefghijklmnopqrstuvwxyz123456",
+    "Charge card 4111 1111 1111 1111 for the fee",
+    "SSN 123-45-6789",
+    "TOTP secret: JBSWY3DPEHPK3PXP",
+])
+def test_CR_2_7_prompts_with_secrets_are_rejected_and_not_stored(prompt):
+    with pytest.raises(orchestrator.PromptRejected, match="Credentials screen"):
+        orchestrator.submit(prompt, "alice")
+    assert db.query("SELECT * FROM runs") == []
+
+
+def test_CR_2_7_ordinary_prompts_are_not_flagged():
+    assert find_secrets("Create charges for INV-1002 15.00 dated 10/20/2026 and project OPS-114, total 1234.50") == []
+    assert find_secrets("Reset the password policy notes on the wiki") == []
+
+
+def test_CR_2_2_scrub_redacts_secrets_from_log_text():
+    text = scrub("failed with password: hunter2 for card 4111111111111111")
+    assert "hunter2" not in text and "4111111111111111" not in text and "[REDACTED]" in text
+
+
+def test_CR_1_1_CR_1_4_CR_2_6_secrets_are_encrypted_at_rest_and_keyed_by_agent_and_site():
+    credentials.save("agent-1", "billing", "user@example.test", "fake-pass-123", None, "manual", "alice")
+    ref = credentials.ref("agent-1", "billing")
+    assert ref["secret_path"] == "agents/agent-1/sites/billing"
+    assert "fake-pass-123" not in json.dumps(ref)  # only a reference is stored in the app database
+    blob = (settings().data_path / "secrets.enc").read_bytes()
+    assert b"fake-pass-123" not in blob and b"user@example.test" not in blob
+    key = settings().data_path / "secrets.key"
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600
+    assert not (settings().data_path / "bta.sqlite3").read_bytes().count(b"fake-pass-123")
+
+
+def test_CR_2_4_CR_2_5_fetch_is_audited_without_the_value_and_cleared_after_use():
+    credentials.save("agent-1", "billing", "user@example.test", "fake-pass-123", None, "store", "admin")
+    with credentials.fetch("agent-1", "billing", "run-1") as c:
+        assert c.password == "fake-pass-123"
+        assert "fake-pass-123" not in repr(c)
+    assert c.password == "" and c.username == ""
+    audit = db.query("SELECT * FROM credential_audit WHERE action = 'fetched'")
+    assert audit[0]["agent_id"] == "agent-1" and audit[0]["site_id"] == "billing" and audit[0]["run_id"] == "run-1"
+    assert "fake-pass-123" not in json.dumps(db.query("SELECT * FROM credential_audit"))
+
+
+def test_CR_1_5_credentials_can_be_replaced_and_deleted():
+    credentials.save("agent-1", "billing", "a@example.test", "fake-1", None, "manual", "alice")
+    credentials.save("agent-1", "billing", "a@example.test", "fake-2", None, "manual", "alice")
+    with credentials.fetch("agent-1", "billing", "r") as c:
+        assert c.password == "fake-2"
+    credentials.delete("agent-1", "billing", "alice")
+    assert not credentials.exists("agent-1", "billing")
+    with pytest.raises(credentials.CredentialError):
+        credentials.fetch("agent-1", "billing", "r")
+
+
+def test_LG_1_4_totp_codes_are_generated_from_the_stored_secret():
+    import pyotp
+    assert credentials.totp_code("JBSWY3DPEHPK3PXP") == pyotp.TOTP("JBSWY3DPEHPK3PXP").now()
+
+
+# --- web app: CR-1.2, CR-1.3, CR-1.4, CR-1.5, NF-1 ----------------------------------------------------------
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from bta.web.app import app
+    with TestClient(app) as c:
+        yield c
+
+
+def login(client, user, password):
+    client.cookies.clear()
+    assert client.post("/login", data={"user_id": user, "password": password}, follow_redirects=False).status_code == 303
+
+
+def test_NF_1_role_based_app_access(client):
+    assert client.get("/runs", follow_redirects=False).status_code == 303  # signed out -> login
+    login(client, "alice", "dev-alice")
+    assert client.get("/admin").status_code == 403
+    login(client, "mgr", "dev-mgr")
+    assert client.get("/admin").status_code == 403
+    login(client, "admin", "dev-admin")
+    assert client.get("/admin").status_code == 200
+
+
+def test_CR_1_2_CR_1_3_manual_entry_only_for_permitted_sites_via_masked_form(client):
+    login(client, "alice", "dev-alice")
+    page = client.get("/credentials").text
+    assert 'action="/credentials/billing"' in page and 'action="/credentials/ledger"' not in page
+    assert 'name="password" type="password"' in page and 'name="totp_secret" type="password"' in page
+    assert client.post("/credentials/ledger", data={"username": "u", "password": "p"}).status_code == 403
+
+
+def test_CR_1_4_CR_1_5_saved_credentials_are_never_displayed_and_owner_can_delete(client):
+    login(client, "alice", "dev-alice")
+    client.post("/credentials/billing", data={"username": "fake-user@example.test", "password": "fake-pass-xyz"})
+    page = client.get("/credentials").text
+    assert "entered manually" in page and "fake-pass-xyz" not in page and "fake-user@example.test" not in page
+    login(client, "mgr", "dev-mgr")
+    assert client.post("/credentials/billing/delete").status_code == 403
+    login(client, "alice", "dev-alice")
+    client.post("/credentials/billing/delete")
+    assert "missing" in client.get("/credentials").text
+
+
+def test_CR_2_7_ui_rejects_secret_prompt_without_echoing_it(client):
+    login(client, "alice", "dev-alice")
+    page = client.post("/runs", data={"prompt": "password: hunter2 then create charge"}).text
+    assert "rejected and not saved" in page and "hunter2" not in page
+    assert db.query("SELECT * FROM runs") == []
+
+
+def test_UK_1_5_ui_rejects_secret_knowledge(client):
+    login(client, "alice", "dev-alice")
+    page = client.post("/knowledge", data={"type": "procedure", "name": "x", "content": "password: hunter2"}).text
+    assert "Credentials screen" in page and "hunter2" not in page
+
+
+def test_GA_3_7_admin_kill_switch_blocks_new_runs(client):
+    agent, _ = agent_and_role()
+    login(client, "alice", "dev-alice")
+    assert client.post("/admin/kill", data={"engage": "on"}).status_code == 403
+    login(client, "admin", "dev-admin")
+    client.post("/admin/kill", data={"engage": "on"})
+    assert db.is_killed(agent.id)
+    with pytest.raises(orchestrator.PromptRejected, match="kill switch"):
+        orchestrator.submit("List invoices in Ledger", "alice")
+    client.post("/admin/kill", data={"engage": "off"})
+    assert not db.is_killed(agent.id)
+
+
+def test_TE_1_1_NF_3_ui_submit_starts_a_background_run_and_restart_recovers(client, monkeypatch):
+    started = []
+
+    async def fake_execute(run_id):
+        started.append(run_id)
+    monkeypatch.setattr(orchestrator, "execute", fake_execute)
+    login(client, "alice", "dev-alice")
+    r = client.post("/runs", data={"prompt": "From Ledger, list the overdue invoices."}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/live")
+    run_id = r.headers["location"].split("/")[2]
+    assert started == [run_id]
+    orchestrator.recover_interrupted()  # the queued run never finished: a restart makes it resumable
+    run = db.get_run(run_id)
+    assert run["status"] == "stopped" and run["stop_reason"] == "interrupted" and run["resumable"]
+    r = client.post(f"/runs/{run_id}/resume", follow_redirects=False)
+    assert r.status_code == 303 and started == [run_id, run_id]

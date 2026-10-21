@@ -1,0 +1,442 @@
+"""Web UI (doc 06): the six MVP screens, server-rendered with plain styling.
+
+New task, Credentials, Live run, Run history, Knowledge, Admin. Runs execute in this same process (one service,
+one process), as background tasks on the server's event loop.
+"""
+
+import asyncio
+import base64
+import csv
+import hashlib
+import hmac
+import io
+import json
+import secrets
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+
+from bta import credentials, db, knowledge, llm, metrics, orchestrator
+from bta.auth import can_view_run, check_password
+from bta.config import agent_and_role, config_file_text, settings, site_profiles, users
+from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init()
+    db.purge_expired(settings().retention_days)  # NF-2
+    orchestrator.recover_interrupted()  # NF-3
+    yield
+
+
+app = FastAPI(title="Browser Task Agent", lifespan=lifespan)
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+_tasks: set[asyncio.Task] = set()
+COOKIE = "bta_session"
+
+
+# --- sessions and access (NF-1) ---------------------------------------------------------------------------
+
+def _key() -> bytes:
+    path = settings().data_path / "session.key"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(secrets.token_bytes(32))
+        path.chmod(0o600)
+    return path.read_bytes()
+
+
+def _sign(user_id: str) -> str:
+    sig = hmac.new(_key(), user_id.encode(), hashlib.sha256).hexdigest()
+    return base64.urlsafe_b64encode(f"{user_id}:{sig}".encode()).decode()
+
+
+def current_user(request: Request):
+    try:
+        user_id, sig = base64.urlsafe_b64decode(request.cookies.get(COOKIE, "")).decode().rsplit(":", 1)
+    except Exception:
+        return None
+    if not hmac.compare_digest(sig, hmac.new(_key(), user_id.encode(), hashlib.sha256).hexdigest()):
+        return None
+    return users().get(user_id)
+
+
+def require(request: Request, *roles: str):
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(status_code=303, headers={"Location": "/login"})
+    if roles and user.role not in roles:
+        raise HTTPException(status_code=403, detail="You don't have access to this page.")
+    return user
+
+
+def render(request: Request, name: str, user, status_code: int = 200, **ctx) -> HTMLResponse:
+    unread = db.one("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read = 0", user.id)["n"] if user else 0
+    return templates.TemplateResponse(request, name, {"user": user, "unread": unread, **ctx}, status_code=status_code)
+
+
+def _run_or_404(run_id: str, user) -> dict:
+    run = db.get_run(run_id)
+    agent, _ = agent_and_role()
+    if not run or not can_view_run(user, run, agent.manager_id):
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, error: str = ""):
+    return render(request, "login.html", None, error=error)
+
+
+@app.post("/login")
+def login(request: Request, user_id: str = Form(...), password: str = Form(...)):
+    user = check_password(user_id, password)
+    if user is None:
+        return RedirectResponse("/login?error=1", status_code=303)
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(COOKIE, _sign(user.id), httponly=True, samesite="strict")
+    return resp
+
+
+@app.post("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(COOKIE)
+    return resp
+
+
+# --- 1. New task ------------------------------------------------------------------------------------------
+
+def _start(run_id: str) -> None:
+    task = asyncio.create_task(orchestrator.execute(run_id))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+@app.get("/", response_class=HTMLResponse)
+def new_task(request: Request, error: str = ""):
+    user = require(request)
+    return render(request, "new_task.html", user, error=error, sites=site_profiles())
+
+
+@app.post("/runs")
+async def submit_run(request: Request, prompt: str = Form(...)):
+    user = require(request)
+    try:
+        run_id = orchestrator.submit(prompt, user.id)
+    except orchestrator.PromptRejected as e:
+        # CR-2.7: the rejected prompt is not stored or echoed back.
+        return render(request, "new_task.html", user, error=str(e), sites=site_profiles())
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+# --- 3. Live run ------------------------------------------------------------------------------------------
+
+@app.get("/runs/{run_id}/live", response_class=HTMLResponse)
+def live(request: Request, run_id: str):
+    user = require(request)
+    run = _run_or_404(run_id, user)
+    events = db.events(run_id)
+    shots = [e for e in events if e["screenshot_ref"]]
+    feed = [e for e in events if e["type"] not in ("screenshot", "error_trace")]
+    return render(request, "live.html", user, run=run, subtasks=db.subtasks(run_id), feed=feed[-60:],
+                  latest_shot=shots[-1]["screenshot_ref"] if shots else None)
+
+
+@app.post("/runs/{run_id}/stop")
+def stop(request: Request, run_id: str):
+    user = require(request)
+    try:
+        orchestrator.request_stop(run_id, user.id)  # GA-3.8
+    except orchestrator.PromptRejected as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+# --- 4. Run history ---------------------------------------------------------------------------------------
+
+@app.get("/runs", response_class=HTMLResponse)
+def history(request: Request):
+    user = require(request)
+    agent, _ = agent_and_role()
+    if user.role == "admin" or (user.role == "manager" and user.id == agent.manager_id):
+        runs = db.query("SELECT * FROM runs ORDER BY created_at DESC LIMIT 200")
+    else:
+        runs = db.query("SELECT * FROM runs WHERE user_id = ? ORDER BY created_at DESC LIMIT 200", user.id)
+    return render(request, "runs.html", user, runs=runs)
+
+
+@app.get("/runs/{run_id}", response_class=HTMLResponse)
+def run_detail(request: Request, run_id: str):
+    user = require(request)
+    run = _run_or_404(run_id, user)
+    events = [e for e in db.events(run_id) if e["type"] != "error_trace" or user.role == "admin"]
+    return render(request, "run_detail.html", user, run=run, subtasks=db.subtasks(run_id), events=events)
+
+
+@app.post("/runs/{run_id}/resume")
+async def resume(request: Request, run_id: str):
+    user = require(request)
+    try:
+        orchestrator.request_resume(run_id, user.id)  # TE-5.4
+    except orchestrator.PromptRejected as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+@app.get("/runs/{run_id}/output.{fmt}")
+def download(request: Request, run_id: str, fmt: str):
+    """UO-1.6: extracted outputs as CSV or JSON."""
+    user = require(request)
+    _run_or_404(run_id, user)
+    rows = [{"subtask": s["idx"] + 1, **r} for s in db.subtasks(run_id) for r in (s["output"] or [])]
+    if fmt == "json":
+        return JSONResponse(rows, headers={"Content-Disposition": f"attachment; filename=run-{run_id}.json"})
+    if fmt == "csv":
+        buf = io.StringIO()
+        fields = list(dict.fromkeys(k for r in rows for k in r))
+        writer = csv.DictWriter(buf, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename=run-{run_id}.csv"})
+    raise HTTPException(status_code=404)
+
+
+@app.get("/screenshots/{run_id}/{name}")
+def screenshot(request: Request, run_id: str, name: str):
+    user = require(request)
+    _run_or_404(run_id, user)
+    path = settings().data_path / "screenshots" / run_id / Path(name).name
+    if not path.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(path)
+
+
+# --- notifications (UO-1.4) ---------------------------------------------------------------------------------
+
+@app.get("/notifications", response_class=HTMLResponse)
+def notifications(request: Request):
+    user = require(request)
+    items = db.query("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100", user.id)
+    db.execute("UPDATE notifications SET read = 1 WHERE user_id = ?", user.id)
+    return render(request, "notifications.html", user, items=items)
+
+
+# --- 2. Credentials ---------------------------------------------------------------------------------------
+
+@app.get("/credentials", response_class=HTMLResponse)
+def credentials_page(request: Request, message: str = ""):
+    user = require(request)
+    agent, _ = agent_and_role()
+    rows = []
+    for site in site_profiles().values():
+        ref = credentials.ref(agent.id, site.id)
+        if ref is None:
+            status = "missing"
+        elif ref["status"] == "login_failing":
+            status = "login failing"
+        else:
+            status = "from secrets store" if ref["source"] == "store" else "entered manually"
+        rows.append({"site": site, "status": status, "ref": ref,
+                     "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
+    return render(request, "credentials.html", user, rows=rows, message=message)
+
+
+@app.post("/credentials/{site_id}")
+def save_credentials(request: Request, site_id: str, username: str = Form(...), password: str = Form(...),
+                     totp_secret: str = Form("")):
+    """CR-1.3 / CR-1.4: a masked form, separate from runs. Values go straight to the secrets store."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    site = site_profiles().get(site_id)
+    if site is None or not site.manual_entry_allowed:  # CR-1.2
+        raise HTTPException(status_code=403, detail="Manual entry isn't allowed for this site.")
+    existing = credentials.ref(agent.id, site_id)
+    if existing and not (existing["source"] == "manual" and existing["entered_by"] == user.id):
+        raise HTTPException(status_code=403, detail="These credentials are managed by someone else.")
+    try:
+        credentials.save(agent.id, site_id, username, password, totp_secret.replace(" ", "") or None, "manual", user.id)
+    except Exception:
+        return RedirectResponse("/credentials?message=The+TOTP+secret+isn't+valid.", status_code=303)
+    return RedirectResponse("/credentials?message=Saved.", status_code=303)
+
+
+@app.post("/credentials/{site_id}/delete")
+def delete_credentials(request: Request, site_id: str):
+    """CR-1.5: users can replace or delete credentials they entered."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    ref = credentials.ref(agent.id, site_id)
+    if not ref or ref["source"] != "manual" or ref["entered_by"] != user.id:
+        raise HTTPException(status_code=403, detail="You can only delete credentials you entered.")
+    credentials.delete(agent.id, site_id, user.id)
+    return RedirectResponse("/credentials?message=Deleted.", status_code=303)
+
+
+# --- 5. Knowledge -----------------------------------------------------------------------------------------
+
+TYPES = ["formula", "procedure", "default", "definition"]
+
+
+def _with_readable(entries: list[dict]) -> list[dict]:
+    for e in entries:
+        if e["type"] == "formula" and e["formula_spec"]:
+            e["readable"] = knowledge.readable(FormulaSpec(**e["formula_spec"]))
+    return entries
+
+
+@app.get("/knowledge", response_class=HTMLResponse)
+def knowledge_page(request: Request, user_id: str = ""):
+    user = require(request)
+    if user_id and user_id != user.id:
+        require(request, "admin")  # UK-3.5: admins can view any user's knowledge, read-only
+        entries, owner = knowledge.latest(user_id), user_id
+    else:
+        entries, owner = knowledge.latest(user.id), user.id
+    grouped = {t: [e for e in _with_readable(entries) if e["type"] == t] for t in TYPES}
+    return render(request, "knowledge.html", user, grouped=grouped, owner=owner, read_only=owner != user.id,
+                  all_users=users().values() if user.role == "admin" else [])
+
+
+def _edit_form(request: Request, user, entry: dict | None = None, type_: str = "procedure", **ctx) -> HTMLResponse:
+    return render(request, "knowledge_edit.html", user, entry=entry or {}, type_=type_, types=TYPES,
+                  sites=site_profiles(), **ctx)
+
+
+@app.get("/knowledge/new", response_class=HTMLResponse)
+def knowledge_new(request: Request, type: str = "procedure"):
+    user = require(request)
+    return _edit_form(request, user, type_=type if type in TYPES else "procedure")
+
+
+@app.get("/knowledge/{entry_id}/edit", response_class=HTMLResponse)
+def knowledge_edit(request: Request, entry_id: str):
+    user = require(request)
+    hist = knowledge.history(entry_id)
+    if not hist or hist[0]["user_id"] != user.id or hist[0]["deleted"]:
+        raise HTTPException(status_code=404)
+    entry = hist[0]
+    spec = FormulaSpec(**entry["formula_spec"]) if entry["formula_spec"] else None
+    return _edit_form(request, user, entry, entry["type"], spec=spec,
+                      spec_json=spec.model_dump_json() if spec else "",
+                      readable=knowledge.readable(spec) if spec else "")
+
+
+@app.post("/knowledge/formula/preview", response_class=HTMLResponse)
+async def formula_preview(request: Request):
+    """UK-1.2: plain language -> structured expression, shown back readably with a worked example."""
+    user = require(request)
+    form = await request.form()
+    entry = {"id": form.get("entry_id") or None, "name": form.get("name", ""), "content": form.get("content", ""),
+             "site_tags": form.getlist("site_tags")}
+    try:
+        spec = await knowledge.build_formula(entry["content"], llm.TokenMeter(50_000))
+        return _edit_form(request, user, entry, "formula", spec=spec, spec_json=spec.model_dump_json(),
+                          readable=knowledge.readable(spec), example=knowledge.worked_example(spec))
+    except (FormulaError, Exception) as e:
+        return _edit_form(request, user, entry, "formula", error=f"Couldn't convert the formula: {e}")
+
+
+@app.post("/knowledge/formula/test", response_class=HTMLResponse)
+async def formula_test(request: Request):
+    """UK-1.3: test a formula with sample inputs before saving. Computed by the deterministic engine."""
+    user = require(request)
+    form = await request.form()
+    entry = {"id": form.get("entry_id") or None, "name": form.get("name", ""), "content": form.get("content", ""),
+             "site_tags": form.getlist("site_tags")}
+    spec = FormulaSpec.model_validate_json(form["spec_json"])
+    values = {i.name: form.get(f"test_{i.name}", "") for i in spec.inputs}
+    try:
+        result = f"{spec.output} = {knowledge.evaluate(spec, values)}"
+    except FormulaError as e:
+        result = f"Error: {e}"
+    return _edit_form(request, user, entry, "formula", spec=spec, spec_json=form["spec_json"],
+                      readable=knowledge.readable(spec), test_values=values, test_result=result)
+
+
+@app.post("/knowledge")
+async def knowledge_save(request: Request):
+    user = require(request)
+    form = await request.form()
+    type_ = form.get("type", "procedure")
+    entry = {"id": form.get("entry_id") or None, "name": form.get("name", ""), "content": form.get("content", ""),
+             "site_tags": form.getlist("site_tags")}
+    spec = FormulaSpec.model_validate_json(form["spec_json"]) if form.get("spec_json") else None
+    try:
+        knowledge.save(user.id, entry["name"], type_, entry["site_tags"], entry["content"], spec, entry["id"])
+    except (KnowledgeRejected, FormulaError) as e:
+        # UK-1.5: rejected entries aren't saved, and the form isn't echoed back with the secret in it.
+        return _edit_form(request, user, {**entry, "content": ""}, type_, error=str(e))
+    return RedirectResponse("/knowledge", status_code=303)
+
+
+@app.post("/knowledge/{entry_id}/delete")
+def knowledge_delete(request: Request, entry_id: str):
+    user = require(request)
+    try:
+        knowledge.delete(entry_id, user.id)
+    except KnowledgeRejected:
+        raise HTTPException(status_code=404)
+    return RedirectResponse("/knowledge", status_code=303)
+
+
+@app.get("/knowledge/{entry_id}/history", response_class=HTMLResponse)
+def knowledge_history(request: Request, entry_id: str):
+    """UK-1.4: every version stays viewable."""
+    user = require(request)
+    versions = knowledge.history(entry_id)
+    if not versions or (versions[0]["user_id"] != user.id and user.role != "admin"):
+        raise HTTPException(status_code=404)
+    return render(request, "knowledge_history.html", user, versions=_with_readable(versions))
+
+
+# --- 6. Admin ---------------------------------------------------------------------------------------------
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin(request: Request):
+    user = require(request, "admin")
+    agent, role = agent_and_role()
+    return render(request, "admin.html", user, agent=agent, role=role, profiles=site_profiles(),
+                  killed=db.is_killed(agent.id), metrics=metrics.compute(),
+                  agent_yaml=config_file_text("agent.yaml"), manager=users().get(agent.manager_id))
+
+
+@app.post("/admin/kill")
+def kill_switch(request: Request, engage: str = Form(...)):
+    """GA-3.7: an admin can stop all runs for an agent immediately."""
+    user = require(request, "admin")
+    agent, _ = agent_and_role()
+    on = engage == "on"
+    db.set_killed(agent.id, on, user.id)
+    if on:
+        db.execute("UPDATE runs SET stop_requested = 1 WHERE agent_id = ? AND status IN ('queued', 'running')", agent.id)
+    return RedirectResponse("/admin", status_code=303)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    if exc.status_code == 303:
+        return RedirectResponse(exc.headers["Location"], status_code=303)
+    user = current_user(request)
+    return render(request, "error.html", user, status_code=exc.status_code, status=exc.status_code, detail=exc.detail)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}
+
+
+def as_json(value) -> str:
+    return json.dumps(value, indent=2, default=str)
+
+
+templates.env.filters["as_json"] = as_json
+templates.env.filters["dt"] = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) if ts else ""

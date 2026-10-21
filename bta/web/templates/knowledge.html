@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block body %}
+<h1>Knowledge{% if read_only %} for {{ owner }} (read-only, audit){% endif %}</h1>
+<p class="muted">How you work: formulas, site procedures, defaults, and definitions. It's applied to your runs only.
+Never store passwords or tokens here.</p>
+{% if all_users %}<form method="get">View another user's knowledge (audit):
+<select name="user_id">{% for u in all_users %}<option value="{{ u.id }}" {% if u.id == owner %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select>
+<button>View</button></form>{% endif %}
+{% if not read_only %}<p>New: {% for t in grouped %}<a href="/knowledge/new?type={{ t }}">{{ t }}</a> {% endfor %}</p>{% endif %}
+{% for t, entries in grouped.items() %}<h2>{{ t|capitalize }}s</h2>
+<table><tr><th>Name</th><th>Sites</th><th>Content</th><th>Version</th><th>Last used</th><th></th></tr>
+{% for e in entries|sort(attribute='site_tags') %}<tr><td>{{ e.name }}</td><td>{{ (e.site_tags or ['global'])|join(', ') }}</td>
+<td>{% if e.readable %}<code>{{ e.readable }}</code><br>{% endif %}{{ e.content }}</td><td>v{{ e.version }}</td>
+<td>{{ e.last_used_at|dt }}</td>
+<td><a href="/knowledge/{{ e.id }}/history">history</a>{% if not read_only %} · <a href="/knowledge/{{ e.id }}/edit">edit</a>
+<form method="post" action="/knowledge/{{ e.id }}/delete" style="display:inline"><button>delete</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}</table>{% endfor %}
+{% endblock %}

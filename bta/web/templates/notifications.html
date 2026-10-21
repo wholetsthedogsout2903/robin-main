@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block body %}
+<h1>Notifications</h1>
+<table>{% for n in items %}<tr><td class="muted">{{ n.created_at|dt }}</td><td>{{ n.kind }}</td><td>{{ n.message }}</td>
+<td>{% if n.run_id %}<a href="/runs/{{ n.run_id }}">run</a>{% endif %}</td></tr>
+{% else %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}</table>
+{% endblock %}

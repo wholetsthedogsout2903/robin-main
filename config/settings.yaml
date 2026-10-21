@@ -1,0 +1,32 @@
+# NF-7: models, budgets, limits and thresholds live in config, never in code.
+# Changing any model requires a full eval-set run compared against the baseline (01-architecture, EV-4).
+
+models:
+  # TODO(OQ-5): provider and models are a placeholder. Gemini on Vertex AI is what the dev GCP project
+  # serves today; its data-handling terms still need security review before any pilot.
+  provider: vertex-gemini
+  project: fb-data-science-dev
+  location: global
+  planner: gemini-3.5-flash
+  executor: gemini-3.5-flash
+  form_mapper: gemini-3.5-flash
+  verifier: gemini-3.5-flash
+  formula_builder: gemini-3.5-flash   # UK-1.2: plain language -> structured formula
+  thinking_level: low                 # NF-5: keeps step latency down; raise it if evals show quality loss
+
+budgets:
+  subtask_max_steps: 25      # TE-3.5
+  subtask_max_seconds: 300   # TE-3.5
+
+thresholds:
+  loop_same_action: 3        # GA-3.5: same action on same element N times
+  loop_no_change: 3          # GA-3.5: no page change after N actions
+  login_max_attempts: 2      # LG-1.5
+  reversible_retries: 1      # TE-6.3
+
+retention_days: 30           # NF-2
+
+browser:
+  headless: true
+
+data_dir: data

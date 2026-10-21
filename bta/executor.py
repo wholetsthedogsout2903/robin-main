@@ -1,0 +1,228 @@
+"""Execution engine: Browser Use, wrapped. Each subtask is a separate, short agent run with only its own
+context (TE-3.1). Every action passes through GuardedTools.act, which enforces the guardrails in doc 05."""
+
+import asyncio
+import re
+
+from browser_use import Agent
+from browser_use.agent.views import ActionResult
+from browser_use.tools.service import Tools
+from pydantic import BaseModel, create_model
+
+from bta import llm
+from bta.config import SiteProfile, settings
+from bta.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, LoopDetector, classify,
+                            domain_allowed)
+from bta.run_context import RunContext, StopRun
+from bta.sensitive import SENSITIVE_FIELD_HINT
+from bta.verifier import scan_injections, verify
+
+_READ_ONLY = {"extract", "wait", "done", "screenshot", "dropdown_options"}
+_PY_TYPES = {"string": str, "number": float, "boolean": bool}
+
+
+class Guard:
+    """Per-subtask guardrail state. `stop` holds the first stop condition hit; the agent is then halted."""
+
+    def __init__(self, ctx: RunContext, idx: int, site: SiteProfile, forbidden: set[str],
+                 irreversible_expected: list[str], success_criteria: str):
+        self.ctx, self.idx, self.site = ctx, idx, site
+        self.forbidden = forbidden
+        self.irreversible_expected = irreversible_expected
+        self.success_criteria = success_criteria
+        t = settings().thresholds
+        self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"])
+        self.stop: StopRun | None = None
+
+    async def should_stop(self) -> bool:
+        if self.stop is None:
+            try:
+                self.ctx.check_controls()
+            except StopRun as e:
+                self.stop = e
+        return self.stop is not None
+
+    def halt(self, e: StopRun) -> ActionResult:
+        self.stop = self.stop or e
+        self.ctx.emit(self.idx, "blocked", f"Stopped: {e.detail}")
+        return ActionResult(error=f"Blocked by guardrails: {e.detail}. The run is stopping.")
+
+
+async def _element(browser_session, index: int | None) -> tuple[str, str, dict]:
+    """The tag, text, and attributes of the element an action targets, falling back to a clickable ancestor."""
+    if index is None:
+        return "", "", {}
+    node = await browser_session.get_element_by_index(index)
+    if node is None:
+        return "", "", {}
+    probe, depth = node, 0
+    while probe is not None and depth < 3:
+        if probe.tag_name in ("a", "button") or probe.attributes.get("role") in ("button", "link"):
+            node = probe
+            break
+        probe, depth = getattr(probe, "parent_node", None), depth + 1
+    return node.tag_name, node.get_all_children_text(max_depth=3).strip(), dict(node.attributes or {})
+
+
+def _describe(name: str, params: dict, text: str) -> str:
+    """UO-1.1: each action in plain language."""
+    match name:
+        case "navigate":
+            return f"Opened {params.get('url')}"
+        case "click":
+            return f"Clicked “{text[:60]}”" if text else "Clicked an element"
+        case "input":
+            return f"Typed “{params.get('text', '')[:60]}” into “{text[:40] or 'a field'}”"
+        case "select_dropdown":
+            return f"Selected “{params.get('text')}”"
+        case "scroll":
+            return f"Scrolled {'down' if params.get('down', True) else 'up'}"
+        case "extract":
+            return f"Read the page: {params.get('query', '')[:80]}"
+        case "done":
+            return f"Finished: {str(params.get('text') or params.get('data') or '')[:160]}"
+    return name.replace("_", " ").capitalize()
+
+
+class GuardedTools(Tools):
+    def __init__(self, guard: Guard, **kwargs):
+        super().__init__(exclude_actions=list(EXCLUDED_ACTIONS), **kwargs)
+        self.guard = guard
+
+    async def act(self, action, browser_session, *args, **kwargs) -> ActionResult:
+        g = self.guard
+        items = [(k, v) for k, v in action.model_dump(exclude_unset=True).items() if v is not None]
+        if not items:
+            return ActionResult()
+        name, params = items[0]
+        if await g.should_stop():
+            return ActionResult(error="The run is stopping.")
+        if name not in ALLOWED_ACTIONS:  # TE-3.3
+            return g.halt(StopRun("unclassifiable_action", f"action '{name}' isn't permitted"))
+
+        tag, text, attrs = await _element(browser_session, params.get("index")) \
+            if name in ("click", "input", "select_dropdown") else ("", "", {})
+        if name == "navigate" and not domain_allowed(params.get("url", ""), g.ctx.allowed_domains):
+            g.ctx.emit(g.idx, "blocked", f"Blocked navigation outside the allowed sites: {params.get('url')}")
+            return ActionResult(error="Navigation blocked: that site isn't allowed for this task.")  # GA-3.1
+        if name == "input" and (attrs.get("type") == "password" or SENSITIVE_FIELD_HINT.search(
+                " ".join([text, *map(str, attrs.values())]))):
+            return g.halt(StopRun("forbidden_action", "the agent tried to type into a sensitive field"))  # GA-3.6
+
+        kind = {"click": "click", "input": "type", "select_dropdown": "select", "navigate": "navigate"}.get(name, name)
+        c = classify(kind, text=text, tag=tag, attrs=attrs, url=params.get("url"), site=g.site)  # GA-3.2
+        if c.action_type is None:
+            return g.halt(StopRun("unclassifiable_action", c.reason))  # GA-3.3
+        if c.action_type in g.forbidden:
+            return g.halt(StopRun("forbidden_action", f"{_describe(name, params, text)} is a "
+                                                      f"'{c.action_type}' action, which isn't allowed"))
+        if c.irreversible:
+            if not g.irreversible_expected:
+                return g.halt(StopRun("forbidden_action", f"unplanned irreversible action: "
+                                                          f"{_describe(name, params, text)}"))
+            try:
+                g.ctx.reserve_irreversible(g.idx, text)
+            except StopRun as e:
+                return g.halt(e)
+
+        before = await g.ctx.runtime.signature()
+        result = await super().act(action, browser_session, *args, **kwargs)
+        g.ctx.emit(g.idx, "action", _describe(name, params, text) + (f" ({c.reason})" if c.irreversible else ""))
+
+        url = await g.ctx.runtime.url()
+        if not domain_allowed(url, g.ctx.allowed_domains):
+            return g.halt(StopRun("domain_blocked", f"the browser ended up outside the allowed sites: {url}"))
+
+        if c.irreversible:  # TE-6.2: confirm the expected result straight after an irreversible action
+            verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")
+            g.ctx.record_irreversible(g.idx, None, _describe(name, params, text), verdict.passed, verdict.evidence)
+            if not verdict.passed:  # TE-6.3: no retry after an irreversible step
+                return g.halt(StopRun("verification_failed_irreversible", verdict.evidence))
+
+        if name not in _READ_ONLY:  # GA-3.5
+            after = await g.ctx.runtime.signature()
+            key = f"{name}:{params.get('index')}:{params.get('url', '')}:{params.get('text', '')}"
+            verdict = g.loop.record(key, changed=after != before)
+            if verdict == "fallback":
+                g.ctx.emit(g.idx, "loop", "Loop detected; asking the agent to try one different approach")
+                return ActionResult(error=(result.error or "") + " LOOP DETECTED: you are repeating yourself or the "
+                                    "page isn't changing. Try one different approach. If that doesn't work, call "
+                                    "done with success=false.")
+            if verdict == "stop":
+                return g.halt(StopRun("loop_detected", "loop detected again after the fallback attempt"))
+        return result
+
+
+def output_model(fields: list) -> type[BaseModel]:
+    row = create_model("Row", **{f.name: (_PY_TYPES[f.type] | None, None) for f in fields}) if fields else \
+        create_model("Row", value=(str | None, None))
+    return create_model("Output", rows=(list[row], ...))
+
+
+def safe_field_name(name: str) -> str:
+    return re.sub(r"\W+", "_", name.strip().lower()).strip("_") or "value"
+
+
+async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[BaseModel] | None):
+    """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text)."""
+    b = settings().budgets
+
+    async def on_step_start(agent):
+        await ctx.runtime.redact()  # GA-3.6: before the DOM is read for the LLM
+
+    async def on_step_end(agent):
+        try:
+            stop = scan_injections(ctx, guard.idx, (await ctx.runtime.page_text())["text"])  # GA-3.4
+        except Exception:
+            stop = None
+        if stop:
+            guard.stop = guard.stop or stop
+        await ctx.snapshot(guard.idx, "Live view")
+
+    executor_llm = llm.chat("executor", ctx.meter)
+    agent = Agent(
+        task=task,
+        llm=executor_llm,
+        page_extraction_llm=executor_llm,
+        browser_session=ctx.runtime.session,
+        tools=GuardedTools(guard),
+        output_model_schema=out_model,
+        use_vision="auto",          # TE-3.2: DOM first, screenshots as a fallback
+        max_actions_per_step=1,     # every action is classified and checked on its own
+        max_failures=3,
+        use_judge=False,
+        enable_planning=False,      # our planner plans; the executor runs one subtask
+        loop_detection_enabled=False,  # GA-3.5 is enforced by GuardedTools
+        directly_open_url=False,
+        extend_system_message=INJECTION_RULES,
+        register_should_stop_callback=guard.should_stop,
+        calculate_cost=False,
+        generate_gif=False,
+        enable_signal_handler=False,
+    )
+    try:
+        history = await asyncio.wait_for(  # TE-3.5: time budget
+            agent.run(max_steps=b["subtask_max_steps"], on_step_start=on_step_start, on_step_end=on_step_end),
+            timeout=b["subtask_max_seconds"],
+        )
+    except asyncio.TimeoutError:
+        raise StopRun("budget_time", f"subtask exceeded {b['subtask_max_seconds']}s")
+    except llm.BudgetExceeded:
+        raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
+    finally:
+        ctx.save_flags()
+    if guard.stop:
+        raise guard.stop
+    if await guard.should_stop():
+        raise guard.stop
+    if not history.is_done():
+        if ctx.meter.exceeded:
+            raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
+        raise StopRun("budget_steps", f"subtask didn't finish within {b['subtask_max_steps']} steps")
+    final = history.final_result() or ""
+    if not history.is_successful():
+        raise StopRun("executor_could_not_complete", final[:500])
+    rows = []
+    if out_model is not None and history.structured_output is not None:
+        rows = [r.model_dump() for r in history.structured_output.rows]
+    return rows, final

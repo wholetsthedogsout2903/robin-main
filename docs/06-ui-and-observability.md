@@ -1,0 +1,35 @@
+# 06 — UI and Observability
+
+> **MVP specification.** This document is part of the Browser Task Agent MVP spec. Scope is defined in 00-overview.md, and build rules are in CLAUDE.md.
+>
+> **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
+
+## MVP screens
+1. **New task:** a prompt box with structure guidance and a Run button. This is the only run input.
+2. **Credentials:** per-site status (from secrets, entered manually, missing, or login failing) and the masked manual-entry form for permitted sites. Values are never displayed.
+3. **Live run:** a read-only view of the browser viewport, a plain-language step feed, subtask progress, and a Stop button.
+4. **Run history:** runs with status and stop reason; a detail view with the plan, log, screenshots, outputs, and report; Resume for stopped runs.
+5. **Knowledge:** the user's entries grouped by type and site, a formula builder with plain-language preview and a test option, version history, and accepted suggestions (P1).
+6. **Admin:** agent roles and action rules, site profiles, manual-entry permissions, limits, and the kill switch.
+
+## Logging and reports
+| ID | Requirement | Priority |
+|---|---|---|
+| UO-1.1 | The live step feed describes each action in plain language | P0 |
+| UO-1.2 | Each run log has the prompt, extracted inputs, knowledge entries and versions used, plan, validation result, every action, verification results, screenshots, outputs, and timings | P0 |
+| UO-1.3 | Each run ends with an outcome report: what was done, what wasn't, why, and which irreversible actions were taken | P0 |
+| UO-1.4 | Reports and stop notices go to the user and the agent's manager in-app | P0 |
+| UO-1.5 | Reports and notices are also sent by email or Slack | P1 |
+| UO-1.6 | Extracted outputs can be downloaded as CSV or JSON | P0 |
+| UO-1.7 | Activity history is viewable per agent and per site | P1 |
+
+## Non-functional requirements
+| ID | Requirement |
+|---|---|
+| NF-1 | **Security:** encryption at rest for secrets and run data; TLS in transit; role-based app access (user, manager, admin) |
+| NF-2 | **Privacy:** minimal page content is sent to LLMs; redaction per GA-3.6; prompts are scanned for secrets (CR-2.7); 30-day default retention for screenshots and logs |
+| NF-3 | **Reliability:** the orchestrator survives browser crashes and resumes from its checkpoint |
+| NF-4 | **Observability:** metrics for completion, safe stops by reason, wrong actions, login success, loop stops, and cost per run |
+| NF-5 | **Performance:** step latency of 10 seconds or less (p90), excluding page-load waits |
+| NF-6 | **Compliance:** terms-of-service review recorded per site; security review of data handling before pilot |
+| NF-7 | **Configurability:** models, budgets, limits, and thresholds live in config |

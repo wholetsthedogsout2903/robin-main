@@ -1,0 +1,32 @@
+# GA-1.1: one agent with one role (multiple roles are GA-1.6, P1).
+# GA-1.5: role changes are admin-only. This file changes only through reviewed commits, and git history
+# is the audit log. The Admin screen shows it read-only.
+
+agent:
+  id: agent-1
+  name: Ops Assistant
+  manager_id: mgr
+  role_id: ops-basic
+  browser_profile_ref: agent-1
+
+role:
+  id: ops-basic
+  name: Ops basic
+  allowed_sites: [ledger, billing]
+  # GA-1.2 action types. GA-1.3: delete, pay, publish and change_settings are forbidden by default,
+  # and any type left out here is treated as forbidden.
+  action_rules:
+    read: allowed
+    create_draft: allowed
+    edit: allowed
+    submit: allowed
+    send: forbidden
+    delete: forbidden
+    pay: forbidden
+    publish: forbidden
+    change_settings: forbidden
+  limits:
+    max_irreversible_actions: 50   # GA-2.1
+    max_batch_size: 20             # GA-2.2
+    max_tokens_per_run: 600000     # GA-2.3
+    max_subtasks: 5                # TE-2.4

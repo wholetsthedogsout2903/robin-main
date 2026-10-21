@@ -1,0 +1,28 @@
+# TODO(OQ-1): placeholder launch site. "Ledger" is the local sandbox in sandbox/app.py, not a real site.
+# SP-1.3: bump `version` on every change; each run records the version it used.
+id: ledger
+name: Ledger
+version: 1
+base_url: http://ledger.localhost:8001
+allowed_domains: [ledger.localhost]
+automation_status: approved        # SP-1.2
+tos_review: "Sandbox site, no terms to review (NF-6)."
+manual_entry_allowed: false        # CR-1.2
+login_config:                      # LG-1.1
+  login_url: http://ledger.localhost:8001/login
+  check_url: http://ledger.localhost:8001/invoices
+  username_selector: "#username"
+  password_selector: "#password"
+  submit_selector: "#login-submit"
+  mfa_type: totp                   # LG-1.4. Anything other than totp or none stops the run (LG-1.6)
+  totp_selector: "#totp"
+  totp_submit_selector: "#mfa-submit"
+  logged_in_selector: "#user-menu"
+  error_selector: ".login-error"
+notes: |
+  Invoices are listed at /invoices. The "Days overdue" column is already computed by the site.
+  Amounts are in CAD. "Net" excludes tax; "Gross" includes tax.
+irreversible_markers: []           # read-only site for this agent
+action_markers:
+  - {text: "save settings", action_type: change_settings}
+  - {url: "/settings", action_type: change_settings}

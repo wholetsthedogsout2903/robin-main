@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h1>New task</h1>
+<p class="muted">The prompt is the only input to a run. Nobody can answer questions while the agent works, so include
+everything it needs. Never put passwords or other secrets here; use <a href="/credentials">Credentials</a>.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/runs">
+{# TE-1.2: recommended structure, shown as guidance only #}
+<textarea name="prompt" rows="12" required placeholder="Goal: what should be done?
+Sites: which sites (e.g. {{ sites.values()|map(attribute='name')|join(', ') }})?
+Data: any rows or values the task needs
+Constraints: e.g. &quot;don't submit&quot;
+Expected output: what you want back"></textarea>
+<p><button>Run</button></p></form>
+{% endblock %}

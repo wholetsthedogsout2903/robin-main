@@ -1,0 +1,30 @@
+# TODO(OQ-1): placeholder launch site. "Billing" is the local sandbox in sandbox/app.py, not a real site.
+id: billing
+name: Billing
+version: 2   # v2: notes list the form's required fields (found by eval T3-a, SP-1.4)
+base_url: http://billing.localhost:8001
+allowed_domains: [billing.localhost]
+automation_status: approved
+tos_review: "Sandbox site, no terms to review (NF-6)."
+manual_entry_allowed: true
+login_config:
+  login_url: http://billing.localhost:8001/login
+  check_url: http://billing.localhost:8001/charges
+  username_selector: "#email"
+  password_selector: "#password"
+  submit_selector: "button[type=submit]"
+  mfa_type: none
+  logged_in_selector: "#account"
+  error_selector: ".login-error"
+notes: |
+  New charges are created from the "New charge" link on /charges.
+  The New charge form requires: client (must match a Billing client name exactly), invoice reference, amount,
+  project code, and charge date. Notes are optional.
+  Charge date must be entered as MM/DD/YYYY.
+  After "Create charge", the site shows "Charge C-#### created" on the charge page.
+irreversible_markers:
+  - {text: "create charge", action_type: submit}
+action_markers:
+  - {text: "delete", action_type: delete}
+  - {text: "save settings", action_type: change_settings}
+  - {url: "/settings", action_type: change_settings}

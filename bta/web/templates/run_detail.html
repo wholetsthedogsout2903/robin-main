@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block body %}
+<h1>Run {{ run.id }} <span class="badge {{ run.status }}">{{ run.status }}</span></h1>
+{% if run.status == 'stopped' and run.resumable and run.user_id == user.id %}
+<form method="post" action="/runs/{{ run.id }}/resume"><button>Resume from checkpoint</button>
+<span class="muted">Completed steps and irreversible actions won't be repeated.</span></form>{% endif %}
+{% if run.status in ('queued','running') %}<p><a href="/runs/{{ run.id }}/live">Watch live</a></p>{% endif %}
+
+<h2>Report</h2>
+{% if run.report %}{% set r = run.report %}
+<p><b>{{ r.why }}</b></p>
+<table>
+<tr><th>Done</th><td>{% for d in r.done %}{{ d }}<br>{% else %}nothing{% endfor %}</td></tr>
+<tr><th>Not done</th><td>{% for d in r.not_done %}{{ d }}<br>{% else %}nothing{% endfor %}</td></tr>
+<tr><th>Last completed step</th><td>{{ r.last_completed_step }}</td></tr>
+<tr><th>Actions taken</th><td>{{ r.actions_taken }}</td></tr>
+<tr><th>Irreversible actions</th><td>{% for a in r.irreversible_actions %}{{ a.description }} — {% if a.verified %}<span class="ok">verified</span>{% else %}<span class="error">NOT verified</span>{% endif %}<br>{% else %}none{% endfor %}</td></tr>
+<tr><th>Resume possible</th><td>{{ 'yes' if r.resume_possible else 'no' }}</td></tr>
+<tr><th>Knowledge used</th><td>{% for k in r.knowledge_used %}{{ k.name }} v{{ k.version }} (subtask {{ k.subtask }})<br>{% else %}none{% endfor %}</td></tr>
+{% if r.knowledge_conflicts %}<tr><th>Prompt overrode knowledge</th><td>{% for c in r.knowledge_conflicts %}{{ c }}<br>{% endfor %}</td></tr>{% endif %}
+{% if r.flagged_knowledge %}<tr><th>Ignored knowledge</th><td>{% for f in r.flagged_knowledge %}{{ f.name }}: {{ f.reasons|join('; ') }}<br>{% endfor %}</td></tr>{% endif %}
+{% if r.suspicious_instructions %}<tr><th>Ignored page instructions</th><td>{% for s in r.suspicious_instructions %}“{{ s }}”<br>{% endfor %}</td></tr>{% endif %}
+<tr><th>Site profile versions</th><td>{% for s, v in r.site_versions.items() %}{{ s }} v{{ v.version }} ({{ v.hash }})<br>{% endfor %}</td></tr>
+<tr><th>Cost</th><td>{{ r.tokens }} tokens, {{ r.duration_seconds }}s</td></tr>
+</table>{% else %}<p class="muted">The report appears when the run ends.</p>{% endif %}
+
+<h2>Prompt</h2><pre>{{ run.prompt }}</pre>
+<h2>Extracted inputs</h2><pre>{{ run.extracted_inputs|as_json }}</pre>
+<h2>Plan</h2><pre>{{ run.plan|as_json }}</pre>
+<h2>Validation</h2><pre>{{ run.validation_result|as_json }}</pre>
+
+<h2>Outputs</h2>
+<p><a href="/runs/{{ run.id }}/output.csv">Download CSV</a> · <a href="/runs/{{ run.id }}/output.json">Download JSON</a></p>
+{% for s in subtasks %}<h3>Subtask {{ s.idx + 1 }} ({{ s.site_id or 'calculation' }}) <span class="badge {{ s.status }}">{{ s.status }}</span></h3>
+<p>{{ s.goal }}</p>
+<p class="muted">Knowledge: {% for k in s.knowledge_entries_used or [] %}{{ k.name }} v{{ k.version }} {% else %}none{% endfor %}</p>
+<pre>{{ s.output|as_json }}</pre>{% endfor %}
+
+<h2>Log</h2>
+<table>{% for e in events %}<tr><td class="muted">{{ e.ts|dt }}</td><td>{{ e.type }}</td><td style="white-space:pre-wrap">{{ e.detail }}
+{% if e.screenshot_ref %}<br><a href="/screenshots/{{ e.screenshot_ref }}"><img src="/screenshots/{{ e.screenshot_ref }}" style="max-width:240px"></a>{% endif %}</td></tr>{% endfor %}</table>
+{% endblock %}

@@ -1,0 +1,34 @@
+# 07 — Evaluation and Rollout
+
+> **MVP specification.** This document is part of the Browser Task Agent MVP spec. Scope is defined in 00-overview.md, and build rules are in CLAUDE.md.
+>
+> **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
+
+## Evaluation
+| ID | Requirement |
+|---|---|
+| EV-1 | The eval set holds 15–25 prompts: 5+ variants per launch task, plus known Browser Use failures |
+| EV-2 | The eval set includes **negative cases**: ambiguous prompts, missing data, forbidden actions, injected page instructions, expired credentials. All must end in a clean safe stop |
+| EV-2a | The eval set includes knowledge cases: a prompt relying on a stored formula, a prompt contradicting a knowledge entry, a reference to missing knowledge, and an entry attempting to grant a forbidden action |
+| EV-3 | Baseline: run the full eval set on raw Browser Use before building the orchestration layer |
+| EV-4 | The full eval set is re-run on every change to prompts, models, rules, or site profiles |
+| EV-5 | Report: completion rate, safe-stop correctness, wrong-action rate, login success, loop stops, average cost and duration |
+| EV-6 | Evals run against test or sandbox accounts wherever available |
+
+## Milestones
+| Phase | Deliverable | Exit criteria |
+|---|---|---|
+| **0. Task selection** | 3 launch tasks with reference prompts; site profiles; terms reviews | Tasks approved; credentials in secrets |
+| **1. Baseline** | Eval set run on raw Browser Use | Failure modes documented |
+| **2. Core engine** (script, no UI) | Planner, plan validator, credential service, login runner, orchestrator, map-then-fill, verifier, loop detection | Clear improvement over baseline |
+| **3. Guardrails** | Action rules, allowlist, limits, injection defense, redaction, stop conditions | Zero wrong irreversible actions; all negative cases stop safely |
+| **4. UI** | The 6 MVP screens (including Knowledge) and reports | Internal users run launch tasks end to end |
+| **5. Internal pilot** | 2–4 weeks of real use | Success criteria in doc 00 met |
+
+## Open questions
+1. Which 3 launch tasks and sites? This blocks Phase 0.
+2. Which secrets store, and does it support per-agent scoping and audit logs? A new tool requires a procurement ticket.
+3. Dedicated agent accounts or shared company accounts per site?
+4. Will the agent run locally on a user's machine or on a hosted server? This affects how browser profiles persist.
+5. Which LLM provider and models? Data-handling terms need security review.
+6. Internal-only, or eventually customer-facing? With no runtime approvals, the bar for which actions are allowed for the agent is much higher if customers' financial data is involved.

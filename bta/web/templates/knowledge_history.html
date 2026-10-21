@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<h1>Version history</h1>
+<table><tr><th>Version</th><th>Updated</th><th>Name</th><th>Sites</th><th>Content</th></tr>
+{% for v in versions %}<tr><td>v{{ v.version }}{% if v.deleted %} (deleted){% endif %}</td><td>{{ v.updated_at|dt }}</td>
+<td>{{ v.name }}</td><td>{{ (v.site_tags or ['global'])|join(', ') }}</td>
+<td>{% if v.readable %}<code>{{ v.readable }}</code><br>{% endif %}{{ v.content }}</td></tr>{% endfor %}</table>
+{% endblock %}

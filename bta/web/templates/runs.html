@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block body %}
+<h1>Run history</h1>
+<table><tr><th>Started</th><th>User</th><th>Prompt</th><th>Status</th><th>Stop reason</th><th></th></tr>
+{% for r in runs %}<tr><td>{{ r.created_at|dt }}</td><td>{{ r.user_id }}</td><td>{{ r.prompt[:90] }}</td>
+<td><span class="badge {{ r.status }}">{{ r.status }}</span></td><td>{{ r.stop_reason or '' }}</td>
+<td><a href="/runs/{{ r.id }}">details</a>{% if r.status in ('queued','running') %} · <a href="/runs/{{ r.id }}/live">live</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No runs yet.</td></tr>{% endfor %}</table>
+{% endblock %}

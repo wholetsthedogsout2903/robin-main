@@ -1,0 +1,40 @@
+# 03 — Credentials and Login
+
+> **MVP specification.** This document is part of the Browser Task Agent MVP spec. Scope is defined in 00-overview.md, and build rules are in CLAUDE.md.
+>
+> **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
+
+## Credential sources
+| ID | Requirement | Priority |
+|---|---|---|
+| CR-1.1 | Credentials (username, password, optional TOTP secret) are pulled from the secrets store, keyed by agent and site | P0 |
+| CR-1.2 | Admins configure which sites allow users to enter credentials manually | P0 |
+| CR-1.3 | Manual entry is a setup step in the Credentials screen, separate from runs, using a dedicated masked form. Credentials are never entered through the prompt | P0 |
+| CR-1.4 | Manually entered credentials go straight to the secrets store, scoped to that agent and site, and are never displayed after saving | P0 |
+| CR-1.5 | Users can replace or delete credentials they entered | P0 |
+| CR-1.6 | The plan validator rejects runs for sites with missing credentials before execution starts | P0 |
+| CR-1.7 | Each credential record states whether it's a dedicated agent account or a shared company account; shared accounts are flagged | P1 |
+
+## Handling rules
+| ID | Requirement | Priority |
+|---|---|---|
+| CR-2.1 | Credentials never appear in any LLM prompt, context, or memory | P0 |
+| CR-2.2 | Credentials never appear in logs, run history, error messages, or URLs | P0 |
+| CR-2.3 | Login page screenshots are masked or skipped, and password fields are redacted from any page content sent to an LLM | P0 |
+| CR-2.4 | Credentials are fetched just in time and cleared from memory after use | P0 |
+| CR-2.5 | Every credential fetch is audit-logged (agent, site, run, time), never the value | P0 |
+| CR-2.6 | The secrets store is encrypted at rest, and access is limited to the credential service | P0 |
+| CR-2.7 | If a prompt appears to contain a password or other secret, the run is rejected, the prompt isn't stored, and the user is told to use the Credentials screen | P0 |
+
+## Login runner
+| ID | Requirement | Priority |
+|---|---|---|
+| LG-1.1 | Login is performed by deterministic code using the site profile's login config: URL, field locators, submit locator, logged-in indicator | P0 |
+| LG-1.2 | Before execution, a session check runs for each site; login happens only if the session is missing or expired | P0 |
+| LG-1.3 | Sessions persist in a browser profile per agent | P0 |
+| LG-1.4 | TOTP codes are generated from the stored secret and filled by code | P0 |
+| LG-1.5 | Login attempts are capped at 2 per site per run, to avoid lockouts | P0 |
+| LG-1.6 | CAPTCHAs, unknown security challenges, suspicious-login warnings, locked accounts, and non-TOTP MFA stop the run with a report. The agent never attempts to bypass them | P0 |
+| LG-1.7 | Expired credentials or a failed login send a notice to the manager naming the site and the failure type | P0 |
+| LG-1.8 | When a login locator fails, the agent may find the field from intent, but values are still entered by code | P1 |
+| LG-1.9 | A session that expires mid-run triggers re-login and resumes from the checkpoint | P1 |

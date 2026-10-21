@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block body %}
+<h1>Admin</h1>
+<h2>Kill switch</h2>
+<p>Agent <b>{{ agent.name }}</b> is {% if killed %}<span class="error">STOPPED: no runs can start or continue</span>{% else %}<span class="ok">active</span>{% endif %}.</p>
+<form method="post" action="/admin/kill">{% if killed %}<input type="hidden" name="engage" value="off"><button>Release kill switch</button>
+{% else %}<input type="hidden" name="engage" value="on"><button>Stop all runs for this agent now</button>{% endif %}</form>
+
+<h2>Agent and role</h2>
+<p class="muted">Read-only. Change config/agent.yaml through a reviewed commit; git history is the audit log (GA-1.5).</p>
+<p>Manager: {{ manager.name if manager else agent.manager_id }} · Role: {{ role.name }} · Allowed sites: {{ role.allowed_sites|join(', ') }}</p>
+<table><tr><th>Action type</th><th>Rule</th></tr>{% for t, rule in role.action_rules.items() %}<tr><td>{{ t }}</td><td class="{{ 'ok' if rule == 'allowed' else 'error' }}">{{ rule }}</td></tr>{% endfor %}</table>
+<h3>Limits</h3>
+<table>{% for k, v in role.limits.model_dump().items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+
+<h2>Site profiles</h2>
+<table><tr><th>Site</th><th>Version</th><th>Domains</th><th>Automation</th><th>Manual credential entry</th><th>Notes</th></tr>
+{% for p in profiles.values() %}<tr><td>{{ p.name }}</td><td>v{{ p.version }}</td><td>{{ p.allowed_domains|join(', ') }}</td>
+<td>{{ p.automation_status }}<br><span class="muted">{{ p.tos_review }}</span></td><td>{{ 'allowed' if p.manual_entry_allowed else 'not allowed' }}</td>
+<td style="white-space:pre-wrap">{{ p.notes }}</td></tr>{% endfor %}</table>
+
+<h2>Metrics</h2>
+<table>{% for k, v in metrics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+<p><a href="/knowledge">Users' knowledge (audit view)</a></p>
+{% endblock %}

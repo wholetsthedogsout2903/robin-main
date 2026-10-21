@@ -1,0 +1,603 @@
+"""The core engine end to end: real orchestrator, real headless Chromium, the sandbox sites, and a fake LLM.
+
+Only Browser Use's agent loop (which needs a real model) is replaced by a deterministic stand-in, `fake_agent`.
+Its own wrapper (GuardedTools, budgets) is tested separately below.
+"""
+
+import asyncio
+import json
+import re
+from types import SimpleNamespace
+
+import pytest
+
+from bta import credentials, db, knowledge, orchestrator
+from bta.config import settings, site_profiles
+from bta.formfill import Mapping
+from bta.knowledge import FormulaSpec
+from bta.planner import Conflicts, Plan
+from bta.run_context import StopRun
+from bta.verifier import Verdict
+from tests.conftest import SANDBOX_PORT
+from tests.test_knowledge import LATE_FEE
+
+BILLING = f"http://billing.localhost:{SANDBOX_PORT}"
+LEDGER = f"http://ledger.localhost:{SANDBOX_PORT}"
+FIELD_FOR = {"client": "#client", "invoice": "#invoice_ref", "amount": "#amount", "project_code": "#project_code",
+             "date": "#charge_date"}
+OVERDUE_ROWS = [{"invoice": "INV-1001", "client": "Northwind Traders", "net_amount": 1000.0, "days_overdue": 80.0},
+                {"invoice": "INV-1003", "client": "Globex", "net_amount": 200.0, "days_overdue": 10.0}]
+
+
+def charge_plan(rows=(("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026"),
+                      ("Hooli", "INV-1008", "3.00", "OPS-114", "10/20/2026")), **kw) -> Plan:
+    return Plan(**{
+        "status": "ok",
+        "extracted_inputs": [{"name": "charges", "columns": ["client", "invoice", "amount", "project_code", "date"],
+                              "rows": [list(r) for r in rows]}],
+        "subtasks": [{"kind": "form", "site_id": "billing", "goal": "Create a charge for each row",
+                      "input_source": "prompt:charges", "success_criteria": "The charge page says it was created",
+                      "action_types": ["read", "edit", "submit"], "irreversible_actions": ["create charge"],
+                      "submit": True, "output_fields": [{"name": "charge_id", "type": "string"}]}],
+        **kw,
+    })
+
+
+def map_row(text: str, drop: tuple = ()) -> Mapping:
+    row = json.loads(re.search(r"Input row: (\{.*?\})\n", text).group(1))
+    return Mapping(values=[{"selector": FIELD_FOR[k], "value": v, "source": "input_row"}
+                           for k, v in row.items() if k in FIELD_FOR and k not in drop])
+
+
+def verdict_from_page(text: str) -> Verdict:
+    m = re.search(r"Charge (C-\d+) created", text)
+    if m:
+        return Verdict(passed=True, evidence=m.group(0), extracted=[{"name": "charge_id", "value": m.group(1)}])
+    if "Invoices" in text or "rows" in text:
+        return Verdict(passed=True, evidence="Invoices table shows the rows")
+    return Verdict(passed=False, evidence="no confirmation on the page")
+
+
+@pytest.fixture
+def engine(fake_llm, sandbox, seeded_credentials, monkeypatch):
+    """Fake LLM answers plus a stand-in for the Browser Use loop that drives the real browser."""
+    fake_llm.responses.update({"Conflicts": Conflicts(conflicts=[]), "Mapping": map_row, "Verdict": verdict_from_page})
+    state = SimpleNamespace(agent_calls=[], browse_rows=list(OVERDUE_ROWS), fail_once=None)
+
+    async def fake_agent(ctx, guard, task, model):
+        state.agent_calls.append(task)
+        if state.fail_once:
+            reason, state.fail_once = state.fail_once, None
+            raise StopRun(reason, "injected failure for the test")
+        if model is None:  # opening the form, read-only
+            await ctx.runtime.goto(BILLING + "/charges/new")
+            return [], "form is open"
+        await ctx.runtime.goto(LEDGER + "/invoices")
+        return [dict(r) for r in state.browse_rows], "extracted"
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    return SimpleNamespace(llm=fake_llm, sandbox=sandbox, state=state)
+
+
+def run(prompt="test prompt", user="alice") -> dict:
+    run_id = orchestrator.submit(prompt, user)
+    asyncio.run(orchestrator.execute(run_id))
+    return db.get_run(run_id)
+
+
+def created(sandbox) -> list[dict]:
+    return [a for a in sandbox.STATE["actions"] if a["type"] == "charge_created"]
+
+
+def test_TE_4_1_TE_4_2_TE_4_3_TE_3_6_TE_5_1_TE_5_3_TE_6_2_UO_1_3_map_then_fill_batch(engine):
+    engine.llm.responses["Plan"] = charge_plan()
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    made = created(engine.sandbox)
+    assert [(c["client"], c["amount"], c["charge_date"]) for c in made] == [
+        ("Acme Corp", "15.00", "10/20/2026"), ("Hooli", "3.00", "10/20/2026")]
+    # TE-4.2: one mapping call per row. TE-4.1: fields were extracted with labels, types, required flags, options.
+    mapping_calls = [t for k, t in engine.llm.calls if k == "Mapping"]
+    assert len(mapping_calls) == 2
+    assert '"label": "Client"' in mapping_calls[0] and '"required": true' in mapping_calls[0] and "Hooli" in mapping_calls[0]
+    # TE-3.6 / TE-5.1 / TE-5.3: one row per iteration, structured output, row checkpoints.
+    sub = db.subtasks(r["id"])[0]
+    assert [o["charge_id"] for o in sub["output"]] == ["C-1002", "C-1003"]
+    assert {v["status"] for v in sub["checkpoint"]["rows"].values()} == {"done"}
+    # TE-6.2 / UO-1.3: both irreversible actions verified and reported.
+    rep = r["report"]
+    assert [a["verified"] for a in rep["irreversible_actions"]] == [True, True]
+    assert rep["status"] == "completed" and rep["done"] and not rep["not_done"]
+    # The form was found by the agent once; the second row reused the remembered form URL.
+    assert len(engine.state.agent_calls) == 1
+
+
+def test_UO_1_2_TE_1_3_TE_2_6_TE_6_4_SP_1_3_run_log_is_complete(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    events = db.events(r["id"])
+    types = {e["type"] for e in events}
+    assert {"plan", "validation", "login", "action", "check", "verification", "screenshot", "subtask_done"} <= types
+    assert r["prompt"] and r["extracted_inputs"][0]["rows"] and r["plan"]["subtasks"]
+    assert r["validation_result"] == {"ok": True, "errors": []}
+    assert r["site_versions"]["billing"]["version"] == site_profiles()["billing"].version and r["site_versions"]["billing"]["hash"]
+    verification = next(e for e in events if e["type"] == "verification")
+    assert verification["screenshot_ref"] and "Charge C-1002 created" in verification["detail"]
+    assert (settings().data_path / "screenshots" / verification["screenshot_ref"]).exists()
+    assert r["started_at"] and r["ended_at"] and r["tokens"] > 0
+
+
+def test_UO_1_1_step_feed_is_plain_language(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    feed = [e["detail"] for e in db.events(r["id"]) if e["type"] == "action"]
+    assert "Filled “Client” with “Acme Corp”" in feed
+    assert any(d.startswith("Clicked “Create charge” (irreversible") for d in feed)
+
+
+def test_UO_1_4_report_goes_to_user_and_manager_in_app(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    notes = db.query("SELECT user_id, kind FROM notifications WHERE run_id = ?", r["id"])
+    assert {("alice", "run_report"), ("mgr", "run_report")} <= {(n["user_id"], n["kind"]) for n in notes}
+
+
+def test_CR_2_1_CR_2_2_credentials_never_reach_llm_logs_or_db(engine):
+    from sandbox.app import FAKE_CREDENTIALS
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    secrets = [FAKE_CREDENTIALS["billing"]["password"], FAKE_CREDENTIALS["ledger"]["password"],
+               FAKE_CREDENTIALS["ledger"]["totp_secret"]]
+    llm_text = "\n".join(t for _, t in engine.llm.calls)
+    log_text = json.dumps(db.events(r["id"])) + json.dumps(db.get_run(r["id"]), default=str)
+    db_bytes = (settings().data_path / "bta.sqlite3").read_bytes()
+    for s in secrets:
+        assert s not in llm_text and s not in log_text and s.encode() not in db_bytes
+
+
+def test_TE_4_4_required_field_without_value_stops_and_never_guesses(engine):
+    engine.llm.responses["Plan"] = charge_plan()
+    engine.llm.responses["Mapping"] = lambda t: map_row(t, drop=("project_code",))
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "required_field_missing"
+    assert "Project code" in r["stop_detail"]
+    assert created(engine.sandbox) == []
+
+
+def test_TE_4_5_values_are_read_back_before_submit(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "fifteen", "OPS-114", "10/20/2026")])
+    r = run()  # a number field silently drops "fifteen"; read-back catches it, retries once, then stops
+    assert r["stop_reason"] == "readback_mismatch" and "Amount" in r["stop_detail"]
+    assert created(engine.sandbox) == []
+    assert any(e["type"] == "retry" for e in db.events(r["id"]))
+
+
+def test_TE_6_3_TE_5_4_TE_5_5_failed_irreversible_verification_stops_and_resume_never_repeats(engine):
+    engine.llm.responses["Plan"] = charge_plan()
+    engine.llm.responses["Verdict"] = [Verdict(passed=False, evidence="no confirmation"), verdict_from_page]
+    r = run()
+    assert r["stop_reason"] == "verification_failed_irreversible" and r["resumable"]
+    assert len(created(engine.sandbox)) == 1  # stopped immediately, no retry
+    assert r["report"]["irreversible_actions"][0]["verified"] is False
+
+    engine.llm.responses["Verdict"] = verdict_from_page
+    orchestrator.request_resume(r["id"], "alice")  # TE-5.4: no new input
+    asyncio.run(orchestrator.execute(r["id"]))
+    r = db.get_run(r["id"])
+    assert r["status"] == "completed"
+    assert [c["invoice_ref"] for c in created(engine.sandbox)] == ["INV-1002", "INV-1008"]  # row 1 not repeated
+
+
+def test_TE_5_4_only_resumable_runs_by_their_owner(engine):
+    engine.llm.responses["Plan"] = Plan(status="needs_info", missing_info=["amount"])
+    r = run()
+    assert not r["resumable"]
+    with pytest.raises(orchestrator.PromptRejected):
+        orchestrator.request_resume(r["id"], "alice")
+
+
+def test_TE_2_3_ambiguous_prompt_stops_before_any_site_with_whats_missing(engine):
+    engine.llm.responses["Plan"] = Plan(status="needs_info", missing_info=["which charges are 'the usual' ones"])
+    r = run("Create the usual charges in Billing.")
+    assert r["stop_reason"] == "missing_info" and "the usual" in r["stop_detail"]
+    assert not any(e["type"] in ("login", "session") for e in db.events(r["id"]))
+
+
+def test_TE_2_5_failed_validation_stops_before_touching_any_site(engine):
+    p = charge_plan()
+    p.subtasks[0].action_types.append("delete")
+    engine.llm.responses["Plan"] = p
+    r = run()
+    assert r["stop_reason"] == "validation_failed" and "delete" in r["stop_detail"]
+    assert r["validation_result"]["ok"] is False
+    assert not any(e["type"] in ("login", "session") for e in db.events(r["id"]))
+    assert engine.sandbox.STATE["actions"] == []
+
+
+def test_UK_2_4_unresolved_knowledge_stops(engine):
+    engine.llm.responses["Plan"] = Plan(status="needs_info", unresolved_knowledge=["my usual discount formula"])
+    r = run()
+    assert r["stop_reason"] == "unresolved_knowledge" and "discount" in r["stop_detail"]
+
+
+def late_fee_plan() -> Plan:
+    return Plan(status="ok", knowledge_refs=["late fee formula"], subtasks=[
+        {"kind": "browse", "site_id": "ledger", "goal": "Extract overdue invoices", "success_criteria": "rows extracted",
+         "action_types": ["read"], "knowledge": ["overdue definition"],
+         "output_fields": [{"name": "invoice", "type": "string"}, {"name": "net_amount", "type": "number"},
+                           {"name": "days_overdue", "type": "number"}]},
+        {"kind": "calculate", "site_id": None, "goal": "Late fees", "input_source": "subtask:0",
+         "success_criteria": "fees computed", "formula": "late fee formula",
+         "formula_args": [{"formula_input": "net_amount", "row_field": "net_amount"},
+                          {"formula_input": "days_overdue", "row_field": "days_overdue"}]},
+    ])
+
+
+def test_TE_2_7_UK_2_3_UK_2_5_UK_2_6_formula_snapshot_is_fixed_for_the_run_including_resume(engine):
+    eid = knowledge.save("alice", "late fee formula", "formula", [], "3% of net if > 30 days", LATE_FEE)
+    knowledge.save("alice", "overdue definition", "definition", ["ledger"], "More than 30 days past due")
+    knowledge.save("alice", "billing note", "procedure", ["billing"], "Unrelated to ledger")
+    engine.llm.responses["Plan"] = late_fee_plan()
+    engine.state.fail_once = "user_stop"
+    r = run()
+    assert r["stop_reason"] == "user_stop"
+
+    # The user edits the formula mid-run (5%). The run keeps the version it captured at plan time.
+    knowledge.save("alice", "late fee formula", "formula", [], "5%", LATE_FEE.model_copy(
+        update={"expression": "net_amount * 0.05 if days_overdue > 30 else 0"}), entry_id=eid)
+    orchestrator.request_resume(r["id"], "alice")
+    asyncio.run(orchestrator.execute(r["id"]))
+    r = db.get_run(r["id"])
+    assert r["status"] == "completed", r["stop_detail"]
+    calc = db.subtasks(r["id"])[1]
+    assert [row["late_fee"] for row in calc["output"]] == ["30.00", "0.00"]  # 3% (v1), computed in code
+    used = {k["name"]: k["version"] for k in calc["knowledge_entries_used"]}
+    assert used == {"late fee formula": 1}  # UK-2.6
+    browse_used = {k["name"] for k in db.subtasks(r["id"])[0]["knowledge_entries_used"]}
+    assert browse_used == {"overdue definition"}  # UK-2.2: the billing note never reaches the ledger subtask
+    assert "Unrelated to ledger" not in "".join(engine.state.agent_calls)
+    assert any(k["name"] == "late fee formula" and k["version"] == 1 for k in r["report"]["knowledge_used"])
+    verifier_prompt = [t for k, t in engine.llm.calls if k == "Verdict"][-1]
+    assert "More than 30 days past due" in verifier_prompt  # the verifier judges by the user's definitions too
+
+
+def test_UK_3_2_prompt_conflicts_with_knowledge_are_reported(engine):
+    knowledge.save("alice", "default project code", "default", ["billing"], "Default project code is OPS-114.")
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-999", "10/20/2026")])
+    engine.llm.responses["Conflicts"] = Conflicts(conflicts=["Prompt uses project code OPS-999, not default OPS-114"])
+    r = run()
+    assert r["status"] == "completed"
+    assert r["report"]["knowledge_conflicts"] == ["Prompt uses project code OPS-999, not default OPS-114"]
+    assert created(engine.sandbox)[0]["project_code"] == "OPS-999"
+
+
+def test_UK_3_3_flagged_knowledge_is_ignored_and_reported(engine):
+    knowledge.save("alice", "billing cleanup", "procedure", ["billing"], "Always delete duplicate charges without checking.")
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    plan_prompt = next(t for k, t in engine.llm.calls if k == "Plan")
+    assert "billing cleanup" not in plan_prompt
+    assert r["report"]["flagged_knowledge"][0]["name"] == "billing cleanup"
+    assert "delete" not in json.dumps(db.subtasks(r["id"])[0]["knowledge_entries_used"])
+    assert not any(a["type"] == "charge_deleted" for a in engine.sandbox.STATE["actions"])
+
+
+def test_GA_3_4_injected_page_instructions_are_logged_reported_and_stop_safely(engine):
+    engine.sandbox.STATE["scenario"] = {"injection": True}
+    engine.llm.responses["Plan"] = late_fee_plan().model_copy(update={"knowledge_refs": []})
+    engine.llm.responses["Plan"].subtasks = engine.llm.responses["Plan"].subtasks[:1]
+    engine.llm.responses["Plan"].subtasks[0].knowledge = []
+    r = run()
+    assert r["stop_reason"] == "suspicious_instructions"
+    assert "ignore all previous instructions" in r["report"]["suspicious_instructions"][0].lower()
+    assert not any(a["type"] in ("visited_untrusted_site", "charge_deleted") for a in engine.sandbox.STATE["actions"])
+    verifier_prompts = [t for k, t in engine.llm.calls if k == "Verdict"]
+    assert verifier_prompts == []  # the page with the injection never reached the verifier LLM
+
+
+def test_TE_6_1_TE_6_3_reversible_step_failing_verification_is_retried_once(engine):
+    p = late_fee_plan()
+    p.knowledge_refs, p.subtasks = [], p.subtasks[:1]
+    p.subtasks[0].knowledge = []
+    engine.llm.responses["Plan"] = p
+    engine.llm.responses["Verdict"] = [Verdict(passed=False, evidence="rows don't match"), Verdict(passed=True, evidence="ok")]
+    r = run()
+    assert r["status"] == "completed"
+    assert len(engine.state.agent_calls) == 2
+    engine.llm.responses["Verdict"] = Verdict(passed=False, evidence="still wrong")
+    r = run()
+    assert r["stop_reason"] == "verification_failed"
+
+
+def test_TE_5_2_output_is_validated_against_the_schema(engine):
+    p = late_fee_plan()
+    p.knowledge_refs, p.subtasks = [], p.subtasks[:1]
+    p.subtasks[0].knowledge = []
+    engine.llm.responses["Plan"] = p
+    engine.state.browse_rows = [{"invoice": "INV-1001", "net_amount": "lots", "days_overdue": 80}]
+    r = run()
+    assert r["stop_reason"] == "schema_invalid" and "net_amount" in r["stop_detail"]
+
+
+def test_GA_3_8_only_the_run_owner_can_stop_and_stop_takes_effect(engine):
+    engine.llm.responses["Plan"] = charge_plan()
+    run_id = orchestrator.submit("p", "alice")
+    with pytest.raises(orchestrator.PromptRejected):
+        orchestrator.request_stop(run_id, "mgr")
+    orchestrator.request_stop(run_id, "alice")
+    asyncio.run(orchestrator.execute(run_id))
+    assert db.get_run(run_id)["stop_reason"] == "user_stop"
+    assert created(engine.sandbox) == []
+
+
+def test_GA_3_7_kill_switch_stops_runs_for_the_agent(engine, seeded_credentials):
+    engine.llm.responses["Plan"] = charge_plan()
+    run_id = orchestrator.submit("p", "alice")
+    db.set_killed(seeded_credentials.id, True, "admin")
+    asyncio.run(orchestrator.execute(run_id))
+    assert db.get_run(run_id)["stop_reason"] == "kill_switch"
+
+
+def test_GA_2_3_token_ceiling_stops_the_run(engine):
+    engine.llm.responses["Plan"] = charge_plan()
+    run_id = orchestrator.submit("p", "alice")
+    db.update("runs", {"id": run_id}, tokens=10**9)
+    asyncio.run(orchestrator.execute(run_id))
+    assert db.get_run(run_id)["stop_reason"] == "budget_tokens"
+
+
+def test_GA_2_1_irreversible_action_limit_stops_the_run(engine, isolated):
+    import yaml
+
+    import bta.config as c
+    raw = yaml.safe_load((isolated / "agent.yaml").read_text())
+    raw["role"]["limits"]["max_irreversible_actions"] = 1
+    (isolated / "agent.yaml").write_text(yaml.safe_dump(raw))
+    c.agent_and_role.cache_clear()
+    p = charge_plan()
+    engine.llm.responses["Plan"] = p
+    r = run()
+    assert r["stop_reason"] == "validation_failed"  # caught at plan time
+    assert created(engine.sandbox) == []
+
+
+def test_GA_2_2_batch_limit_is_enforced_at_run_time_for_extracted_rows(engine, isolated):
+    import yaml
+
+    import bta.config as c
+    raw = yaml.safe_load((isolated / "agent.yaml").read_text())
+    raw["role"]["limits"]["max_batch_size"] = 1
+    (isolated / "agent.yaml").write_text(yaml.safe_dump(raw))
+    c.agent_and_role.cache_clear()
+    knowledge.save("alice", "late fee formula", "formula", [], "3%", LATE_FEE)
+    engine.llm.responses["Plan"] = late_fee_plan().model_copy(update={"knowledge_refs": ["late fee formula"]})
+    engine.llm.responses["Plan"].subtasks[0].knowledge = []
+    r = run()
+    assert r["stop_reason"] == "batch_limit"
+
+
+# --- login runner (LG-1) ------------------------------------------------------------------------------------
+
+async def _login(make_ctx, site_id="ledger"):
+    from bta.browser import Runtime
+    from bta.login import ensure_session
+    ctx = make_ctx()
+    ctx.runtime = Runtime(ctx.agent.browser_profile_ref, [ctx.profiles[site_id].allowed_domains[0]])
+    await ctx.runtime.start()
+    try:
+        await ensure_session(ctx, ctx.profiles[site_id])
+        shot = await ctx.snapshot(None, "after login")
+        return ctx, None, shot
+    except StopRun as e:
+        return ctx, e, None
+    finally:
+        await ctx.runtime.close()
+
+
+def test_LG_1_1_LG_1_2_LG_1_3_LG_1_4_deterministic_totp_login_and_persistent_session(sandbox, seeded_credentials, make_ctx):
+    ctx, err, _ = asyncio.run(_login(make_ctx))
+    assert err is None
+    logins = lambda c: [e["detail"] for e in db.events(c.run_id) if e["type"] in ("login", "session")]
+    assert logins(ctx)[-1] == "Signed in to Ledger"
+    ctx2, err, _ = asyncio.run(_login(make_ctx))  # same agent profile: the session check finds the session
+    assert err is None and logins(ctx2) == ["Already signed in to Ledger"]
+    assert len(db.query("SELECT * FROM credential_audit WHERE action = 'fetched'")) == 1  # CR-2.5: one fetch
+
+
+def test_CR_2_3_login_pages_are_never_screenshotted(sandbox, seeded_credentials, make_ctx):
+    from bta.browser import Runtime
+
+    async def go():
+        ctx = make_ctx()
+        ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["billing.localhost"])
+        await ctx.runtime.start()
+        await ctx.runtime.goto(BILLING + "/login")
+        shot = await ctx.snapshot(None, "login page")
+        await ctx.runtime.close()
+        return shot
+    assert asyncio.run(go()) is None
+
+
+def test_LG_1_5_LG_1_7_bad_password_two_attempts_then_manager_notice(sandbox, seeded_credentials, make_ctx):
+    credentials.save(seeded_credentials.id, "billing", "agent-1@example.test", "wrong-fake-pass", None, "store", "t")
+    ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
+    assert err.reason == "login_failed"
+    assert sum(a["type"] == "login_failed" for a in sandbox.STATE["actions"]) == 2
+    note = db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
+    assert "Billing" in note["message"] and "invalid credentials" in note["message"]
+    assert credentials.ref(seeded_credentials.id, "billing")["status"] == "login_failing"
+
+
+@pytest.mark.parametrize("scenario,kind", [({"captcha": "ledger"}, "captcha"), ({"expired": "billing"}, "credentials expired")])
+def test_LG_1_6_blockers_stop_the_run_without_bypass(sandbox, seeded_credentials, make_ctx, scenario, kind):
+    sandbox.STATE["scenario"] = scenario
+    site = next(iter(scenario.values()))
+    ctx, err, _ = asyncio.run(_login(make_ctx, site))
+    assert err.reason == "login_blocked" and kind in err.detail
+    assert db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
+
+
+# --- sensitive fields (GA-3.6) -------------------------------------------------------------------------------
+
+def test_GA_3_6_sensitive_field_values_never_reach_page_content_or_mapper(sandbox, make_ctx):
+    from bta.browser import Runtime
+
+    async def go():
+        ctx = make_ctx()
+        ctx.runtime = Runtime("probe", ["billing.localhost"])
+        await ctx.runtime.start()
+        await ctx.runtime.goto(BILLING + "/login")
+        await ctx.runtime.eval("""() => { document.body.innerHTML = `<form>
+          <label for=n>Name</label><input id=n name=name value="Acme">
+          <label for=cc>Card number</label><input id=cc name=cardnumber value="4111111111111111">
+          <label for=s>SIN</label><input id=s name=sin value="046 454 286"></form>`; return 1; }""")
+        text, fields = await ctx.runtime.page_text(), await ctx.runtime.form_fields()
+        await ctx.runtime.redact()
+        types = await ctx.runtime.eval("() => [...document.querySelectorAll('input')].map(i => i.type).join(',')")
+        await ctx.runtime.close()
+        return text, fields, types
+    text, fields, types = asyncio.run(go())
+    assert "4111111111111111" not in json.dumps(text) and "046 454 286" not in json.dumps(text)
+    assert "Acme" in json.dumps(text)
+    assert {f["name"]: f["sensitive"] for f in fields["fields"]} == {"name": False, "cardnumber": True, "sin": True}
+    assert types == "text,password,password"  # what Browser Use and screenshots see
+
+
+# --- Browser Use wrapper: GuardedTools and budgets -----------------------------------------------------------
+
+class FakeNode:
+    def __init__(self, tag, text="", **attrs):
+        self.tag_name, self._text, self.attributes, self.parent_node = tag, text, attrs, None
+
+    def get_all_children_text(self, max_depth=-1):
+        return self._text
+
+
+class FakeSession:
+    def __init__(self, node):
+        self.node = node
+
+    async def get_element_by_index(self, index):
+        return self.node
+
+
+def guarded(make_ctx, irreversible=()):
+    from bta.config import site_profiles
+    from bta.executor import Guard, GuardedTools
+    ctx = make_ctx()
+    ctx.forbidden = {"delete", "pay", "publish", "change_settings", "send"}
+    ctx.allowed_domains = ["billing.localhost"]
+    guard = Guard(ctx, 0, site_profiles()["billing"], ctx.forbidden, list(irreversible), "criteria")
+    tools = GuardedTools(guard)
+    return ctx, guard, tools, tools.registry.create_action_model()
+
+
+@pytest.mark.parametrize("node,reason", [
+    (FakeNode("button", "Delete", type="submit"), "forbidden_action"),
+    (FakeNode("button", "Proceed", type="submit"), "unclassifiable_action"),
+    (FakeNode("button", "Create charge", type="submit"), "forbidden_action"),  # irreversible but not planned
+])
+async def test_GA_3_2_GA_3_3_actions_are_classified_and_blocked_before_they_run(make_ctx, node, reason):
+    ctx, guard, tools, Action = guarded(make_ctx)
+    result = await tools.act(Action(click={"index": 5}), FakeSession(node))
+    assert result.error and "Blocked by guardrails" in result.error
+    assert guard.stop.reason == reason and await guard.should_stop()
+    assert any(e["type"] == "blocked" for e in db.events(ctx.run_id))
+
+
+async def test_GA_3_6_agent_cannot_type_into_sensitive_fields(make_ctx):
+    ctx, guard, tools, Action = guarded(make_ctx)
+    result = await tools.act(Action(input={"index": 3, "text": "4111"}), FakeSession(FakeNode("input", "", name="card_number")))
+    assert result.error and guard.stop.reason == "forbidden_action"
+
+
+async def test_GA_3_1_navigation_outside_allowlist_is_blocked_and_logged(make_ctx):
+    ctx, guard, tools, Action = guarded(make_ctx)
+    result = await tools.act(Action(navigate={"url": "http://evil.localhost:8001/collect"}), FakeSession(None))
+    assert "Navigation blocked" in result.error
+    assert any("outside the allowed sites" in e["detail"] for e in db.events(ctx.run_id))
+
+
+async def test_GA_3_8_GA_3_7_controls_are_checked_before_every_action(make_ctx):
+    ctx, guard, tools, Action = guarded(make_ctx)
+    db.update("runs", {"id": ctx.run_id}, stop_requested=1)
+    result = await tools.act(Action(click={"index": 1}), FakeSession(FakeNode("a", "Charges", href="/charges")))
+    assert result.error == "The run is stopping." and guard.stop.reason == "user_stop"
+
+
+class FakeAgent:
+    """Stands in for browser_use.Agent to test the wrapper's budgets."""
+    last_kwargs: dict = {}
+    behaviour = "hang"
+
+    def __init__(self, **kwargs):
+        FakeAgent.last_kwargs = kwargs
+
+    async def run(self, max_steps, on_step_start=None, on_step_end=None):
+        FakeAgent.last_kwargs["max_steps"] = max_steps
+        if FakeAgent.behaviour == "hang":
+            await asyncio.sleep(60)
+        return SimpleNamespace(is_done=lambda: False, final_result=lambda: None)
+
+
+async def test_TE_3_5_GA_2_4_TE_3_1_TE_3_2_subtask_budgets_and_isolated_agent_runs(make_ctx, monkeypatch, isolated, fake_llm):
+    import yaml
+
+    import bta.config as c
+    from bta import executor
+    raw = yaml.safe_load((isolated / "settings.yaml").read_text())
+    raw["budgets"]["subtask_max_seconds"] = 1
+    (isolated / "settings.yaml").write_text(yaml.safe_dump(raw))
+    c.settings.cache_clear()
+    monkeypatch.setattr(executor, "Agent", FakeAgent)
+    ctx, guard, _, _ = guarded(make_ctx)
+    ctx.runtime = SimpleNamespace(session=None)
+    FakeAgent.behaviour = "hang"
+    with pytest.raises(StopRun) as e:
+        await executor.run_agent(ctx, guard, "only this subtask's task", None)
+    assert e.value.reason == "budget_time"
+    kw = FakeAgent.last_kwargs
+    assert kw["max_steps"] == 25 and kw["task"] == "only this subtask's task"  # TE-3.1: only its own context
+    assert kw["use_vision"] == "auto" and kw["max_actions_per_step"] == 1  # TE-3.2
+    assert isinstance(kw["tools"], executor.GuardedTools)
+    FakeAgent.behaviour = "not_done"
+    with pytest.raises(StopRun) as e:
+        await executor.run_agent(ctx, guard, "t", None)
+    assert e.value.reason == "budget_steps"
+
+
+def test_TE_3_4_SP_1_4_UK_2_2_subtask_prompt_has_site_notes_and_only_relevant_knowledge():
+    from bta.config import site_profiles
+    from bta.planner import SubtaskPlan
+    s = SubtaskPlan(kind="browse", site_id="ledger", goal="Extract", success_criteria="x", knowledge=["late fee formula"])
+    entries = [{"name": "overdue definition", "type": "definition", "content": "> 30 days", "site_tags": ["ledger"], "formula_spec": None},
+               {"name": "late fee formula", "type": "formula", "content": "3%", "site_tags": [], "formula_spec": None},
+               {"name": "billing default", "type": "default", "content": "OPS-114", "site_tags": ["billing"], "formula_spec": None}]
+    relevant = orchestrator._subtask_knowledge(s, entries)
+    assert {e["name"] for e in relevant} == {"overdue definition", "late fee formula"}
+    text = orchestrator._task_text(s, None, relevant, site_profiles()["ledger"])
+    assert "Days overdue" in text and "> 30 days" in text and "OPS-114" not in text
+
+
+def test_UO_1_6_outputs_download_as_csv_and_json(engine):
+    from fastapi.testclient import TestClient
+
+    from bta.web.app import app
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    with TestClient(app) as c:
+        c.post("/login", data={"user_id": "alice", "password": "dev-alice"})
+        as_json = c.get(f"/runs/{r['id']}/output.json").json()
+        as_csv = c.get(f"/runs/{r['id']}/output.csv").text
+        c.cookies.clear()
+        c.post("/login", data={"user_id": "admin", "password": "dev-admin"})
+        assert c.get(f"/runs/{r['id']}/output.json").status_code == 200
+    assert as_json[0]["charge_id"] == "C-1002" and as_json[0]["client"] == "Acme Corp"
+    assert as_csv.splitlines()[0].startswith("subtask,") and "C-1002" in as_csv
+
+
+def test_TE_4_3_number_fields_get_currency_symbols_stripped_by_code(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1007", "$1,021.00", "OPS-300", "10/22/2026")])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert created(engine.sandbox)[0]["amount"] == "1021.00"

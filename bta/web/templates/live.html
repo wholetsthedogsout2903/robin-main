@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block head %}{% if run.status in ('queued', 'running') %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block body %}
+<h1>Live run <span class="badge {{ run.status }}">{{ run.status }}</span></h1>
+<p><a href="/runs/{{ run.id }}">Run details</a> · {{ run.prompt[:200] }}</p>
+{% if run.status in ('queued', 'running') and run.user_id == user.id %}
+<form method="post" action="/runs/{{ run.id }}/stop"><button>Stop</button>
+{% if run.stop_requested %}<span class="muted">Stopping…</span>{% endif %}</form>{% endif %}
+{% if run.status == 'stopped' %}<p class="error">Stopped: {{ run.stop_reason }} — {{ run.stop_detail }}</p>{% endif %}
+<div style="display:flex;gap:1.5em;align-items:flex-start">
+<div style="flex:3">
+<h3>Browser (read-only view)</h3>
+{% if latest_shot %}<img src="/screenshots/{{ latest_shot }}" style="max-width:100%;border:1px solid #ccc">
+{% else %}<p class="muted">No screenshot yet. Login pages are never captured.</p>{% endif %}
+</div>
+<div style="flex:2">
+<h3>Subtasks</h3>
+<ol>{% for s in subtasks %}<li><span class="badge {{ s.status }}">{{ s.status }}</span> {{ s.goal }}</li>{% else %}<li class="muted">Planning…</li>{% endfor %}</ol>
+<h3>Steps</h3>
+<ol>{% for e in feed %}<li><span class="muted">{{ e.type }}</span> {{ e.detail }}</li>{% endfor %}</ol>
+</div></div>
+{% endblock %}

@@ -1,0 +1,45 @@
+# Build Instructions: Browser Task Agent MVP
+
+This repo implements the MVP described in the `0*.md` spec documents. **Build the absolute minimal product that satisfies every P0 requirement, and nothing more.**
+
+## Read order
+Start with 00-overview, then 01-architecture. Then read 02 and 03, 05 and 08, and finally 04, 06, and 07.
+
+## Scope rules
+1. **Build P0 only.** Don't build P1 items or anything listed as out of scope, including stubs, placeholder UI, feature flags, or "future-ready" abstractions for them.
+2. **Don't add anything the spec doesn't require.** No extra features, settings, screens, endpoints, or integrations.
+3. **When a requirement is ambiguous, choose the simplest reading that satisfies it,** and record the choice in `DECISIONS.md`.
+4. **Don't guess answers to the open questions in 07-evaluation-and-rollout.** Where one blocks work, add a `TODO(OQ-n)` referencing the question number and continue with the simplest placeholder.
+
+## Simplest acceptable implementations
+These meet the P0 requirements with the least build effort. Use them unless a requirement explicitly rules them out.
+
+| Area | Minimal approach |
+|---|---|
+| Deployment | A single service and a single process. No microservices, queues, or workers unless a requirement can't be met without them |
+| Storage | SQLite for runs, subtasks, events, and knowledge entries; local disk for screenshots |
+| Roles, site profiles, limits | YAML files in the repo. Git history provides the audit log and versioning (GA-1.5, SP-1.3). The Admin screen can be read-only views of these files, plus the kill switch |
+| Agent count | A single agent and a single role (GA-1.6 is P1) |
+| Secrets | One small interface with a single backend for the chosen secrets store (see open question 2) |
+| App access | The simplest role check that separates user, manager, and admin (NF-1) |
+| UI | Server-rendered pages or one minimal single-page app. No design system; plain, functional styling |
+| Notifications | In-app only. Email and Slack are P1 |
+| Browser | Browser Use, with a pinned version, on a persistent Chromium profile |
+| Models | Set in a single config file (NF-7) |
+
+## Build order
+Follow the phases in 07-evaluation-and-rollout:
+
+1. Phase 1: the baseline eval harness.
+2. Phase 2: the core engine as a CLI script with no UI.
+3. Phase 3: guardrails.
+4. Phase 4: the UI.
+
+Don't start UI work until the Phase 2 eval results beat the baseline.
+
+## Engineering rules
+- Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
+- Each P0 requirement gets at least one test. Each eval case in EV-1, EV-2, and EV-2a is runnable from the CLI.
+- Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.
+- Calculations always run in deterministic code (TE-2.7, UK-2.3), never in an LLM.
+- Keep dependencies to a minimum. Don't add new paid third-party services; they require procurement approval.

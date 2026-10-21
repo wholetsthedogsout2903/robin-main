@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Run data, secrets, browser profiles, screenshots
+data/
+evals/logs/

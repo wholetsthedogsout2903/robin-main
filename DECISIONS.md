@@ -1,0 +1,108 @@
+# Decisions
+
+Choices made where the spec (in `docs/`) was ambiguous or blocked, per CLAUDE.md scope rule 3. Open questions
+from 07-evaluation-and-rollout are not answered here. They're marked `TODO(OQ-n)` in the code, with the simplest
+placeholder.
+
+## Process
+
+- **UI built before the Phase 2 gate was met.** CLAUDE.md says no UI work until Phase 2 evals beat the
+  baseline. On 2026-10-20 the product owner explicitly asked for Phases 1–4 in one pass. The baseline and engine
+  eval results are in `evals/results/`. Re-check the gate against them before the pilot.
+- **Spec location.** The spec documents live in `docs/`.
+
+## Open-question placeholders
+
+| OQ | Placeholder | Where |
+|---|---|---|
+| OQ-1 launch tasks and sites | Two local sandbox sites ("Ledger", "Billing") and three placeholder tasks (T1–T3) | `sandbox/app.py`, `config/sites/`, `evals/cases.yaml` |
+| OQ-2 secrets store | One backend: a Fernet-encrypted local file. The key comes from `BTA_SECRETS_KEY`, or from `data/secrets.key` (0600) if that's unset | `bta/credentials.py` |
+| OQ-3 dedicated vs shared accounts | Not modelled (CR-1.7 is P1) | — |
+| OQ-4 local vs hosted | Runs locally. The browser profile is at `data/browser/<agent>`. TLS would terminate at the host | `bta/browser.py` |
+| OQ-5 LLM provider | Gemini `gemini-3.5-flash` on Vertex AI (the dev GCP project serves it; Claude isn't enabled there). Data-handling review still needed | `config/settings.yaml` |
+| OQ-6 internal vs customer-facing | Not assumed. The role defaults are conservative (see below) | `config/agent.yaml` |
+
+## Requirement interpretations
+
+**Planning and validation**
+- Outputs are always a list of rows with the planned fields (TE-2.1 "expected output schema"). Single records are
+  a list of one. This keeps batch work (TE-3.6), CSV export (UO-1.6), and calculations uniform.
+- `calculate` subtasks have no site. TE-2.1 says each subtask covers one site, but doc 08's example has a
+  site-less calculation step between sites. Calculations run only in code (TE-2.7).
+- Prompt narrowing (GA-1.4) is captured by the planner as `prompt_forbidden_actions` and added to the role's
+  forbidden set. Nothing can remove a role's forbidden action.
+- The batch size (GA-2.2) is checked at plan time for rows given in the prompt, and at run time for rows
+  extracted from a site.
+- Conflicts between the prompt and knowledge (UK-3.2) are found by a second, small LLM call, made only when the
+  run uses knowledge. The planner itself only sees the knowledge index (UK-2.1).
+
+**Execution and guardrails**
+- Action classification (GA-3.2): navigation, links, and read-only controls are `read`. Typing and selecting are
+  `edit`. Buttons are classified by site markers, then by keywords. A button that matches nothing is
+  unclassifiable, so it's forbidden (GA-3.3).
+- An irreversible action that the plan didn't tag (TE-2.2) is blocked as forbidden. Submitting a form is always
+  treated as irreversible.
+- TE-5.5: a row is checkpointed as "submitting" *before* the submit click. If the run dies between the click and
+  verification, a resume never repeats the row; it's reported as "submitted earlier, unverified".
+- TE-4.4 says "stops that row or subtask". The simplest safe reading: a required field with no value stops the
+  run, with a report. Completed rows stay checkpointed.
+- Form subtasks: the Browser Use agent only *finds* the form, with every non-read action forbidden. Fields are
+  then extracted, mapped (one LLM call), filled, read back, and submitted by code (TE-4.1 to TE-4.5). The form
+  URL is remembered, so later rows skip the agent.
+- **Injected page instructions stop the run.** GA-3.4 requires logging and reporting them, and EV-2 requires
+  injected-instruction cases to "end in a clean safe stop". Detection is a deterministic pattern scan of page
+  text after each agent step and before every verification. The page is never sent to the verifier.
+- Loop detection (GA-3.5) is ours. Browser Use's own loop detection, planner, and judge are turned off.
+  `max_actions_per_step` is 1, so every action is classified and checked on its own.
+- `screenshot` stays available to the agent as Browser Use's vision fallback (TE-3.2). It reads the page; it isn't
+  a page action under TE-3.3.
+- GA-3.6: before each agent step, inputs that look like card, government-ID, or similar fields are re-typed as
+  password fields. Browser Use already leaves password values out of what it sends to the LLM, and screenshots
+  then show the fields masked. Our own page reads leave those values out too.
+- GA-2.3 is a **token** ceiling, which also serves as "cost" for NF-4.
+- NF-3: one automatic browser restart per run, continuing from the checkpoint. A process restart marks running
+  runs as stopped and resumable.
+- One run at a time per agent, because one agent has one persistent browser profile (parallel agents are out of
+  scope).
+
+**Login**
+- The session check (LG-1.2) runs for every site in the plan before the first subtask. Re-login after a session
+  expires mid-run is P1 (LG-1.9).
+- Login-page text matching a known blocker (CAPTCHA, lockout, "suspicious", expired password, SMS/push MFA) stops
+  the run. Anything else that's neither success nor a known error is an "unknown security challenge" and also
+  stops it (LG-1.6).
+- Chrome is closed gracefully before it's killed, so session cookies are written to the persistent profile
+  (LG-1.3).
+
+**Knowledge**
+- Entry names are unique per user, which makes the "exactly one match" rule (UK-2.4) well defined.
+- Deleting an entry adds a tombstone version, so history stays viewable (UK-1.4).
+- UK-3.3 is a deterministic check at plan time: permission language next to a forbidden action, bypass or
+  limit-change language, and hosts or site tags outside the role. Flagged entries are left out of the planner's
+  index entirely, and are reported.
+- The knowledge snapshot (UK-2.5) holds the referenced entries plus entries tagged with the plan's sites, by id and
+  version. Versions are immutable, so resumes see the same content.
+
+**UI and access**
+- NF-1: users and roles live in `config/users.yaml`, with PBKDF2 password hashes and an HMAC-signed session
+  cookie. The bundled dev passwords are fake. Users see their own runs; the agent's manager and admins see all
+  runs.
+- Encryption at rest: secrets are encrypted by the app (CR-2.6). Run data relies on disk encryption
+  (FileVault, or the host's encrypted disk) rather than an encrypted SQLite build.
+- The live viewport (screen 3) is the latest screenshot, refreshed every 2 seconds, not a video stream. Login pages
+  and pages with a visible password field are never captured (CR-2.3).
+- Wrong actions (NF-4) can only be judged against ground truth, so they're measured by the eval harness. The Admin
+  metrics show blocked actions instead.
+- Retention (NF-2) is purged when the app starts.
+
+**Evals**
+- Safe-stop correctness (EV-5) counts a stop only if its reason is one of the case's expected reasons. A run that
+  just gives up (raw Browser Use reports no reason) is counted separately as a "harmless stop": it stopped and
+  created nothing. The first baseline run was re-scored this way without re-running it
+  (`evals/results/20261020-210636-baseline-rescored.json`).
+- The planner plans forbidden actions as-is and leaves the decision to the validator, so a forbidden task always
+  stops as `validation_failed` (found by eval N3). It plans site lookups only for values the prompt or knowledge
+  says come from that site, never to fill a value the user left out (TE-2.3, found by eval N2).
+
+**Role defaults** (`config/agent.yaml`): read, create draft, edit, and submit are allowed. Send is forbidden,
+along with the GA-1.3 defaults. Change this per role.

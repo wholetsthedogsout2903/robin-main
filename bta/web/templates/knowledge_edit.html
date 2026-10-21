@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block body %}
+<h1>{{ 'Edit' if entry.id else 'New' }} {{ type_ }}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/knowledge">
+<input type="hidden" name="type" value="{{ type_ }}"><input type="hidden" name="entry_id" value="{{ entry.id or '' }}">
+<label>Name <input name="name" value="{{ entry.name or '' }}" required></label>
+<label>Sites (none = global)</label>
+{% for s in sites.values() %}<label style="display:inline;margin-right:1em"><input type="checkbox" name="site_tags" value="{{ s.id }}" {% if s.id in (entry.site_tags or []) %}checked{% endif %}> {{ s.name }}</label>{% endfor %}
+<label>{{ 'Describe the formula in plain language' if type_ == 'formula' else 'Content' }}
+<textarea name="content" rows="4">{{ entry.content or '' }}</textarea></label>
+{% if type_ == 'formula' %}
+<p><button formaction="/knowledge/formula/preview">Convert to a structured formula</button></p>
+{% if spec %}<input type="hidden" name="spec_json" value="{{ spec_json }}">
+<h3>Readable form</h3><pre>{{ readable }}</pre>
+{% if example %}<h3>Worked example</h3><pre>{{ example }}</pre>{% endif %}
+<h3>Test with sample inputs</h3>
+{% for i in spec.inputs %}<label>{{ i.name }} ({{ i.type }}) <input name="test_{{ i.name }}" value="{{ (test_values or {}).get(i.name, '') }}"></label>{% endfor %}
+<p><button formaction="/knowledge/formula/test">Test</button> {% if test_result %}<b>{{ test_result }}</b>{% endif %}</p>
+<p><button>Save formula</button></p>
+{% else %}<p class="muted">Convert the formula first. You'll see it in readable form, with a worked example, before saving.</p>{% endif %}
+{% else %}<p><button>Save</button></p>{% endif %}
+</form>
+{% endblock %}

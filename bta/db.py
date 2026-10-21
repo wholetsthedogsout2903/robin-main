@@ -1,0 +1,184 @@
+"""SQLite run store, knowledge store, credential references, audit log, and in-app notifications."""
+
+import json
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from bta.config import settings
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY, agent_id TEXT, user_id TEXT, prompt TEXT,
+  extracted_inputs TEXT, knowledge_snapshot TEXT, plan TEXT, validation_result TEXT, site_versions TEXT,
+  status TEXT, stop_reason TEXT, stop_detail TEXT, resumable INTEGER DEFAULT 0, report TEXT,
+  tokens INTEGER DEFAULT 0, irreversible_count INTEGER DEFAULT 0, stop_requested INTEGER DEFAULT 0,
+  flags TEXT DEFAULT '{}', started_at REAL, ended_at REAL, created_at REAL
+);
+CREATE TABLE IF NOT EXISTS subtasks (
+  run_id TEXT, idx INTEGER, site_id TEXT, kind TEXT, goal TEXT, status TEXT,
+  knowledge_entries_used TEXT, output TEXT, verification TEXT, checkpoint TEXT,
+  PRIMARY KEY (run_id, idx)
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subtask_index INTEGER, ts REAL,
+  type TEXT, detail TEXT, screenshot_ref TEXT
+);
+CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
+CREATE TABLE IF NOT EXISTS knowledge (
+  id TEXT, version INTEGER, user_id TEXT, name TEXT, type TEXT, site_tags TEXT, content TEXT,
+  formula_spec TEXT, deleted INTEGER DEFAULT 0, updated_at REAL, last_used_at REAL,
+  PRIMARY KEY (id, version)
+);
+CREATE TABLE IF NOT EXISTS credential_refs (
+  agent_id TEXT, site_id TEXT, secret_path TEXT, source TEXT, entered_by TEXT, status TEXT, updated_at REAL,
+  PRIMARY KEY (agent_id, site_id)
+);
+CREATE TABLE IF NOT EXISTS credential_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT, site_id TEXT, run_id TEXT, ts REAL, action TEXT, actor TEXT
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, run_id TEXT, kind TEXT, message TEXT,
+  created_at REAL, read INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS agent_state (agent_id TEXT PRIMARY KEY, killed INTEGER, updated_at REAL, updated_by TEXT);
+"""
+
+JSON_COLS = {
+    "extracted_inputs", "knowledge_snapshot", "plan", "validation_result", "site_versions", "report", "flags",
+    "knowledge_entries_used", "output", "verification", "checkpoint", "site_tags", "formula_spec",
+}
+
+
+def db_path() -> Path:
+    return settings().data_path / "bta.sqlite3"
+
+
+def init() -> None:
+    settings().data_path.mkdir(parents=True, exist_ok=True)
+    with conn() as c:
+        c.executescript(SCHEMA)
+
+
+@contextmanager
+def conn():
+    c = sqlite3.connect(db_path(), timeout=30, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
+
+
+def _decode(row: sqlite3.Row | None) -> dict | None:
+    if row is None:
+        return None
+    d = dict(row)
+    for k in JSON_COLS & d.keys():
+        if d[k] is not None:
+            d[k] = json.loads(d[k])
+    return d
+
+
+def _encode(v):
+    return json.dumps(v) if isinstance(v, (dict, list)) else v
+
+
+def query(sql: str, *args) -> list[dict]:
+    with conn() as c:
+        return [_decode(r) for r in c.execute(sql, args).fetchall()]
+
+
+def one(sql: str, *args) -> dict | None:
+    rows = query(sql, *args)
+    return rows[0] if rows else None
+
+
+def execute(sql: str, *args) -> int:
+    with conn() as c:
+        return c.execute(sql, [_encode(a) for a in args]).lastrowid
+
+
+def update(table: str, where: dict, **values) -> None:
+    sets = ", ".join(f"{k} = ?" for k in values)
+    conds = " AND ".join(f"{k} = ?" for k in where)
+    execute(f"UPDATE {table} SET {sets} WHERE {conds}", *values.values(), *where.values())
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def now() -> float:
+    return time.time()
+
+
+# --- runs -------------------------------------------------------------------------------------------------
+
+def create_run(agent_id: str, user_id: str, prompt: str) -> str:
+    run_id = new_id()
+    execute(
+        "INSERT INTO runs (id, agent_id, user_id, prompt, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)",
+        run_id, agent_id, user_id, prompt, now(),
+    )
+    return run_id
+
+
+def get_run(run_id: str) -> dict | None:
+    return one("SELECT * FROM runs WHERE id = ?", run_id)
+
+
+def subtasks(run_id: str) -> list[dict]:
+    return query("SELECT * FROM subtasks WHERE run_id = ? ORDER BY idx", run_id)
+
+
+def events(run_id: str, after_id: int = 0) -> list[dict]:
+    return query("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id", run_id, after_id)
+
+
+def add_event(run_id: str, subtask_index: int | None, type_: str, detail: str, screenshot_ref: str | None = None) -> None:
+    execute(
+        "INSERT INTO events (run_id, subtask_index, ts, type, detail, screenshot_ref) VALUES (?, ?, ?, ?, ?, ?)",
+        run_id, subtask_index, now(), type_, detail, screenshot_ref,
+    )
+
+
+def notify(user_id: str, run_id: str | None, kind: str, message: str) -> None:
+    execute(
+        "INSERT INTO notifications (user_id, run_id, kind, message, created_at) VALUES (?, ?, ?, ?, ?)",
+        user_id, run_id, kind, message, now(),
+    )
+
+
+# --- kill switch (GA-3.7) ---------------------------------------------------------------------------------
+
+def is_killed(agent_id: str) -> bool:
+    row = one("SELECT killed FROM agent_state WHERE agent_id = ?", agent_id)
+    return bool(row and row["killed"])
+
+
+def set_killed(agent_id: str, killed: bool, by: str) -> None:
+    execute(
+        "INSERT INTO agent_state (agent_id, killed, updated_at, updated_by) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(agent_id) DO UPDATE SET killed = excluded.killed, updated_at = excluded.updated_at, "
+        "updated_by = excluded.updated_by",
+        agent_id, int(killed), now(), by,
+    )
+
+
+def purge_expired(retention_days: int) -> int:
+    """NF-2: 30-day default retention for screenshots and logs."""
+    cutoff = now() - retention_days * 86400
+    old = query("SELECT id FROM runs WHERE created_at < ?", cutoff)
+    for r in old:
+        execute("DELETE FROM events WHERE run_id = ?", r["id"])
+        shots = settings().data_path / "screenshots" / r["id"]
+        if shots.exists():
+            for f in shots.iterdir():
+                f.unlink()
+            shots.rmdir()
+    return len(old)
