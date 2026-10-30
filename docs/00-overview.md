@@ -2,10 +2,22 @@
 
 > **MVP specification.** This document is part of the Browser Task Agent MVP spec. Scope is defined in 00-overview.md, and build rules are in CLAUDE.md.
 >
-> **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
+> **Priority key:** **P0** = required for the current milestone; build it. **P1** = not part of it; do not build it.
+> **P1 (interface)** = not built, but its place in the design is fixed: config values, enums and interfaces may name
+> it, and choosing it stops the run cleanly with a report (see CLAUDE.md).
 
-**Product:** Browser Task Agent ("Limited Employee") MVP
-**Status:** Draft v2.0, October 20, 2026
+**Product:** Limited Employee Platform. First agent: Browser Task Agent MVP
+**Status:** Draft v3.0, October 30, 2026 (v2.0: October 20, 2026)
+
+## What changed in v3
+- The product is a **platform of limited employees** (agents), not a single browser agent. An agent is defined by
+  its **capabilities**: browser, tools, channels and delegate (doc 01). The browser agent is the first one.
+- **Verification is its own concern.** Challenges ("Verify it's you", emailed codes) can appear at sign-in or in the
+  middle of a task, and are handled by a Verification service through the agent's **channels** (new doc 09).
+- **Customer-facing (OQ-6 answered).** The design assumes many customers, each with its own agents, credentials and
+  channels. The current build still serves one customer.
+- Lessons from the first real site (Apartments.com Rental Manager) are now requirements: agent-mode sign-in,
+  per-site visible browser, per-site permissions, and navigation notes in site profiles.
 
 ## Document set
 | Doc | Contents |
@@ -19,9 +31,16 @@
 | 06-ui-and-observability.md | Screens, logging, non-functional requirements |
 | 07-evaluation-and-rollout.md | Eval set, milestones, open questions |
 | 08-user-knowledge.md | Per-user formulas, procedures, defaults, and definitions |
+| 09-channels-and-verification.md | Agent identity, communication channels, and verification challenges |
 
 ## Product summary
-A browser-based AI agent that carries out defined tasks across a small set of websites without supervision, like a limited employee. **The only input to a run is the task prompt.** The agent plans, logs in with stored credentials, executes, verifies its own work, and reports the outcome. No human approves plans or actions during a run.
+A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on
+the sites, tools and channels their role allows. **The only input to a run is the task prompt.** An agent plans,
+signs in with stored credentials, gets past verification challenges through its own channels, executes, verifies its
+own work, and reports the outcome. No human approves plans or actions during a run.
+
+Customers sign up and give each agent an identity they control (for example a company email address the agent signs
+up and receives codes with). The first agent is the Browser Task Agent: a set of websites, driven by Browser Use.
 
 ## Positioning
 The agent is a **limited employee** with:
@@ -29,8 +48,13 @@ The agent is a **limited employee** with:
 - a defined role (allowed sites, allowed actions),
 - its own credentials,
 - a fixed set of actions it may take independently and actions it may never take,
+- its own identity and channels (an email address now; SMS, Slack and others later),
 - a named manager who receives reports and failure notices,
 - a full activity log.
+
+Agents differ only in capabilities: **browser** (websites through Browser Use), **tools** (API or function calls),
+**channels** (receive and send messages), and **delegate** (launch other agents for subtasks). A coordinator is an
+agent whose main capability is delegate. Every agent follows the same role, guardrail and logging rules.
 
 ## Differentiation
 Browser Use is unreliable on multi-site, multi-turn tasks that need logins. It gets stuck on login, fails to find form fields, loops, and loses context across sites. This product uses Browser Use as its page engine and adds an orchestration layer that targets those failures directly.
@@ -42,24 +66,28 @@ With no human in the loop, safety comes from three places:
 2. **Automated checks.** Validation runs before execution, verification after each step, and hard limits throughout.
 3. **Stop, don't guess.** When something is uncertain, the run stops safely and reports. It never improvises.
 
-## In scope
-- 3 launch tasks across 2–3 supported sites
+## In scope (current milestone)
+- 3 launch tasks across 2–3 supported sites (first real site: Apartments.com Rental Manager, read-only)
 - Tasks of up to roughly 5 subtasks; data may be included inline in the prompt (e.g., a list of rows)
 - Credentials from a secrets store, or entered manually by users ahead of time for permitted sites
-- Automated login, including TOTP-based MFA
+- Automated login, including TOTP-based MFA, by deterministic code or, per site, by Browser Use with placeholders
+- Verification challenges at any point in a run, answered with a code from the agent's **email channel** (doc 09)
+- Per-site permissions in the role (e.g. read-only on one site)
 - User knowledge (formulas, site procedures, defaults, definitions) maintained by each user and applied to their runs
 - Autonomous execution with stop-and-report on blockers
 - Run logs and outcome reports
 
-## Out of scope (MVP)
+## Out of scope (current milestone)
 - Teaching by demonstration
 - Human approval of plans or actions during a run
 - Mid-run human input or manual takeover
 - File uploads or structured inputs other than the prompt
 - Unsupported sites or open-ended web tasks
-- Scheduled runs, parallel agents, public API, mobile
+- Scheduled runs, public API, mobile
 - Bypassing CAPTCHAs or bot detection
-- SMS, push, or hardware-key MFA
+- **P1 (interface):** the tools and delegate capabilities (tool agents, coordinators), SMS and other channels besides
+  email, sending messages through channels, and customer self sign-up with many customers
+- Push or hardware-key verification
 
 ## Success criteria
 | Metric | Target |
@@ -68,6 +96,7 @@ With no human in the loop, safety comes from three places:
 | Wrong-action rate | 0 on irreversible actions; < 2% overall |
 | Safe-stop rate (blockers handled by stopping cleanly rather than guessing) | 100% |
 | Login success rate (with valid credentials) | ≥ 95% |
+| Verification success rate (challenge answered with a code from a connected channel) | ≥ 95% |
 | Improvement over raw Browser Use | Clear, measurable improvement in completion rate |
 
 ## Launch task selection
@@ -81,7 +110,7 @@ Score each candidate 1–5 per criterion. Pick the top 3, including at least one
 | Reversibility | Mistakes are recoverable. **This weighs more heavily now that there are no runtime approvals.** |
 | Verifiability | Success can be confirmed on the page |
 | Prompt-describable | The full task and its data fit in one prompt |
-| Login feasibility | Credentials can be stored; MFA is TOTP-based or absent |
+| Login feasibility | Credentials can be stored; MFA and verification are TOTP, an emailed code, or absent |
 | Automation permitted | Site terms allow automated access |
 
 **Per selected task, deliver:** a reference prompt, checkable success criteria, a site profile for each site involved, and 5+ eval variants.

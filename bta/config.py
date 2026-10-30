@@ -79,12 +79,12 @@ class Agent(BaseModel):
 
 
 class LoginConfig(BaseModel):
+    mode: Literal["code", "agent"] = "code"  # LG-1.1a: "agent" lets Browser Use fill the form (placeholders only)
     login_url: str
     check_url: str
-    username_selector: str
-    password_selector: str
-    submit_selector: str
-    login_frame: str | None = None                 # iframe holding the sign-in form; its page is opened directly
+    username_selector: str | None = None     # code mode only
+    password_selector: str | None = None
+    submit_selector: str | None = None
     mfa_type: str = "none"
     totp_selector: str | None = None
     totp_submit_selector: str | None = None

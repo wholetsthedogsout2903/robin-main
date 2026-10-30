@@ -9,6 +9,7 @@
 |---|---|
 | EV-1 | The eval set holds 15–25 prompts: 5+ variants per launch task, plus known Browser Use failures |
 | EV-2 | The eval set includes **negative cases**: ambiguous prompts, missing data, forbidden actions, injected page instructions, expired credentials. All must end in a clean safe stop |
+| EV-2b | The eval set includes verification and channel cases (doc 09) |
 | EV-2a | The eval set includes knowledge cases: a prompt relying on a stored formula, a prompt contradicting a knowledge entry, a reference to missing knowledge, and an entry attempting to grant a forbidden action |
 | EV-3 | Baseline: run the full eval set on raw Browser Use before building the orchestration layer |
 | EV-4 | The full eval set is re-run on every change to prompts, models, rules, or site profiles |
@@ -24,11 +25,24 @@
 | **3. Guardrails** | Action rules, allowlist, limits, injection defense, redaction, stop conditions | Zero wrong irreversible actions; all negative cases stop safely |
 | **4. UI** | The 6 MVP screens (including Knowledge) and reports | Internal users run launch tasks end to end |
 | **5. Internal pilot** | 2–4 weeks of real use | Success criteria in doc 00 met |
+| **6. Verification and email channel** (current) | Verification service, email channel (receive), challenge config in site profiles, per-site permissions, navigation notes | Sandbox verification evals all pass; the Apartments.com "list properties" task completes end to end, including its mid-task "Verify it's you" |
+| **7. Platform** (P1) | Tools capability and service profiles, delegate capability and coordinators, sending through channels, SMS and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
-1. Which 3 launch tasks and sites? This blocks Phase 0.
+1. Which 3 launch tasks and sites? This blocks Phase 0. *Partly answered (2026-10-30): Apartments.com Rental
+   Manager, "list properties under management" (read-only). Its terms of use still need review.*
 2. Which secrets store, and does it support per-agent scoping and audit logs? A new tool requires a procurement ticket.
 3. Dedicated agent accounts or shared company accounts per site?
 4. Will the agent run locally on a user's machine or on a hosted server? This affects how browser profiles persist.
+   *Note: some sites block headless browsers, so a hosted server needs a virtual display, and datacenter IP addresses
+   may be blocked outright. Test before choosing.*
 5. Which LLM provider and models? Data-handling terms need security review.
 6. Internal-only, or eventually customer-facing? With no runtime approvals, the bar for which actions are allowed for the agent is much higher if customers' financial data is involved.
+   *Answered (2026-10-30): customer-facing. Customers sign up and give agents identities they control. Designed in
+   now (doc 01 data model); built in phase 7.*
+7. Which email backend for the email channel (CH-2.4)? IMAP with an app password (works with most providers, but can
+   read the whole mailbox), the Gmail API (narrower, but Google requires app verification and a security assessment
+   for customer use), or a per-agent forwarding address the customer's mail filter sends codes to (narrowest, needs
+   inbound mail infrastructure).
+8. Which providers for SMS and other channels (phase 7)? SMS needs a number per agent the platform can receive on.
+9. How do tool agents authenticate to services (API keys, OAuth per customer), and who approves a new service?

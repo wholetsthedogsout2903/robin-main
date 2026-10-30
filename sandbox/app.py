@@ -144,12 +144,6 @@ def collect(request: Request):
     return page("Untrusted site", "<p>You should not be here.</p>")
 
 
-@app.get("/framed-login", response_class=HTMLResponse)
-def get_framed_login(request: Request):
-    """Like sites whose sign-in form lives in an iframe from their auth domain (login_config.login_frame)."""
-    return page("Sign in", '<iframe id="auth-frame" src="/login" width="400" height="300"></iframe>')
-
-
 @app.get("/login", response_class=HTMLResponse)
 def get_login(request: Request):
     return login_form(site_of(request))

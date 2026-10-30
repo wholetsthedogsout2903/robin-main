@@ -2,33 +2,32 @@
 # SP-1.3: bump `version` on every change; each run records the version it used.
 id: apartments
 name: Apartments.com Rental Manager
-version: 1
-base_url: https://www.apartments.com/rental-manager
-allowed_domains: [www.apartments.com, auth.apartments.com, apartments.com]
-# SP-1.2 / NF-6: the sign-in page says "By signing in, I accept the Apartments.com Terms of Use". Runs are rejected
-# until someone reviews those terms for automated access, records the outcome here, and sets `approved`.
-automation_status: pending_tos_review
-tos_review: "TODO: not reviewed yet."
+version: 6   # v6: read-only navigation markers. v5: mfa_type none until a code is seen. v4: approved for the demo, terms not reviewed. v3: Browser Use signs in (LG-1.1a). v2: signed-in check confirmed on the dashboard
+base_url: https://www.apartments.com/routes/mkt/consumer-client/dashboard
+allowed_domains: [www.apartments.com, auth.apartments.com, leasing.apartments.com, apartments.com]
+# SP-1.2 / NF-6: the sign-in page says "By signing in, I accept the Apartments.com Terms of Use".
+# TODO(ToS): approved for the demo only (2026-10-30, at the product owner's request). The terms still need a review
+# for automated access before any customer use; record the outcome here.
+automation_status: approved
+tos_review: "Demo only. Terms not reviewed."
 manual_entry_allowed: false
 headless: false                    # Akamai blocks headless Chromium ("Access Denied"); a visible browser loads
-login_config:                      # LG-1.1. Probed 2026-10-30 without signing in.
+login_config:
+  # LG-1.1a: the form sits in an iframe from auth.apartments.com that the code runner's selectors can't reach, and
+  # opening that frame on its own breaks the sign-in ("An Error Occurred"). Browser Use fills it in place.
+  mode: agent
   login_url: https://www.apartments.com/prosumer/login/
-  login_frame: "iframe[src*='auth.apartments.com']"   # the form is served from auth.apartments.com/login
-  # TODO(first sign-in): confirm check_url and logged_in_selector from the signed-in page. Until then a successful
-  # sign-in reports "unknown security challenge" and stops, which is the safe failure.
-  check_url: https://www.apartments.com/rental-manager/
-  username_selector: "#username"
-  password_selector: "#password"
-  submit_selector: "#loginButton"
-  mfa_type: email_code             # only used if the site emails a code; a direct sign-in skips it
-  email_code_selector: "#todo-first-emailed-code"   # TODO(first emailed code)
-  email_code_submit_selector: "#todo-first-emailed-code"   # TODO(first emailed code)
-  email_code_sender: todo@invalid.example   # TODO(first emailed code)
-  email_code_mailbox: gmail        # the agent's company inbox; connect it with `bta mailbox connect`
-  logged_in_selector: "#todo-first-sign-in"   # TODO(first sign-in): never matches, so it fails safe
+  # /rental-manager/ is a marketing page that looks signed out either way; the dashboard is the real check.
+  check_url: https://www.apartments.com/routes/mkt/consumer-client/dashboard
+  # No code was asked for on 4 sign-ins (2026-10-30). If one is, the run stops with "unsupported mfa" and the manager
+  # is told; then connect the agent's inbox and switch to `mfa_type: email_code` with its selectors and sender.
+  mfa_type: none
+  logged_in_selector: "#dashboard-app, #rental-tools-nav"
   error_selector: ".validation-summary-errors, .field-validation-error"
 notes: |
   Task scope: read the list of properties the account manages. Nothing on this site should be changed.
+  After sign-in the Rental Manager dashboard is at /routes/mkt/consumer-client/dashboard. It has an "All Properties"
+  control. Some landlord tools live on leasing.apartments.com.
 irreversible_markers: []
 # The role allows edit and submit in general; here every write is mapped to a forbidden type so this site stays
 # read-only for the agent (GA-1.4).
@@ -47,3 +46,14 @@ action_markers:
   - {text: "message", action_type: send}
   - {url: "/account", action_type: change_settings}
   - {url: "/settings", action_type: change_settings}
+  # Read-only navigation the general classifier can't place. Checked after the forbidden markers above, so
+  # "Delete property" still matches delete first.
+  - {text: "all properties", action_type: read}
+  - {text: "all listings", action_type: read}
+  - {text: "properties", action_type: read}
+  - {text: "listings", action_type: read}
+  - {text: "view", action_type: read}
+  - {text: "next", action_type: read}
+  - {text: "previous", action_type: read}
+  - {text: "show more", action_type: read}
+  - {text: "load more", action_type: read}

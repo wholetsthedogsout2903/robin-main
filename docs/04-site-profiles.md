@@ -4,15 +4,20 @@
 >
 > **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
 
-Every supported site has a version-controlled profile. No run may touch a site without one.
+Every supported site has a version-controlled profile. No run may touch a site without one. Services used by the
+tools capability get a **service profile** with the same rules (SP-1.6, P1 (interface)).
 
 ## Profile contents
 | Field | Description |
 |---|---|
-| Login config | Login URL, field locators, submit locator, MFA type, logged-in indicator |
+| Login config | Sign-in mode (code or agent, LG-1.1a), login URL, field locators (code mode), session check URL, logged-in indicator, MFA type |
+| Browser | Whether the site needs a visible (headed) browser, e.g. because it blocks headless Chromium |
+| Verification config | Challenge markers (text or elements that mean "verify it's you"), allowed channels in order of preference, and per channel how to recognise the code (sender, pattern) and where to enter it (doc 09) |
+| Navigation notes | Where things live on the site, so the agent goes there instead of exploring |
 | Allowed domains | Domains the agent may visit for this site |
 | Site notes | Quirks for the agent, e.g., "date format MM/DD/YYYY" or "Save button is at the bottom" |
 | Irreversible action markers | Buttons and URLs that count as irreversible on this site |
+| Action markers | Buttons and URLs mapped to an action type, including read-only navigation the general classifier can't place |
 | Manual entry allowed | Whether users may enter credentials manually for this site |
 | Automation status | Whether the terms of service have been reviewed and automation is allowed |
 
@@ -24,3 +29,4 @@ Every supported site has a version-controlled profile. No run may touch a site w
 | SP-1.3 | Profile changes are versioned, and each run log records the version used | P0 |
 | SP-1.4 | Site notes are updated whenever an eval failure reveals a site quirk | P0 |
 | SP-1.5 | Admins edit profiles in the Admin screen, with change history | P1 |
+| SP-1.6 | Service profiles (base URL, auth, allowed operations with action types) for the tools capability | P1 (interface) |

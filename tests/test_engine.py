@@ -502,24 +502,52 @@ def test_LG_1_4a_validator_requires_a_connected_mailbox_for_gmail(seeded_credent
     assert not any("mailbox" in e for e in validate(plan, agent, role, site_profiles(), []))
 
 
-def test_LG_1_1_sign_in_form_inside_an_iframe_is_opened_and_filled(sandbox, seeded_credentials, make_ctx):
+class FakeLoginAgent:
+    """Stands in for browser_use.Agent in agent-mode sign-in: types the placeholder values like Browser Use would."""
+    seen: dict = {}
+
+    def __init__(self, task, browser_session, sensitive_data, **kw):
+        FakeLoginAgent.seen = {"task": task, "use_vision": kw.get("use_vision"), "domains": list(sensitive_data)}
+        self.session, self.values = browser_session, next(iter(sensitive_data.values()))
+
+    async def run(self, max_steps):
+        page = await self.session.get_current_page()
+        await page.goto(re.search(r"Go to (\S+)", FakeLoginAgent.seen["task"]).group(1))
+        await asyncio.sleep(0.5)
+        for selector, key in (("#email", "site_username"), ("#password", "site_password")):
+            await (await page.get_elements_by_css_selector(selector))[0].fill(self.values[key])
+        await page.evaluate("() => { document.querySelector('button[type=submit]').click(); return true; }")
+        return SimpleNamespace(final_result=lambda: "Signed in as agent-1@example.test")
+
+
+def test_LG_1_1a_agent_mode_sign_in_uses_placeholders_then_code_checks_the_result(sandbox, seeded_credentials,
+                                                                                  make_ctx, monkeypatch, fake_llm):
+    from sandbox.app import FAKE_CREDENTIALS
+    from bta import login
     from bta.browser import Runtime
-    from bta.login import ensure_session
+    monkeypatch.setattr(login, "Agent", FakeLoginAgent)
     profile = site_profiles()["billing"].model_copy(deep=True)
-    profile.login_config.login_url = BILLING + "/framed-login"
-    profile.login_config.login_frame = "iframe#auth-frame"
+    profile.login_config.mode = "agent"
+    profile.login_config.username_selector = profile.login_config.password_selector = None
 
     async def go():
         ctx = make_ctx()
         ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["billing.localhost"])
         await ctx.runtime.start()
         try:
-            await ensure_session(ctx, profile)
+            await login.ensure_session(ctx, profile)
             return ctx
         finally:
             await ctx.runtime.close()
     ctx = asyncio.run(go())
-    assert [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "login"][-1] == "Signed in to Billing"
+    details = [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "login"]
+    assert details[-1] == "Signed in to Billing"  # the emailed code was read and typed by code afterwards
+    assert "Browser Use sign-in report: Signed in as <email>" in details  # its report is logged, emails masked
+    seen = FakeLoginAgent.seen
+    assert "site_username" in seen["task"] and "site_password" in seen["task"] and seen["use_vision"] is True
+    for secret in (FAKE_CREDENTIALS["billing"]["username"], FAKE_CREDENTIALS["billing"]["password"]):
+        assert secret not in seen["task"] and secret not in json.dumps(db.events(ctx.run_id))
+    assert seen["domains"] == ["https://*.billing.localhost"]
 
 
 def test_site_profile_can_require_a_visible_browser():

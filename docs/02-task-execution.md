@@ -15,21 +15,23 @@
 ## Planning
 | ID | Requirement | Priority |
 |---|---|---|
-| TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask covers one site and has a goal, inputs, an expected output schema, and success criteria | P0 |
+| TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask has one target (a site; a tool service or another agent are P1 (interface)) and a goal, inputs, an expected output schema, and success criteria | P0 |
 | TE-2.2 | The planner tags every expected irreversible action | P0 |
 | TE-2.3 | If the prompt is ambiguous or missing data the task needs, the run stops with a report explaining what's missing. The planner never fills gaps with assumptions | P0 |
 | TE-2.4 | The plan validator checks that every site has a profile and is allowed for the agent, that no planned action is forbidden by the role, that subtask count and batch size are within limits, and that the required credentials exist | P0 |
 | TE-2.5 | A failed validation stops the run before any site is touched, with a specific reason | P0 |
 | TE-2.6 | The final plan is recorded in the run log | P0 |
+| TE-2.8 | A coordinator's plan assigns subtasks to other agents by capability; each assignment is validated against the delegation rules (GA-1.7) | P1 (interface) |
 | TE-2.7 | Planning resolves user knowledge per doc 08. Calculation steps use the user's stored formulas, and each subtask receives only its relevant entries | P0 |
 
 ## Execution
 | ID | Requirement | Priority |
 |---|---|---|
-| TE-3.1 | Each subtask runs as a separate, short Browser Use run with only its own context | P0 |
+| TE-3.1 | Each subtask runs as a separate, short run of the executor for its target's capability, with only its own context. Browser subtasks use Browser Use | P0 |
 | TE-3.2 | The page is represented primarily by the accessibility tree or simplified DOM, with screenshots as a fallback | P0 |
 | TE-3.3 | Available actions are limited to: navigate, click, type, select, scroll, switch tab, extract, wait, finish | P0 |
-| TE-3.4 | Site profile notes, plus the user's knowledge entries relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
+| TE-3.4 | Site profile notes (including navigation notes: where things are, e.g. "the property list is under Dashboard → Properties"), plus the user's knowledge entries relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
+| TE-3.7 | A verification challenge during a subtask (e.g. "Verify it's you" after a click) pauses the executor and goes to the Verification service (doc 09). The executor never answers it itself | P0 |
 | TE-3.5 | Each subtask has a step budget (default 25) and a time budget (default 5 minutes) | P0 |
 | TE-3.6 | Batch work processes one row per iteration, with per-row status | P0 |
 

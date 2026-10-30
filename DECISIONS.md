@@ -81,10 +81,20 @@ placeholder.
   stop the run. "Sign in with Google" (a multi-page SSO flow) isn't built yet; it waits on OQ-1.
 - **First real site: Apartments.com Rental Manager (OQ-1 trial, 2026-10-30).** Akamai returns "Access Denied" to
   headless Chromium, so a profile can set `headless: false`; a run uses a visible browser if any site in its plan
-  needs one. The sign-in form is an iframe from auth.apartments.com, so `login_config.login_frame` makes the login
-  runner open the frame's page directly and fill it there. The profile stays `pending_tos_review` (runs are
+  needs one. The sign-in form is an iframe from auth.apartments.com. Opening that frame's page on its own got past
+  the password but then failed ("An Error Occurred"), so the site uses agent-mode sign-in (LG-1.1a, below).
+- **Agent-mode sign-in (LG-1.1a, 2026-10-30).** Added because the code runner couldn't sign in to apartments.com
+  and raw Browser Use could (5 steps). Browser Use fills the form with `sensitive_data` placeholders and
+  screenshots on (without them it couldn't tell when the framed form had loaded and submitted an empty email).
+  Password fields render masked; the typed username can be visible to the model, an accepted exception to CR-2.3
+  in agent mode only. The deterministic checks, attempt cap, emailed-code step and manager notices stay in code.
+  Code mode stays the default. A person signing in by hand (`bta login`) was tried and removed: the agent signs in
+  by itself. The profile stays `pending_tos_review` (runs are
   rejected) until someone reviews the Terms of Use. The role allows edit/submit in general, so the profile maps
   every write on this site to a forbidden action type to keep it read-only.
+- **Spec v3 (2026-10-30).** See NOTES.md. Existing requirement IDs are unchanged; LG-1.4a's text moved to doc 09
+  (VF-2) with a pointer left in doc 03. Code still cites LG-1.4a until phase 6 replaces it with the Verification
+  service.
 - Chrome is closed gracefully before it's killed, so session cookies are written to the persistent profile
   (LG-1.3).
 

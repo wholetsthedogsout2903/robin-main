@@ -10,11 +10,14 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | ID | Requirement | Priority |
 |---|---|---|
 | GA-1.1 | An agent role defines: name, manager, allowed sites, and a rule per action type, either **allowed** or **forbidden** | P0 |
+| GA-1.1a | A role can narrow its rules per site (e.g. read-only on one site). A site permission can only remove permissions, never add them | P0 |
 | GA-1.2 | Action types include at least: read/extract, create draft, edit, submit, send, delete, pay, publish, change settings | P0 |
 | GA-1.3 | Defaults: delete, pay, publish, and change settings are **forbidden**; other types are set per role | P0 |
 | GA-1.4 | A prompt can narrow what the agent does (e.g., "don't submit") but can never grant anything the role forbids | P0 |
 | GA-1.5 | Role changes are admin-only and audit-logged | P0 |
 | GA-1.6 | Multiple roles are supported (MVP can ship with one) | P1 |
+| GA-1.7 | **Delegation:** an agent with the delegate capability can launch other agents. A delegated agent's effective permissions are the intersection of its own role and the delegating agent's; delegation depth is limited (default 1: workers can't delegate); every delegated run is a child of the parent run in one combined log and report | P1 (interface) |
+| GA-1.8 | Channel actions follow the action rules: reading inbound messages is `read`, sending a message is `send` (forbidden by default) | P0 |
 
 ## Limits
 | ID | Requirement | Priority |
@@ -22,6 +25,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-2.1 | A maximum number of irreversible actions per run (e.g., 50); reaching it stops the run | P0 |
 | GA-2.2 | A maximum batch size per run | P0 |
 | GA-2.3 | A cost or token ceiling per run | P0 |
+| GA-2.5 | Limits (GA-2.1 to GA-2.3) are shared across a run and all runs it delegates to | P1 (interface) |
 | GA-2.4 | Per-subtask step and time budgets (see doc 02) | P0 |
 
 ## Guardrails
@@ -30,7 +34,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.1 | **Domain allowlist:** navigation outside the plan's allowed domains is blocked and logged | P0 |
 | GA-3.2 | **Action enforcement:** every action is classified before it executes, using site markers and a general classifier. Forbidden actions are blocked, and the run stops | P0 |
 | GA-3.3 | **Unclassifiable actions:** an action that can't be confidently classified is treated as forbidden | P0 |
-| GA-3.4 | **Prompt-injection defense:** page content is treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
+| GA-3.4 | **Prompt-injection defense:** page content and inbound channel messages are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
 | GA-3.5 | **Loop detection:** the same action on the same element 3 times, or no page change after 3 actions, triggers one fallback attempt and then stops the subtask | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |
 | GA-3.7 | **Kill switch:** an admin can stop all runs for an agent immediately | P0 |
@@ -41,6 +45,7 @@ The run stops safely, saves a checkpoint, and reports when any of these happen:
 
 - validation fails, or the prompt is ambiguous or missing data,
 - a login blocker occurs (see doc 03),
+- a verification challenge can't be answered (see doc 09),
 - a forbidden or unclassifiable action is attempted,
 - verification fails after an irreversible action,
 - a loop is detected and the fallback fails,

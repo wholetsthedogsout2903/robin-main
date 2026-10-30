@@ -28,25 +28,39 @@ sites may email it a code at sign-in.
 **Apartments.com Rental Manager (OQ-1 trial).** Task: list the properties under management (read-only).
 - Probe (no sign-in): `curl` and headless Chromium get Akamai "Access Denied"; a visible browser loads. Site
   profiles can now set `headless: false`.
-- The sign-in form is an iframe from auth.apartments.com (`#username`, `#password`, `#loginButton`). New
-  `login_config.login_frame` opens the frame's page and fills it there.
+- The sign-in form is an iframe from auth.apartments.com. Opening it on its own breaks the sign-in, so the site
+  uses **agent-mode sign-in** (LG-1.1a): Browser Use fills the form with credential placeholders, then code checks
+  the result. Code-mode sign-in stays the default for other sites.
+- First sign-ins failed with "Incorrect email or password" in both modes: the stored email was wrong. Fixed with
+  `bta creds set apartments`; Browser Use then signed in, and the agent's browser profile now holds the session.
+- Signed-in check: `check_url` is the Rental Manager dashboard, `logged_in_selector` is
+  `#dashboard-app, #rental-tools-nav`. (`/rental-manager/` is a marketing page that looks signed out either way.)
+- No emailed code was asked for on these sign-ins, so the code fields are still TODO.
 - The Customer Portal loads invisible reCAPTCHA, which the agent would treat as a blocker; Rental Manager doesn't.
 - Draft profile `config/sites/apartments.yaml`: every write action on the site maps to a forbidden type.
 - Not built: "Sign in with Google" (multi-page SSO). Not needed for this account.
 
 Tests: 107 passing. A full engine eval hasn't been re-run since the Billing profile changed (EV-4).
 
+## 2026-10-30 (later): Spec v3, a limited employee platform
+
+Reviewed all spec docs against the bigger picture: a platform where agents log in, answer verification codes, and
+get information, with tool-only agents and coordinators that delegate subtasks, and more channels than email.
+Decisions: agents are defined by **capabilities** (browser, tools, channels, delegate), not fixed types; the next
+milestone (phase 6) is **verification + the email channel**; many customers are **designed in now, built later**.
+- New doc 09 (channels and verification). Docs 00–07 and CLAUDE.md updated; requirement IDs kept stable.
+- Trigger: on Apartments.com, clicking "Properties" leads to a "Verify it's you" page (SMS or email). Verification
+  can happen mid-task, not just at sign-in.
+- CLAUDE.md now allows **P1 (interface)** items (e.g. channel type `sms`) to be named in config and interfaces, as
+  long as choosing one stops the run cleanly.
+
 ## Next
 
-1. **You:** `uv run bta creds set apartments` (agent's email and password; blank TOTP).
-2. **Supervised first sign-in** in a visible browser. Fill the profile's TODOs: `check_url`, `logged_in_selector`,
-   the email-code field selectors, and `email_code_sender` (you read the sender off the email).
-3. **You or IT:** Gmail OAuth client (Gmail API enabled, Internal consent screen, Desktop app JSON), then
-   `uv run bta mailbox connect --client-secrets <file>` as the agent and `uv run bta mailbox check`. Keep the
-   JSON out of the repo and delete it after connecting.
-4. **Terms of Use review** for apartments.com. The profile stays `pending_tos_review` (runs rejected) until
-   someone records the review and sets `approved`.
-5. Run `uv run bta eval --mode engine` to confirm the Billing changes, then try "List the properties under
-   management" on apartments.com.
-6. Still open: OQ-1 (remaining launch tasks), OQ-2 (secrets store), OQ-5 (provider and security review, now
-   including the agent's Gmail access).
+1. **Build phase 6** (doc 09): Verification service (challenges at sign-in and mid-task, choose email, code read
+   and typed by code), email channel interface with the sandbox inbox, challenge config in site profiles, per-site
+   permissions in the role (replacing the read-only marker workaround), navigation notes. Sandbox evals for EV-2b.
+2. **Decide OQ-7** (email backend). The Apartments.com account is a regular Gmail address; IMAP with an app password
+   is the quickest for the demo (needs 2-Step Verification on that account).
+3. Finish the Apartments.com task: navigation note "Dashboard → Properties", then its "Verify it's you" step.
+4. Apartments.com terms review (approved for the demo only), then the full engine eval (EV-4).
+5. Still open: OQ-1, OQ-2, OQ-4, OQ-5, OQ-7 to OQ-9.
