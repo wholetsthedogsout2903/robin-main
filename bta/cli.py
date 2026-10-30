@@ -78,32 +78,84 @@ def cmd_creds(args) -> None:
         print("Stored the sandbox's fake credentials for: " + ", ".join(FAKE_CREDENTIALS))
 
 
-def cmd_mailbox(args) -> None:
-    """LG-1.4a: connect the agent's company Gmail account (read-only) for emailed sign-in codes."""
-    from bta import credentials, db
-    from bta.mailbox import GMAIL_SCOPES
+def cmd_channel(args) -> None:
+    """CH-1.4/1.5: connect and check the agent's channels. Secrets are typed at hidden prompts, never passed as args."""
+    from bta import channels, db
+    from bta.config import BUILT_CHANNELS
     db.init()
     agent, _ = agent_and_role()
-    if args.action == "connect":
-        if not args.client_secrets:
-            sys.exit("Pass --client-secrets <OAuth client JSON> from the Google Cloud console (Desktop app type)")
-        if not os.path.isfile(args.client_secrets):
-            sys.exit(f"{args.client_secrets} not found. Download the OAuth client JSON (Desktop app type) from the "
-                     "Google Cloud console > APIs & Services > Credentials, then pass its path.")
-        from google_auth_oauthlib.flow import InstalledAppFlow
-        print("A browser will open. Sign in as the AGENT's Google account, not your own.")
-        creds = InstalledAppFlow.from_client_secrets_file(args.client_secrets, GMAIL_SCOPES).run_local_server(port=0)
-        credentials.save_mailbox_token(agent.id, json.loads(creds.to_json()), "admin-cli")
-        print("Saved the agent's mailbox token")
-    elif args.action == "check":
-        from google.auth.transport.requests import AuthorizedSession
-        from google.oauth2.credentials import Credentials
-        token = credentials.mailbox_token(agent.id, None)
-        if not token:
-            sys.exit("No mailbox token stored; run `bta mailbox connect`")
-        r = AuthorizedSession(Credentials.from_authorized_user_info(token, GMAIL_SCOPES)).get(
-            "https://gmail.googleapis.com/gmail/v1/users/me/profile", timeout=10)
-        print(f"Connected to {r.json()['emailAddress']}" if r.ok else f"Gmail returned HTTP {r.status_code}")
+    if args.action == "list":
+        for a in channels.accounts(agent.id):
+            print(f"{a['type']:6} {a['backend']:6} {a['address']}  ({a['status']})")
+        return
+    if args.type not in BUILT_CHANNELS:
+        sys.exit(f"The {args.type} channel isn't supported yet (CH-1.2)")
+    if args.action == "check":
+        try:
+            print(f"Connected to {channels.check(agent.id, args.type)}")
+            channels.set_status(agent.id, args.type, "ok")
+        except Exception as e:
+            channels.set_status(agent.id, args.type, "failing")
+            sys.exit(f"Check failed: {type(e).__name__}: {e}")
+        return
+    if args.backend == "imap":  # TODO(OQ-7): the production email backend isn't chosen yet
+        print("Sign-in details for the AGENT's mailbox, not your own. For Gmail, use an app password.")
+        address = input("Email address: ").strip()
+        password = getpass.getpass("App password: ").replace(" ", "")
+        channels.save_account(agent, args.type, "imap", address, {"host": args.host, "password": password},
+                              "admin-cli")
+    else:  # CH-2.4: Gmail through the customer's connected Google account (doc 10)
+        from bta import connected
+        acct = connected.account(agent.customer_id, "google")
+        if not acct:
+            sys.exit("Connect the Google account first: uv run bta connect google --client-secrets <file>")
+        channels.save_account(agent, args.type, "gmail", acct["account"], {}, "admin-cli")
+    print(f"Saved the agent's {args.type} channel. Checking it...")
+    print(f"Connected to {channels.check(agent.id, args.type)}")
+
+
+def cmd_connect(args) -> None:
+    """CA-1.1/1.4: connect or check the customer's Google account. The token never appears on screen."""
+    from bta import connected, db
+    db.init()
+    agent, _ = agent_and_role()
+    if args.action == "google":
+        if not args.client_secrets or not os.path.isfile(args.client_secrets):
+            sys.exit("Pass --client-secrets <file>: the OAuth client JSON (Desktop app type) from the Google Cloud "
+                     "console > APIs & Services > Credentials")
+        print("A browser will open on Google's consent screen. Sign in as the customer's Google account and allow "
+              "read-only Gmail and Sheets access.")
+        acct = connected.connect_google(agent, args.client_secrets, "admin-cli")
+        print(f"Connected {acct['account']} ({acct['scopes']})")
+        return
+    acct = connected.account(agent.customer_id, "google")
+    if not acct:
+        sys.exit("No Google account connected")
+    try:
+        print(f"Connected to {connected.check_google(agent)} ({acct['scopes']})")
+    except Exception as e:
+        sys.exit(f"Check failed: {type(e).__name__}: {e}")
+
+
+def cmd_tool(args) -> None:
+    """TL-1.3: run one operation by hand, outside a run, to test it. Checked like a planned step (TL-1.2)."""
+    from bta import db, tools
+    from bta.config import service_profiles
+    db.init()
+    agent, role = agent_and_role()
+    if args.action == "list":
+        for p in service_profiles().values():
+            for name, op in p.operations.items():
+                print(f"{p.id} {name} ({op.action_type}): {', '.join(op.args)}")
+        return
+    kwargs = dict(a.split("=", 1) for a in args.args)
+    errors = tools.check(role, args.service, args.operation, kwargs)
+    if errors:
+        sys.exit("Rejected: " + "; ".join(errors))
+    try:
+        print(json.dumps(tools.run(agent, args.service, args.operation, kwargs, None), indent=1))
+    except Exception as e:
+        sys.exit(f"{type(e).__name__}: {e}")
 
 
 def start_sandbox_thread(port: int = 8001) -> None:
@@ -171,10 +223,24 @@ def main() -> None:
     s.add_argument("site", nargs="?")
     s.set_defaults(fn=cmd_creds)
 
-    s = sub.add_parser("mailbox", help="connect the agent's Gmail for emailed sign-in codes (LG-1.4a)")
-    s.add_argument("action", choices=["connect", "check"])
-    s.add_argument("--client-secrets", help="OAuth client JSON (Desktop app) for `connect`")
-    s.set_defaults(fn=cmd_mailbox)
+    s = sub.add_parser("channel", help="the agent's channels for verification codes (doc 09)")
+    s.add_argument("action", choices=["connect", "check", "list"])
+    s.add_argument("type", nargs="?", default="email", choices=["email", "sms", "slack", "teams"])
+    s.add_argument("--backend", choices=["imap", "gmail"], default="imap")
+    s.add_argument("--host", default="imap.gmail.com", help="IMAP host for the imap backend")
+    s.set_defaults(fn=cmd_channel)
+
+    s = sub.add_parser("connect", help="connect the customer's Google account by OAuth consent (doc 10)")
+    s.add_argument("action", choices=["google", "check"])
+    s.add_argument("--client-secrets", help="OAuth client JSON (Desktop app type) for `connect google`")
+    s.set_defaults(fn=cmd_connect)
+
+    s = sub.add_parser("tool", help="run one tool operation by hand, to test a service step by step (doc 10)")
+    s.add_argument("action", choices=["run", "list"])
+    s.add_argument("service", nargs="?")
+    s.add_argument("operation", nargs="?")
+    s.add_argument("args", nargs="*", help="name=value arguments")
+    s.set_defaults(fn=cmd_tool)
 
     s = sub.add_parser("sandbox", help="serve the sandbox sites")
     s.add_argument("--port", type=int, default=8001)

@@ -2,7 +2,7 @@
 # SP-1.3: bump `version` on every change; each run records the version it used.
 id: apartments
 name: Apartments.com Rental Manager
-version: 6   # v6: read-only navigation markers. v5: mfa_type none until a code is seen. v4: approved for the demo, terms not reviewed. v3: Browser Use signs in (LG-1.1a). v2: signed-in check confirmed on the dashboard
+version: 7   # v7: verification config, navigation note, read-only via role. v6: read-only navigation markers. v5: mfa_type none until a code is seen. v4: approved for the demo, terms not reviewed. v3: Browser Use signs in (LG-1.1a). v2: signed-in check confirmed on the dashboard
 base_url: https://www.apartments.com/routes/mkt/consumer-client/dashboard
 allowed_domains: [www.apartments.com, auth.apartments.com, leasing.apartments.com, apartments.com]
 # SP-1.2 / NF-6: the sign-in page says "By signing in, I accept the Apartments.com Terms of Use".
@@ -19,26 +19,39 @@ login_config:
   login_url: https://www.apartments.com/prosumer/login/
   # /rental-manager/ is a marketing page that looks signed out either way; the dashboard is the real check.
   check_url: https://www.apartments.com/routes/mkt/consumer-client/dashboard
-  # No code was asked for on 4 sign-ins (2026-10-30). If one is, the run stops with "unsupported mfa" and the manager
-  # is told; then connect the agent's inbox and switch to `mfa_type: email_code` with its selectors and sender.
   mfa_type: none
   logged_in_selector: "#dashboard-app, #rental-tools-nav"
   error_selector: ".validation-summary-errors, .field-validation-error"
+# Doc 09: "Dashboard → Properties" opens a "Verify it's you" page (Text message (SMS) or Email) inside the
+# auth.apartments.com frame. Seen 2026-10-30.
+verification:
+  markers: ["Verify it's you", "Choose a verification method"]
+  channels:
+    - type: email
+      option_text: Email
+      # TODO(first emailed code): the sender address and the code field. Until the sender is set, this channel isn't
+      # usable and the plan validator rejects Apartments.com runs with a clear reason (VF-2.1).
+      sender: null
+    - type: sms                    # P1 (interface): offered by the site, not supported by the agent
+      option_text: Text message (SMS)
 notes: |
   Task scope: read the list of properties the account manages. Nothing on this site should be changed.
-  After sign-in the Rental Manager dashboard is at /routes/mkt/consumer-client/dashboard. It has an "All Properties"
-  control. Some landlord tools live on leasing.apartments.com.
+  After sign-in the Rental Manager dashboard is at /routes/mkt/consumer-client/dashboard.
+  The property list: on the dashboard, click "Properties" in the left navigation. Don't use the "All Properties"
+  dropdown, which is only a filter. Clicking Properties may show a "Verify it's you" step; the system handles it,
+  so just continue afterwards.
+  Some landlord tools live on leasing.apartments.com.
 irreversible_markers: []
-# The role allows edit and submit in general; here every write is mapped to a forbidden type so this site stays
-# read-only for the agent (GA-1.4).
+# GA-1.1a: the role makes this site read-only (agent.yaml site_permissions); these markers name the write controls
+# so they're classified, and blocked, before they run.
 action_markers:
   - {text: "delete", action_type: delete}
   - {text: "remove", action_type: delete}
   - {text: "deactivate", action_type: delete}
   - {text: "publish", action_type: publish}
   - {text: "activate", action_type: publish}
-  - {text: "save", action_type: publish}
-  - {text: "update listing", action_type: publish}
+  - {text: "save", action_type: edit}
+  - {text: "update listing", action_type: edit}
   - {text: "pay", action_type: pay}
   - {text: "purchase", action_type: pay}
   - {text: "upgrade", action_type: pay}
@@ -46,8 +59,8 @@ action_markers:
   - {text: "message", action_type: send}
   - {url: "/account", action_type: change_settings}
   - {url: "/settings", action_type: change_settings}
-  # Read-only navigation the general classifier can't place. Checked after the forbidden markers above, so
-  # "Delete property" still matches delete first.
+  # Read-only navigation the general classifier can't place. Checked after the markers above, so "Delete property"
+  # still matches delete first.
   - {text: "all properties", action_type: read}
   - {text: "all listings", action_type: read}
   - {text: "properties", action_type: read}

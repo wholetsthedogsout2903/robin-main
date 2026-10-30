@@ -15,7 +15,7 @@
 ## Planning
 | ID | Requirement | Priority |
 |---|---|---|
-| TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask has one target (a site; a tool service or another agent are P1 (interface)) and a goal, inputs, an expected output schema, and success criteria | P0 |
+| TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask has one target (a site or a tool service; another agent is P1 (interface)) and a goal, inputs, an expected output schema, and success criteria | P0 |
 | TE-2.2 | The planner tags every expected irreversible action | P0 |
 | TE-2.3 | If the prompt is ambiguous or missing data the task needs, the run stops with a report explaining what's missing. The planner never fills gaps with assumptions | P0 |
 | TE-2.4 | The plan validator checks that every site has a profile and is allowed for the agent, that no planned action is forbidden by the role, that subtask count and batch size are within limits, and that the required credentials exist | P0 |
@@ -31,6 +31,7 @@
 | TE-3.2 | The page is represented primarily by the accessibility tree or simplified DOM, with screenshots as a fallback | P0 |
 | TE-3.3 | Available actions are limited to: navigate, click, type, select, scroll, switch tab, extract, wait, finish | P0 |
 | TE-3.4 | Site profile notes (including navigation notes: where things are, e.g. "the property list is under Dashboard → Properties"), plus the user's knowledge entries relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
+| TE-3.8 | A tool subtask names one operation from the service's profile and its arguments. The tool executor runs it by code with the customer's connected account, and its result is the subtask's structured output (doc 10) | P0 |
 | TE-3.7 | A verification challenge during a subtask (e.g. "Verify it's you" after a click) pauses the executor and goes to the Verification service (doc 09). The executor never answers it itself | P0 |
 | TE-3.5 | Each subtask has a step budget (default 25) and a time budget (default 5 minutes) | P0 |
 | TE-3.6 | Batch work processes one row per iteration, with per-row status | P0 |

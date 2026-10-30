@@ -16,7 +16,7 @@ import time
 
 from browser_use import Agent
 
-from bta import credentials, db, llm, mailbox
+from bta import credentials, db, llm, verification
 from bta.config import SiteProfile, settings
 from bta.run_context import RunContext, StopRun
 
@@ -29,7 +29,7 @@ BLOCKER_TEXT = [
     ("unsupported_mfa", r"text message|\bsms\b|sent a code to your phone|push notification"
                         r"|security key|approve (this|the) sign-in"),
 ]
-# LG-1.4a: an emailed code is a blocker only on sites whose profile doesn't say `mfa_type: email_code`.
+# An emailed code is a blocker only on sites whose profile has no verification config (doc 09).
 EMAILED_CODE_TEXT = r"sent a code to your email|check your email for (a|the|your) code"
 
 # A rejected password, recognised by its wording when the profile's error_selector doesn't match the page.
@@ -60,18 +60,20 @@ async def _blocker(ctx: RunContext, site: SiteProfile) -> str | None:
     for kind, pattern in BLOCKER_TEXT:
         if re.search(pattern, text, re.I):
             return kind
-    if site.login_config.mfa_type != "email_code" and re.search(EMAILED_CODE_TEXT, text, re.I):
+    if not site.verification.channels and re.search(EMAILED_CODE_TEXT, text, re.I):
         return "unsupported_mfa"
     return None
 
 
 async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds: float = 10) -> str:
-    """Poll until we see the logged-in indicator, a code field, a login error, or a blocker."""
+    """Poll until we see the logged-in indicator, a TOTP field, a verification challenge, a login error, or a
+    blocker. A challenge the profile describes is checked first, so its wording ("text message") isn't a blocker."""
     lc = site.login_config
-    checks = {"ok": lc.logged_in_selector, "totp": lc.totp_selector, "email_code": lc.email_code_selector,
-              "invalid": lc.error_selector}
+    checks = {"ok": lc.logged_in_selector, "totp": lc.totp_selector, "invalid": lc.error_selector}
     for _ in range(int(seconds / 0.5)):
         await asyncio.sleep(0.5)
+        if "challenge" in want and await verification.present(ctx, site):  # VF-1.1
+            return "challenge"
         kind = await _blocker(ctx, site)
         if kind:
             return kind
@@ -95,24 +97,6 @@ def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str) -> StopRun
     return StopRun(reason, f"{site.name}: {kind.replace('_', ' ')}")
 
 
-async def _enter_emailed_code(ctx: RunContext, site: SiteProfile, since: float, used: set[str]) -> str:
-    """LG-1.4a: read the code from the agent's own inbox and type it by code. The LLM never sees it."""
-    lc = site.login_config
-    ctx.emit(None, "login", f"Waiting for the {site.name} sign-in code emailed to the agent")
-    try:
-        code = await mailbox.wait_for_code(ctx, site, since, used)
-    except StopRun:  # the Stop button or kill switch, checked while waiting
-        raise
-    except Exception as e:  # network, auth, or a missing token: never guess, stop and tell the manager
-        ctx.emit(None, "error_trace", f"mailbox: {type(e).__name__}: {e}")
-        raise _fail(ctx, site, "mailbox_unavailable", "login_blocked")
-    if code is None:
-        raise _fail(ctx, site, "email_code_not_received", "login_blocked")
-    await _type_secret(ctx, lc.email_code_selector, code)
-    await _click(ctx, lc.email_code_submit_selector)
-    return await _wait_for(ctx, site, ["ok", "invalid"])
-
-
 AGENT_LOGIN_TASK = """Sign in to {name}.
 Go to {login_url} and sign in with the email or username site_username and the password site_password, typed into
 the site's own sign-in form (it may be inside an embedded frame). Never use "Continue with Google", "Continue with
@@ -129,7 +113,13 @@ def _domain_pattern(domain: str) -> str:
     return f"https://*.{domain.removeprefix('www.')}" if domain.count(".") >= 1 else f"https://{domain}"
 
 
-async def _code_attempt(ctx: RunContext, site: SiteProfile, used_emails: set[str]) -> str:
+async def _answer_challenge(ctx: RunContext, site: SiteProfile, since: float) -> str:
+    """VF-1.2: a challenge at sign-in goes to the Verification service; then the sign-in outcome is read again."""
+    await verification.handle(ctx, site, None, "sign-in", since=since)
+    return await _wait_for(ctx, site, ["ok", "invalid"])
+
+
+async def _code_attempt(ctx: RunContext, site: SiteProfile) -> str:
     lc = site.login_config
     await ctx.runtime.goto(lc.login_url)
     kind = await _blocker(ctx, site)
@@ -140,21 +130,19 @@ async def _code_attempt(ctx: RunContext, site: SiteProfile, used_emails: set[str
         await _type_secret(ctx, lc.password_selector, creds.password)
         submitted_at = time.time()
         await _click(ctx, lc.submit_selector)
-        outcome = await _wait_for(ctx, site, ["ok", "totp", "email_code", "invalid"])
+        outcome = await _wait_for(ctx, site, ["ok", "totp", "challenge", "invalid"])
         if outcome == "totp":
             if lc.mfa_type != "totp" or not creds.totp_secret:
                 raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
             await _type_secret(ctx, lc.totp_selector, credentials.totp_code(creds.totp_secret))  # LG-1.4
             await _click(ctx, lc.totp_submit_selector)
             return await _wait_for(ctx, site, ["ok", "invalid"])
-    if outcome == "email_code":
-        if lc.mfa_type != "email_code":
-            raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
-        return await _enter_emailed_code(ctx, site, submitted_at, used_emails)
+    if outcome == "challenge":
+        return await _answer_challenge(ctx, site, submitted_at)
     return outcome
 
 
-async def _agent_attempt(ctx: RunContext, site: SiteProfile, used_emails: set[str]) -> str:
+async def _agent_attempt(ctx: RunContext, site: SiteProfile) -> str:
     """LG-1.1a: Browser Use fills the form with placeholders; code reads the result."""
     lc = site.login_config
     with credentials.fetch(ctx.agent.id, site.id, ctx.run_id) as creds:  # CR-2.4
@@ -176,11 +164,9 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, used_emails: set[st
         ctx.emit(None, "error_trace", "agent sign-in: timed out")
     finally:
         values.clear()
-    outcome = await _wait_for(ctx, site, ["ok", "email_code", "invalid"], seconds=15)
-    if outcome == "email_code":
-        if lc.mfa_type != "email_code":
-            raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
-        return await _enter_emailed_code(ctx, site, submitted_at, used_emails)
+    outcome = await _wait_for(ctx, site, ["ok", "challenge", "invalid"], seconds=15)
+    if outcome == "challenge":
+        return await _answer_challenge(ctx, site, submitted_at)
     if outcome == "unknown":  # the form may live in a frame; the session check on check_url is the source of truth
         await ctx.runtime.goto(lc.check_url)
         outcome = await _wait_for(ctx, site, ["ok"], seconds=8)
@@ -194,16 +180,15 @@ async def ensure_session(ctx: RunContext, site: SiteProfile) -> None:
     if await ctx.runtime.exists(lc.logged_in_selector):
         ctx.emit(None, "session", f"Already signed in to {site.name}")
         return
-    if lc.mfa_type not in ("none", "totp", "email_code"):
+    if lc.mfa_type not in ("none", "totp"):
         raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
 
     max_attempts = settings().thresholds["login_max_attempts"]  # LG-1.5: avoid lockouts
-    used_emails: set[str] = set()
     attempt_fn = _agent_attempt if lc.mode == "agent" else _code_attempt
     for attempt in range(1, max_attempts + 1):
         ctx.check_controls()
         ctx.emit(None, "login", f"Signing in to {site.name} (attempt {attempt} of {max_attempts})")
-        outcome = await attempt_fn(ctx, site, used_emails)
+        outcome = await attempt_fn(ctx, site)
         if outcome == "ok":
             credentials.set_status(ctx.agent.id, site.id, "ok")
             ctx.emit(None, "login", f"Signed in to {site.name}")

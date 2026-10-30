@@ -7,7 +7,13 @@
 > it, and choosing it stops the run cleanly with a report (see CLAUDE.md).
 
 **Product:** Limited Employee Platform. First agent: Browser Task Agent MVP
-**Status:** Draft v3.0, October 30, 2026 (v2.0: October 20, 2026)
+**Status:** Draft v3.1, October 30, 2026 (v3.0 and v2.0: October 30 and 20, 2026)
+
+## What changed in v3.1
+- **Connected accounts (doc 10).** A customer connects their own Google account once, through Google's consent
+  screen (OAuth). The agent then reads that account's Gmail for verification codes (OQ-7 answered) and uses Google
+  Sheets through the API. No app passwords.
+- **The tools capability is now P0 for Google Sheets**, for the second launch task (monthly utility split).
 
 ## What changed in v3
 - The product is a **platform of limited employees** (agents), not a single browser agent. An agent is defined by
@@ -32,6 +38,7 @@
 | 07-evaluation-and-rollout.md | Eval set, milestones, open questions |
 | 08-user-knowledge.md | Per-user formulas, procedures, defaults, and definitions |
 | 09-channels-and-verification.md | Agent identity, communication channels, and verification challenges |
+| 10-connected-accounts-and-tools.md | Customer-authorized accounts (OAuth) and the tools capability |
 
 ## Product summary
 A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on
@@ -73,6 +80,9 @@ With no human in the loop, safety comes from three places:
 - Automated login, including TOTP-based MFA, by deterministic code or, per site, by Browser Use with placeholders
 - Verification challenges at any point in a run, answered with a code from the agent's **email channel** (doc 09)
 - Per-site permissions in the role (e.g. read-only on one site)
+- Connected accounts: the customer's Google account, connected once by OAuth consent, used by the email channel
+  (Gmail, read-only) and the tools capability (doc 10)
+- The tools capability for Google Sheets (read first; writing is added when the utility task's last step needs it)
 - User knowledge (formulas, site procedures, defaults, definitions) maintained by each user and applied to their runs
 - Autonomous execution with stop-and-report on blockers
 - Run logs and outcome reports
@@ -85,8 +95,8 @@ With no human in the loop, safety comes from three places:
 - Unsupported sites or open-ended web tasks
 - Scheduled runs, public API, mobile
 - Bypassing CAPTCHAs or bot detection
-- **P1 (interface):** the tools and delegate capabilities (tool agents, coordinators), SMS and other channels besides
-  email, sending messages through channels, and customer self sign-up with many customers
+- **P1 (interface):** tools other than Google Sheets, the delegate capability (coordinators), SMS and other
+  channels besides email, sending messages through channels, and customer self sign-up with many customers
 - Push or hardware-key verification
 
 ## Success criteria

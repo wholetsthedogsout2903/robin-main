@@ -43,6 +43,18 @@ CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, run_id TEXT, kind TEXT, message TEXT,
   created_at REAL, read INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS channel_accounts (
+  customer_id TEXT, agent_id TEXT, type TEXT, backend TEXT, address TEXT, secret_path TEXT, status TEXT, updated_at REAL,
+  PRIMARY KEY (agent_id, type)
+);
+CREATE TABLE IF NOT EXISTS connected_accounts (
+  customer_id TEXT, provider TEXT, account TEXT, scopes TEXT, secret_path TEXT, status TEXT, updated_at REAL,
+  PRIMARY KEY (customer_id, provider)
+);
+CREATE TABLE IF NOT EXISTS verification_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, site_id TEXT, trigger TEXT, channel_type TEXT, outcome TEXT,
+  started_at REAL, ended_at REAL
+);
 CREATE TABLE IF NOT EXISTS agent_state (agent_id TEXT PRIMARY KEY, killed INTEGER, updated_at REAL, updated_by TEXT);
 """
 

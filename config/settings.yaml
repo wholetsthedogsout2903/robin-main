@@ -29,12 +29,17 @@ retention_days: 30           # NF-2
 browser:
   headless: true
 
-# LG-1.4a: where emailed sign-in codes are read from, unless a site profile sets `email_code_mailbox`.
-# "sandbox" reads the sandbox's fake inbox; "gmail" reads the agent's company Gmail account read-only (token set
-# with `bta mailbox connect`).
-mailbox:
-  backend: sandbox
-  wait_seconds: 60           # stop the run if no code arrives in this time
+# Doc 09: verification challenges. Codes come from the agent's channels (`bta channel connect email`).
+verification:
+  wait_seconds: 60           # VF-2.2: stop the run if no code arrives in this time
   poll_seconds: 2
+  max_per_run: 3             # VF-3.2
+
+# Doc 10: autotab-lite's own Google OAuth client. Registered once by us (the product), never by customers.
+# Customers only click "Connect Google account" and approve Google's consent screen.
+google_oauth:
+  client_file: data/google_oauth_client.json   # git-ignored; a Web application client
+  # Must be listed exactly (http, not https, for localhost) on the client's Authorized redirect URIs in Google Cloud.
+  redirect_uri: http://localhost:8000/connect/google/callback
 
 data_dir: data

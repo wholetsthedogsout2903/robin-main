@@ -161,3 +161,16 @@ def test_TE_1_1_NF_3_ui_submit_starts_a_background_run_and_restart_recovers(clie
     assert run["status"] == "stopped" and run["stop_reason"] == "interrupted" and run["resumable"]
     r = client.post(f"/runs/{run_id}/resume", follow_redirects=False)
     assert r.status_code == 303 and started == [run_id, run_id]
+
+
+def test_CH_1_3_CH_1_2_credentials_screen_lists_channels_without_secrets(client):
+    from bta import channels
+    from bta.config import agent_and_role
+    agent, _ = agent_and_role()
+    channels.save_account(agent, "email", "imap", "agent@example.test", {"host": "imap.example.test",
+                                                                         "password": "fake-app-pass-123"}, "test")
+    login(client, "alice", "dev-alice")
+    page = client.get("/credentials").text
+    assert "Agent channels" in page and "agent@example.test" in page and "ok (imap)" in page
+    assert page.count("not supported yet") == 3  # sms, slack, teams: P1 (interface)
+    assert "fake-app-pass-123" not in page

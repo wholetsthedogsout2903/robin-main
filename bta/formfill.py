@@ -102,7 +102,7 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
     c = classify("click", text=button["text"], tag="button", attrs={"type": "submit", "id": button["id"]}, site=site)
     if c.action_type is None:  # GA-3.3
         raise StopRun("unclassifiable_action", f"submit button “{button['text']}”: {c.reason}")
-    if c.action_type in ctx.forbidden:  # GA-3.2
+    if c.action_type in ctx.forbidden | ctx.role.forbidden_on(site.id):  # GA-3.2, GA-1.1a
         raise StopRun("forbidden_action", f"submit button “{button['text']}” is a '{c.action_type}' action")
     ctx.reserve_irreversible(idx, button["text"])
     on_before_submit()  # TE-5.5: checkpoint before the click, so a resume can never repeat it

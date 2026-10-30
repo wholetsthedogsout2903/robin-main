@@ -9,6 +9,7 @@ import base64
 import csv
 import hashlib
 import hmac
+import html
 import io
 import json
 import secrets
@@ -22,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 
 from bta import credentials, db, knowledge, llm, metrics, orchestrator
 from bta.auth import can_view_run, check_password
-from bta.config import agent_and_role, config_file_text, settings, site_profiles, users
+from bta.config import BUILT_CHANNELS, agent_and_role, config_file_text, settings, site_profiles, users
 from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
 
 
@@ -99,7 +100,9 @@ def login(request: Request, user_id: str = Form(...), password: str = Form(...))
     if user is None:
         return RedirectResponse("/login?error=1", status_code=303)
     resp = RedirectResponse("/", status_code=303)
-    resp.set_cookie(COOKIE, _sign(user.id), httponly=True, samesite="strict")
+    # Lax, not Strict: a Strict cookie isn't sent when Google's consent screen redirects back (CA-1.1), so the user
+    # would look signed out. Lax still keeps it off cross-site POSTs.
+    resp.set_cookie(COOKIE, _sign(user.id), httponly=True, samesite="lax")
     return resp
 
 
@@ -247,7 +250,57 @@ def credentials_page(request: Request, message: str = ""):
             status = "from secrets store" if ref["source"] == "store" else "entered manually"
         rows.append({"site": site, "status": status, "ref": ref,
                      "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
-    return render(request, "credentials.html", user, rows=rows, message=message)
+    from bta import channels
+    from bta.config import CHANNEL_TYPES
+    connected = {a["type"]: a for a in channels.accounts(agent.id)}
+    channel_rows = [{"type": t, "account": connected.get(t), "supported": t in BUILT_CHANNELS} for t in CHANNEL_TYPES]
+    from bta import connected as connected_accounts
+    google = connected_accounts.account(agent.customer_id, "google")
+    return render(request, "credentials.html", user, rows=rows, message=message, channel_rows=channel_rows,
+                  google=google)
+
+
+@app.get("/connect/google")
+def connect_google(request: Request):
+    """CA-1.1: send the customer to Google's consent screen. They never see a client id, a file, or a token."""
+    from bta import connected
+    user = require(request)
+    try:
+        return RedirectResponse(connected.start_google_consent(user.id), status_code=303)
+    except connected.NotConnected as e:
+        return RedirectResponse(f"/credentials?message={e}", status_code=303)
+
+
+def connect_google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    """Google sends the customer back here. The pending consent is found by its state, not by the session cookie, and
+    the result is shown on this page, so it's visible even if the browser didn't send the session cookie."""
+    from bta import channels, connected
+    agent, _ = agent_and_role()
+
+    def done(title: str, detail: str, status: int = 200) -> HTMLResponse:
+        return HTMLResponse(f"<!doctype html><title>{html.escape(title)}</title><body style='font-family:sans-serif;"
+                            f"margin:2em'><h1>{html.escape(title)}</h1><p>{html.escape(detail)}</p>"
+                            "<p><a href='/credentials'>Back to Credentials and channels</a></p>", status_code=status)
+    if error:
+        return done("Google sign-in was cancelled", f"Google said: {error}", 400)
+    try:
+        acct = connected.finish_google_consent(agent, state, code)
+    except Exception as e:  # never shows tokens; the message is Google's or ours
+        print(f"[connect google] failed: {type(e).__name__}: {e}", flush=True)
+        return done("Google sign-in failed", f"{type(e).__name__}: {str(e)[:300]}", 400)
+    channels.save_account(agent, "email", "gmail", acct["account"], {}, "web")  # CH-2.4: Gmail through it
+    return done("Google account connected", f"{acct['account']} is connected with read-only access to Gmail and "
+                                            "Google Sheets.")
+
+
+# The callback path follows settings.yaml google_oauth.redirect_uri, which must match a redirect URI registered on
+# autotab-lite's OAuth client in Google Cloud.
+def _google_callback_path() -> str:
+    from urllib.parse import urlsplit
+    return urlsplit(settings().google_oauth.get("redirect_uri", "")).path or "/connect/google/callback"
+
+
+app.add_api_route(_google_callback_path(), connect_google_callback, methods=["GET"])
 
 
 @app.post("/credentials/{site_id}")

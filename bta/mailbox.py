@@ -1,30 +1,24 @@
-"""Mailbox reader for emailed sign-in codes (LG-1.4a). Deterministic code, no LLM is involved.
+"""Email channel backends (CH-2.4). Deterministic code, no LLM is involved.
 
-Only the login runner calls this. Message text stays inside this module: the code is pulled out with the site
-profile's pattern and nothing else is returned, logged, or sent to a model (CR-2.1, GA-3.4). Only messages from
-the site's expected sender, received after the sign-in form was submitted, are considered.
+Each backend returns the messages from one sender received after a given time. Message text stays inside the
+channel service: callers only ever get the code pulled out of it (CH-2.2). Backends never change the mailbox
+(IMAP uses a read-only select and BODY.PEEK; Gmail uses the read-only scope).
 
-Backends (`login_config.email_code_mailbox` in the site profile, else config/settings.yaml `mailbox.backend`):
-- sandbox: the sandbox's fake inbox at /__sandbox/mailbox.
-- gmail:   the agent's company Gmail account, read-only, with the token stored by `bta mailbox connect`.
+- sandbox: the sandbox's fake inbox at /__sandbox/mailbox (tests and evals).
+- imap:    any provider with IMAP and an app password. TODO(OQ-7): the production backend isn't chosen yet.
+- gmail:   the Gmail API through the customer's connected Google account (doc 10), read-only scope.
 """
 
-import asyncio
 import base64
+import email
+import imaplib
 import json
 import re
 import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-
-from bta import credentials
-from bta.config import SiteProfile, settings
-from bta.run_context import RunContext
-
-GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
-CLOCK_SKEW_SECONDS = 5
-
+from email.utils import parseaddr
 
 class MailboxError(Exception):
     pass
@@ -38,13 +32,61 @@ class Message:
     text: str
 
 
-def _sandbox_messages(site: SiteProfile, sender: str, since: float) -> list[Message]:
-    u = urllib.parse.urlsplit(site.login_config.login_url)
-    url = f"{u.scheme}://127.0.0.1:{u.port or 80}/__sandbox/mailbox"
-    with urllib.request.urlopen(url, timeout=5) as r:
+def sandbox_messages(login_url: str, sender: str, since: float) -> list[Message]:
+    u = urllib.parse.urlsplit(login_url)
+    with urllib.request.urlopen(f"{u.scheme}://127.0.0.1:{u.port or 80}/__sandbox/mailbox", timeout=5) as r:
         raw = json.load(r)["messages"]
     return [Message(m["id"], m["from"], m["received"], m["subject"] + "\n" + m["body"])
             for m in raw if m["from"].lower() == sender.lower() and m["received"] >= since]
+
+
+def _text_of(msg: email.message.Message) -> str:
+    plain, html = [], []
+    for part in msg.walk():
+        if part.get_content_maintype() != "text":
+            continue
+        body = (part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "replace")
+        (plain if part.get_content_subtype() == "plain" else html).append(body)
+    if plain:
+        return "\n".join(plain)
+    text = re.sub(r"<(style|script)[^>]*>.*?</\1>", " ", "\n".join(html), flags=re.S | re.I)
+    return re.sub(r"<[^>]+>", " ", text)
+
+
+def imap_messages(secret: dict, sender: str, since: float) -> list[Message]:
+    conn = imaplib.IMAP4_SSL(secret["host"], 993, timeout=15)
+    try:
+        conn.login(secret["address"], secret["password"])
+        conn.select("INBOX", readonly=True)
+        day = time.strftime("%d-%b-%Y", time.gmtime(since - 86400))
+        _, data = conn.search(None, "FROM", f'"{sender}"', "SINCE", day)
+        out = []
+        for num in data[0].split()[-10:]:
+            _, parts = conn.fetch(num, "(INTERNALDATE BODY.PEEK[])")
+            received = time.mktime(imaplib.Internaldate2tuple(parts[0][0]))
+            if received < since:
+                continue
+            msg = email.message_from_bytes(parts[0][1])
+            if parseaddr(msg.get("From", ""))[1].lower() != sender.lower():
+                continue
+            out.append(Message(msg.get("Message-ID", f"imap:{num.decode()}"), sender, received,
+                               (msg.get("Subject", "") + "\n" + _text_of(msg))))
+        return out
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+
+def imap_check(secret: dict) -> str:
+    conn = imaplib.IMAP4_SSL(secret["host"], 993, timeout=15)
+    try:
+        conn.login(secret["address"], secret["password"])
+        conn.select("INBOX", readonly=True)
+        return secret["address"]
+    finally:
+        conn.logout()
 
 
 def _gmail_text(payload: dict) -> str:
@@ -57,14 +99,10 @@ def _gmail_text(payload: dict) -> str:
     return "\n".join(out)
 
 
-def _gmail_messages(token: dict, sender: str, since: float) -> list[Message]:
-    from google.auth.transport.requests import AuthorizedSession
-    from google.oauth2.credentials import Credentials
-
-    session = AuthorizedSession(Credentials.from_authorized_user_info(token, GMAIL_SCOPES))
+def gmail_messages(session, sender: str, since: float) -> list[Message]:
+    """`session` is an authorized session from connected.google_session."""
     base = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
-    q = f"from:{sender} after:{int(since) - 60}"
-    listing = session.get(base, params={"q": q, "maxResults": 10}, timeout=10)
+    listing = session.get(base, params={"q": f"from:{sender} after:{int(since) - 60}", "maxResults": 10}, timeout=10)
     if listing.status_code != 200:
         raise MailboxError(f"Gmail returned HTTP {listing.status_code}")
     out = []
@@ -79,38 +117,6 @@ def _gmail_messages(token: dict, sender: str, since: float) -> list[Message]:
     return out
 
 
-def _messages(ctx: RunContext, site: SiteProfile, since: float) -> list[Message]:
-    sender = site.login_config.email_code_sender
-    if site.login_config.mailbox_backend == "sandbox":
-        return _sandbox_messages(site, sender, since)
-    token = credentials.mailbox_token(ctx.agent.id, ctx.run_id)
-    if not token:
-        raise MailboxError("no mailbox token stored; run `bta mailbox connect`")
-    return _gmail_messages(token, sender, since)
-
-
 def extract_code(text: str, pattern: str) -> str | None:
     m = re.search(pattern, text)
     return m.group(1) if m else None
-
-
-async def wait_for_code(ctx: RunContext, site: SiteProfile, since: float, used: set[str]) -> str | None:
-    """Polls until a new code arrives or `mailbox.wait_seconds` passes. Returns None on timeout.
-
-    `used` holds message ids already tried in this run, so a late or repeated email is never typed twice.
-    """
-    cfg = settings().mailbox
-    since -= CLOCK_SKEW_SECONDS
-    deadline = time.monotonic() + cfg.wait_seconds
-    while time.monotonic() < deadline:
-        ctx.check_controls()
-        msgs = await asyncio.to_thread(_messages, ctx, site, since)
-        for m in sorted(msgs, key=lambda m: m.received, reverse=True):
-            if m.id in used:
-                continue
-            code = extract_code(m.text, site.login_config.email_code_pattern)
-            if code:
-                used.add(m.id)
-                return code
-        await asyncio.sleep(cfg.poll_seconds)
-    return None

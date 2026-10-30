@@ -441,39 +441,47 @@ def _emailed_codes(sandbox) -> list[str]:
     return [re.search(r"\d{6}", m["body"]).group(0) for m in sandbox.STATE["mailbox"]]
 
 
-def test_LG_1_4a_emailed_code_is_read_from_the_inbox_and_typed_by_code(sandbox, seeded_credentials, make_ctx):
+def _challenge_events(ctx) -> list[str]:
+    return [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "challenge"]
+
+
+def test_VF_2_2_VF_2_3_VF_3_1_sign_in_code_is_read_from_the_channel_and_typed_by_code(sandbox, seeded_credentials,
+                                                                                      make_ctx):
     ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
     assert err is None
-    details = [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "login"]
-    assert details[-2:] == ["Waiting for the Billing sign-in code emailed to the agent", "Signed in to Billing"]
+    assert _challenge_events(ctx)[-1] == "Verified on Billing"
     code = _emailed_codes(sandbox)[0]
     log_text = json.dumps(db.events(ctx.run_id))
     assert code not in log_text and code.encode() not in (settings().data_path / "bta.sqlite3").read_bytes()
+    ev = db.one("SELECT * FROM verification_events WHERE run_id = ?", ctx.run_id)
+    assert (ev["site_id"], ev["trigger"], ev["channel_type"], ev["outcome"]) == ("billing", "sign-in", "email", "passed")
     ctx2, err, _ = asyncio.run(_login(make_ctx, "billing"))  # LG-1.2: the session is reused, no new email
     assert err is None and len(sandbox.STATE["mailbox"]) == 1
 
 
-def test_LG_1_4a_codes_from_other_senders_are_ignored(sandbox, seeded_credentials, make_ctx):
+def test_CH_2_1_codes_from_other_senders_are_ignored(sandbox, seeded_credentials, make_ctx):
     sandbox.STATE["scenario"] = {"spoofed_email": "billing"}
     ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
     assert err is None
     assert not any(a["type"] == "email_code_rejected" for a in sandbox.STATE["actions"])
 
 
-def test_LG_1_4a_LG_1_7_no_email_stops_the_run_and_notifies_the_manager(sandbox, seeded_credentials, make_ctx):
+def test_VF_2_2_no_code_stops_the_run_and_notifies_the_manager(sandbox, seeded_credentials, make_ctx):
     sandbox.STATE["scenario"] = {"no_email": "billing"}
-    settings().mailbox.wait_seconds = 2
+    settings().verification.wait_seconds = 2
     ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
-    assert err.reason == "login_blocked" and "email code not received" in err.detail
-    note = db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
+    assert err.reason == "verification_failed" and "no code arrived" in err.detail
+    note = db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'verification_failure'")
     assert "Billing" in note["message"]
+    assert db.one("SELECT outcome FROM verification_events WHERE run_id = ?", ctx.run_id)["outcome"] == "code_not_received"
 
 
 def test_LG_1_6_emailed_code_stops_the_run_on_a_site_not_set_up_for_it(sandbox, seeded_credentials, make_ctx):
     from bta.browser import Runtime
+    from bta.config import VerificationConfig
     from bta.login import ensure_session
     profile = site_profiles()["billing"].model_copy(deep=True)
-    profile.login_config.mfa_type = "none"
+    profile.verification = VerificationConfig()
 
     async def go():
         ctx = make_ctx()
@@ -489,17 +497,130 @@ def test_LG_1_6_emailed_code_stops_the_run_on_a_site_not_set_up_for_it(sandbox, 
     assert err.reason == "login_blocked" and "unsupported mfa" in err.detail
 
 
-def test_LG_1_4a_validator_requires_a_connected_mailbox_for_gmail(seeded_credentials):
+async def _ledger_step_up(make_ctx):
+    """Signs in to Ledger, then opens Statements, which asks the agent to verify itself (a mid-task challenge)."""
+    from bta import verification
+    from bta.browser import Runtime
+    from bta.login import ensure_session
+    ctx = make_ctx()
+    site = ctx.profiles["ledger"]
+    ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["ledger.localhost"])
+    await ctx.runtime.start()
+    try:
+        await ensure_session(ctx, site)
+        await ctx.runtime.goto(LEDGER + "/statements")
+        assert await verification.present(ctx, site)
+        await verification.handle(ctx, site, 0, "mid-task")
+        return ctx, None, await ctx.runtime.exists("#statements")
+    except StopRun as e:
+        return ctx, e, False
+    finally:
+        await ctx.runtime.close()
+
+
+def test_VF_1_1_VF_2_1_TE_3_7_mid_task_challenge_picks_email_and_continues(sandbox, seeded_credentials, make_ctx):
+    ctx, err, on_statements = asyncio.run(_ledger_step_up(make_ctx))
+    assert err is None and on_statements
+    assert [a["method"] for a in sandbox.STATE["actions"] if a["type"] == "verification_method"] == ["email"]
+    assert "Chose email as the verification method" in _challenge_events(ctx)
+    ev = db.one("SELECT * FROM verification_events WHERE run_id = ?", ctx.run_id)
+    assert (ev["trigger"], ev["outcome"]) == ("mid-task", "passed")
+
+
+def test_VF_2_5_sms_only_challenge_stops_with_channel_not_supported(sandbox, seeded_credentials, make_ctx):
+    sandbox.STATE["scenario"] = {"sms_only": "ledger"}
+    ctx, err, _ = asyncio.run(_ledger_step_up(make_ctx))
+    assert err.reason == "verification_failed" and "other methods aren't supported" in err.detail
+    assert not any(a["type"] == "verification_method" for a in sandbox.STATE["actions"])  # SMS was never chosen
+
+
+def test_VF_2_4_rejected_code_gets_one_retry_then_stops(sandbox, seeded_credentials, make_ctx):
+    sandbox.STATE["scenario"] = {"wrong_code": "ledger"}
+    settings().verification.wait_seconds = 2
+    ctx, err, _ = asyncio.run(_ledger_step_up(make_ctx))
+    assert err.reason == "verification_failed"
+    assert sum(a["type"] == "verification_rejected" for a in sandbox.STATE["actions"]) == 1
+    assert "The code wasn't accepted; waiting once for a fresh code" in _challenge_events(ctx)
+
+
+def test_VF_3_2_verification_challenges_per_run_are_capped(sandbox, seeded_credentials, make_ctx):
+    settings().verification.max_per_run = 0
+    ctx, err, _ = asyncio.run(_ledger_step_up(make_ctx))
+    assert err.reason == "verification_limit"
+
+
+def test_VF_2_1_CH_1_2_validator_needs_a_usable_channel(seeded_credentials):
+    from bta import channels
     from bta.config import agent_and_role
     from bta.validator import validate
     agent, role = agent_and_role()
     plan = charge_plan()
-    settings().mailbox.backend = "gmail"
-    site_profiles()["billing"].login_config.email_code_mailbox = None
-    errors = validate(plan, agent, role, site_profiles(), [])
-    assert any("mailbox isn't connected" in e for e in errors)
-    credentials.save_mailbox_token(agent.id, {"refresh_token": "fake"}, "test")
-    assert not any("mailbox" in e for e in validate(plan, agent, role, site_profiles(), []))
+    profiles = dict(site_profiles())
+    billing = profiles["billing"] = profiles["billing"].model_copy(deep=True)
+    billing.verification.channels[0].sandbox_inbox = False  # a real inbox: needs a connected email channel
+    assert any("no connected channel" in e for e in validate(plan, agent, role, profiles, []))
+    channels.save_account(agent, "email", "imap", "agent@example.test", {"host": "imap.example.test",
+                                                                         "password": "fake-app-pass"}, "test")
+    assert not any("channel" in e for e in validate(plan, agent, role, profiles, []))
+    billing.verification.channels[0].type = "sms"  # CH-1.2: P1 (interface), never usable
+    assert any("no connected channel" in e for e in validate(plan, agent, role, profiles, []))
+    assert "fake-app-pass" not in json.dumps(db.query("SELECT * FROM channel_accounts"))  # CH-1.3: reference only
+
+
+def test_GA_1_1a_site_permissions_narrow_the_role_per_site(seeded_credentials):
+    from bta.config import agent_and_role
+    from bta.validator import validate
+    agent, role = agent_and_role()
+    role = role.model_copy(deep=True)
+    assert validate(charge_plan(), agent, role, site_profiles(), []) == []
+    role.site_permissions = {"billing": {"submit": "forbidden"}}
+    assert any("forbidden action(s): submit" in e for e in validate(charge_plan(), agent, role, site_profiles(), []))
+    assert role.forbidden_on("ledger") == set() and role.allows("submit")  # other sites and the role are unchanged
+    with pytest.raises(ValueError):  # a site permission can never grant anything
+        type(role)(**{**role.model_dump(), "site_permissions": {"billing": {"delete": "allowed"}}})
+
+
+def test_CH_2_4_imap_backend_reads_read_only_and_filters_by_sender_and_time(monkeypatch):
+    import email.message
+    import imaplib
+    import time as _time
+    from bta import mailbox
+    now = _time.time()
+
+    def raw(sender, body):
+        m = email.message.EmailMessage()
+        m["From"], m["Subject"], m["Message-ID"] = sender, "Your code", f"<{sender}{body}>"
+        m.set_content(body)
+        return m.as_bytes()
+    stored = [(now - 3600, raw("no-reply@site.test", "Old code 111111")), (now, raw("no-reply@site.test", "Code 222222")),
+              (now, raw("evil@other.test", "Code 333333"))]
+    calls = []
+
+    class FakeIMAP:
+        def __init__(self, host, port, timeout):
+            calls.append(("connect", host))
+
+        def login(self, user, pw):
+            calls.append(("login", user))
+
+        def select(self, box, readonly):
+            calls.append(("select", readonly))
+
+        def search(self, charset, *criteria):
+            return "OK", [b"1 2 3"]  # IMAP numbers; fetch receives them as bytes
+
+        def fetch(self, num, what):
+            calls.append(("fetch", what))
+            ts, body = stored[int(num) - 1]
+            return "OK", [(num + b" (INTERNALDATE " + imaplib.Time2Internaldate(ts).encode() + b" BODY[] {1}", body)]
+
+        def logout(self):
+            pass
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", FakeIMAP)
+    msgs = mailbox.imap_messages({"host": "imap.site.test", "address": "a@x.test", "password": "p"},
+                                 "no-reply@site.test", now - 60)
+    assert [mailbox.extract_code(m.text, r"\b(\d{6})\b") for m in msgs] == ["222222"]
+    assert ("select", True) in calls and all("PEEK" in c[1] for c in calls if c[0] == "fetch")
 
 
 class FakeLoginAgent:
@@ -557,7 +678,7 @@ def test_site_profile_can_require_a_visible_browser():
     assert Runtime("probe", ["x.localhost"]).session.browser_profile.headless is settings().browser["headless"]
 
 
-def test_LG_1_4a_gmail_message_text_and_code_extraction():
+def test_CH_2_4_gmail_message_text_and_code_extraction():
     import base64
     from bta.mailbox import _gmail_text, extract_code
     data = base64.urlsafe_b64encode(b"Your Billing sign-in code is 482913.").decode().rstrip("=")
@@ -653,6 +774,38 @@ async def test_GA_3_8_GA_3_7_controls_are_checked_before_every_action(make_ctx):
     db.update("runs", {"id": ctx.run_id}, stop_requested=1)
     result = await tools.act(Action(click={"index": 1}), FakeSession(FakeNode("a", "Charges", href="/charges")))
     assert result.error == "The run is stopping." and guard.stop.reason == "user_stop"
+
+
+async def test_TE_3_7_VF_1_2_executor_hands_a_challenge_to_the_verification_service(make_ctx, monkeypatch):
+    from browser_use.agent.views import ActionResult
+    from browser_use.tools.service import Tools
+    from bta import verification
+    ctx, guard, tools, Action = guarded(make_ctx)
+
+    class Runtime:
+        async def url(self):
+            return BILLING + "/charges"
+
+        async def signature(self):
+            return "same"
+
+    async def parent_act(self, action, browser_session, *args, **kwargs):
+        return ActionResult(extracted_content="clicked")
+
+    calls = []
+
+    async def present(c, site):
+        return True
+
+    async def handle(c, site, idx, trigger, since=None):
+        calls.append(trigger)
+    ctx.runtime = Runtime()
+    monkeypatch.setattr(Tools, "act", parent_act)
+    monkeypatch.setattr(verification, "present", present)
+    monkeypatch.setattr(verification, "handle", handle)
+    result = await tools.act(Action(click={"index": 1}), FakeSession(FakeNode("a", "Charges", href="/charges")))
+    assert calls == ["mid-task"] and guard.stop is None
+    assert "the system completed it" in result.extracted_content  # the model is told, but never answers it
 
 
 class FakeAgent:

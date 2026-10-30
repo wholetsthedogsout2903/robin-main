@@ -1,7 +1,7 @@
 # TODO(OQ-1): placeholder launch site. "Billing" is the local sandbox in sandbox/app.py, not a real site.
 id: billing
 name: Billing
-version: 4   # v4: always the sandbox inbox. v3: sign-in code emailed to the agent (LG-1.4a). v2: notes list the form's required fields (eval T3-a)
+version: 5   # v5: verification config (doc 09). v4: always the sandbox inbox. v3: sign-in code emailed to the agent (LG-1.4a). v2: notes list the form's required fields (eval T3-a)
 base_url: http://billing.localhost:8001
 allowed_domains: [billing.localhost]
 automation_status: approved
@@ -13,13 +13,17 @@ login_config:
   username_selector: "#email"
   password_selector: "#password"
   submit_selector: "button[type=submit]"
-  mfa_type: email_code             # LG-1.4a: a 6-digit code is emailed to the agent's company inbox
-  email_code_selector: "#email-code"
-  email_code_submit_selector: "#email-code-submit"
-  email_code_sender: no-reply@billing.example.test
-  email_code_mailbox: sandbox      # the sandbox's fake inbox, whatever settings.yaml says
+  mfa_type: none
   logged_in_selector: "#account"
   error_selector: ".login-error"
+verification:                      # doc 09: a 6-digit code is emailed to the agent after the password
+  markers: ["We sent a code to your email"]
+  channels:
+    - type: email
+      sender: no-reply@billing.example.test
+      code_selector: "#email-code"
+      submit_selector: "#email-code-submit"
+      sandbox_inbox: true          # the sandbox's fake inbox
 notes: |
   New charges are created from the "New charge" link on /charges.
   The New charge form requires: client (must match a Billing client name exactly), invoice reference, amount,

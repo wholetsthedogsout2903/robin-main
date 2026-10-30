@@ -9,7 +9,7 @@ from browser_use.agent.views import ActionResult
 from browser_use.tools.service import Tools
 from pydantic import BaseModel, create_model
 
-from bta import llm
+from bta import llm, verification
 from bta.config import SiteProfile, settings
 from bta.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, LoopDetector, classify,
                             domain_allowed)
@@ -132,6 +132,14 @@ class GuardedTools(Tools):
         url = await g.ctx.runtime.url()
         if not domain_allowed(url, g.ctx.allowed_domains):
             return g.halt(StopRun("domain_blocked", f"the browser ended up outside the allowed sites: {url}"))
+
+        if await verification.present(g.ctx, g.site):  # TE-3.7, VF-1.2: answered by code, never by the model
+            try:
+                await verification.handle(g.ctx, g.site, g.idx, "mid-task")
+            except StopRun as e:
+                return g.halt(e)
+            note = "A verification check appeared and the system completed it. Continue with the task."
+            result.extracted_content = f"{result.extracted_content}\n{note}" if result.extracted_content else note
 
         if c.irreversible:  # TE-6.2: confirm the expected result straight after an irreversible action
             verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")

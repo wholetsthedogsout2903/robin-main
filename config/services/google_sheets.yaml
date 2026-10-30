@@ -1,0 +1,17 @@
+# SP-1.6 / TL-1.1: service profile for the tools capability. Bump `version` on every change (SP-1.3).
+id: google_sheets
+name: Google Sheets
+version: 1
+provider: google                   # uses the customer's connected Google account (doc 10)
+automation_status: approved        # Google's API, used as documented
+notes: |
+  Spreadsheets are referenced by their URL or id. Ranges use A1 notation, e.g. "History!A1:F40".
+operations:
+  list_sheets:
+    action_type: read
+    scope: sheets
+    args: {spreadsheet: "URL or id of the spreadsheet"}
+  read_range:
+    action_type: read
+    scope: sheets
+    args: {spreadsheet: "URL or id of the spreadsheet", range: "A1 range, e.g. History!A1:F40"}

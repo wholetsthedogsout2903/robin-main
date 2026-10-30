@@ -1,7 +1,7 @@
 """Plan validator (TE-2.4): an automated, non-LLM check of the plan before any site is touched (TE-2.5)."""
 
-from bta import credentials
-from bta.config import Agent, Role, SiteProfile, settings
+from bta import credentials, verification
+from bta.config import Agent, Role, SiteProfile
 from bta.planner import Plan
 
 
@@ -68,14 +68,14 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     errors.append(f"{label}: automation on '{s.site_id}' is not approved")  # SP-1.2
                 if not credentials.exists(agent.id, p.id):
                     errors.append(f"{label}: no credentials stored for '{s.site_id}'")  # CR-1.6
-                if (p.login_config.mfa_type == "email_code" and p.login_config.mailbox_backend == "gmail"
-                        and not credentials.has_mailbox(agent.id)):
-                    errors.append(f"{label}: '{s.site_id}' emails a sign-in code, but the agent's mailbox isn't "
-                                  "connected")  # LG-1.4a
+                if p.verification.channels and not verification.any_usable(agent.id, p):  # VF-2.1, VF-2.5
+                    offered = ", ".join(c.type for c in p.verification.channels)
+                    errors.append(f"{label}: '{s.site_id}' may ask the agent to verify itself ({offered}), but no "
+                                  "connected channel can receive its code")
         needed = set(s.action_types)
         if s.kind == "form":
             needed |= {"edit"} | ({"submit"} if s.submit else set())
-        blocked = sorted(needed & forbidden)
+        blocked = sorted(needed & (forbidden | role.forbidden_on(s.site_id)))  # GA-1.1a
         if blocked:
             errors.append(f"{label}: needs forbidden action(s): {', '.join(blocked)}")  # GA-1.4
         if s.input_source:

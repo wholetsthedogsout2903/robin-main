@@ -46,13 +46,13 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("BTA_DATA_DIR", str(tmp_path / "data"))
     import bta.config as c
     monkeypatch.setattr(c, "CONFIG_DIR", cfg)
-    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.users):
+    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.service_profiles, c.users):
         fn.cache_clear()
     from bta import db, llm
     db.init()
     yield cfg
     llm.set_client_factory(None)
-    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.users):
+    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.service_profiles, c.users):
         fn.cache_clear()
 
 

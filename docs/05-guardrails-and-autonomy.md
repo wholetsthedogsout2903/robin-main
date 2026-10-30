@@ -17,6 +17,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.5 | Role changes are admin-only and audit-logged | P0 |
 | GA-1.6 | Multiple roles are supported (MVP can ship with one) | P1 |
 | GA-1.7 | **Delegation:** an agent with the delegate capability can launch other agents. A delegated agent's effective permissions are the intersection of its own role and the delegating agent's; delegation depth is limited (default 1: workers can't delegate); every delegated run is a child of the parent run in one combined log and report | P1 (interface) |
+| GA-1.9 | Tool operations follow the action rules: each operation in a service profile has an action type (reading a range is `read`, writing cells is `edit`), and the role's allowed services and per-service permissions apply like sites | P0 |
 | GA-1.8 | Channel actions follow the action rules: reading inbound messages is `read`, sending a message is `send` (forbidden by default) | P0 |
 
 ## Limits
@@ -34,7 +35,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.1 | **Domain allowlist:** navigation outside the plan's allowed domains is blocked and logged | P0 |
 | GA-3.2 | **Action enforcement:** every action is classified before it executes, using site markers and a general classifier. Forbidden actions are blocked, and the run stops | P0 |
 | GA-3.3 | **Unclassifiable actions:** an action that can't be confidently classified is treated as forbidden | P0 |
-| GA-3.4 | **Prompt-injection defense:** page content and inbound channel messages are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
+| GA-3.4 | **Prompt-injection defense:** page content, inbound channel messages, and tool results (e.g. sheet cells) are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
 | GA-3.5 | **Loop detection:** the same action on the same element 3 times, or no page change after 3 actions, triggers one fallback attempt and then stops the subtask | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |
 | GA-3.7 | **Kill switch:** an admin can stop all runs for an agent immediately | P0 |

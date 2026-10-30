@@ -24,7 +24,7 @@ covers both: **channels** (how an agent communicates) and **verification** (how 
 | CH-2.1 | Inbound messages are read by deterministic code, and only messages matching an explicit filter: the expected sender, received after the moment the code was requested | P0 |
 | CH-2.2 | Message content is untrusted data (GA-3.4). In the verification path it never reaches an LLM: only the extracted code leaves the channel service | P0 |
 | CH-2.3 | Each read is audit-logged (agent, channel, run, time), never the content | P0 |
-| CH-2.4 | The email channel is one interface with swappable backends: the chosen provider (OQ-7) and a fake sandbox inbox for tests and evals | P0 |
+| CH-2.4 | The email channel is one interface with swappable backends: the **Gmail API through the customer's connected Google account** (read-only scope; OQ-7), IMAP for other providers, and a fake sandbox inbox for tests and evals | P0 |
 
 ## Sending
 | ID | Requirement | Priority |

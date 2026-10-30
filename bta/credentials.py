@@ -148,21 +148,32 @@ def totp_code(secret: str) -> str:
     return pyotp.TOTP(secret).now()
 
 
-def mailbox_path(agent_id: str) -> str:
-    return f"agents/{agent_id}/mailbox"
+def channel_path(agent_id: str, channel_type: str) -> str:
+    """CH-1.3: channel secrets are keyed by agent and channel, like site credentials."""
+    return f"agents/{agent_id}/channels/{channel_type}"
 
 
-def save_mailbox_token(agent_id: str, token: dict, entered_by: str) -> None:
-    """LG-1.4a: the agent's read-only Gmail token. It is a secret like a password, so it lives in the same store."""
-    _store().put(mailbox_path(agent_id), token)
-    _audit(agent_id, "mailbox", None, "saved:store", entered_by)
+def save_channel_secret(agent_id: str, channel_type: str, secret: dict, entered_by: str) -> None:
+    _store().put(channel_path(agent_id, channel_type), secret)
+    _audit(agent_id, f"channel:{channel_type}", None, "saved:store", entered_by)
 
 
-def has_mailbox(agent_id: str) -> bool:
-    return _store().get(mailbox_path(agent_id)) is not None
+def channel_secret(agent_id: str, channel_type: str, run_id: str | None) -> dict | None:
+    """CH-1.3: audit-logged like any credential fetch (CR-2.5)."""
+    _audit(agent_id, f"channel:{channel_type}", run_id, "fetched", "credential_service")
+    return _store().get(channel_path(agent_id, channel_type))
 
 
-def mailbox_token(agent_id: str, run_id: str | None) -> dict | None:
-    """Audit-logged like any credential fetch (CR-2.5)."""
-    _audit(agent_id, "mailbox", run_id, "fetched", "credential_service")
-    return _store().get(mailbox_path(agent_id))
+def connected_path(customer_id: str, provider: str) -> str:
+    """CA-1.3: connected-account tokens are keyed by customer and provider."""
+    return f"customers/{customer_id}/connected/{provider}"
+
+
+def save_connected_token(agent_id: str, customer_id: str, provider: str, token: dict, entered_by: str) -> None:
+    _store().put(connected_path(customer_id, provider), token)
+    _audit(agent_id, f"connected:{provider}", None, "saved:store", entered_by)
+
+
+def connected_token(agent_id: str, customer_id: str, provider: str, run_id: str | None) -> dict | None:
+    _audit(agent_id, f"connected:{provider}", run_id, "fetched", "credential_service")
+    return _store().get(connected_path(customer_id, provider))

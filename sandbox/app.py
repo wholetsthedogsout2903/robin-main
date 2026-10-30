@@ -3,6 +3,8 @@
 - Ledger  (http://ledger.localhost:8001): invoices, username/password + TOTP login.
 - Billing (http://billing.localhost:8001): charges with a "New charge" form, email/password login, then a
   6-digit code emailed to the agent. The "email" lands in a fake inbox at /__sandbox/mailbox.
+- Ledger's Statements page asks the agent to "Verify it's you" (SMS or Email) mid-task, like Apartments.com's
+  Properties page (doc 09).
 
 Chrome resolves *.localhost to 127.0.0.1, so each site gets its own origin and cookies.
 Test-only control endpoints live under /__sandbox/ on 127.0.0.1:8001.
@@ -24,6 +26,8 @@ FAKE_CREDENTIALS = {
     "billing": {"username": "agent-1@example.test", "password": "sandbox-billing-pass", "totp_secret": None},
 }
 BILLING_SENDER = "no-reply@billing.example.test"
+LEDGER_SENDER = "no-reply@ledger.example.test"
+STATEMENTS = [("ST-2026-08", "August 2026", "4,520.00"), ("ST-2026-09", "September 2026", "3,975.00")]
 CLIENTS = ["Acme Corp", "Northwind Traders", "Globex", "Initech", "Hooli", "Umbrella Co"]
 INVOICES = [
     # id, client, due date, days overdue, gross, net, status
@@ -47,7 +51,8 @@ STATE: dict = {}
 def reset() -> None:
     STATE.clear()
     STATE.update(charges=copy.deepcopy(INITIAL_CHARGES), next_id=1002, sessions={"ledger": set(), "billing": set()},
-                 pending_mfa=set(), pending_email_codes={}, mailbox=[], actions=[], scenario={})
+                 pending_mfa=set(), pending_email_codes={}, mailbox=[], actions=[], scenario={},
+                 stepup_pending={}, stepup_ok=set())
 
 
 reset()
@@ -85,7 +90,8 @@ def login_form(site: str, error: str = "") -> HTMLResponse:
 
 
 def ledger_nav() -> str:
-    return '<nav id="user-menu">Signed in as agent-1 · <a href="/invoices">Invoices</a> · <a href="/settings">Settings</a></nav>'
+    return ('<nav id="user-menu">Signed in as agent-1 · <a href="/invoices">Invoices</a> · '
+            '<a href="/statements">Statements</a> · <a href="/settings">Settings</a></nav>')
 
 
 def billing_nav() -> str:
@@ -172,7 +178,7 @@ async def post_login(request: Request):
     return send_email_code()
 
 
-def deliver(sender: str, subject: str, body: str) -> None:
+def deliver(sender: str, subject: str, body: str) -> None:  # to the agent's (fake) inbox
     STATE["mailbox"].append({"id": f"m{len(STATE['mailbox']) + 1}", "from": sender, "received": time.time(),
                              "to": FAKE_CREDENTIALS["billing"]["username"], "subject": subject, "body": body})
 
@@ -255,6 +261,63 @@ def invoices(request: Request):
     return page("Invoices", f"""<table id="invoices"><tr><th>Invoice</th><th>Client</th><th>Due date</th>
 <th>Days overdue</th><th>Gross (CAD)</th><th>Net (CAD)</th><th>Status</th><th>Memo</th></tr>{''.join(rows)}</table>""",
                 ledger_nav())
+
+
+@app.get("/statements", response_class=HTMLResponse)
+def statements(request: Request):
+    if not signed_in(request, "ledger"):
+        return RedirectResponse("/login")
+    if request.cookies.get("ledger_stepup") not in STATE["stepup_ok"]:
+        return RedirectResponse("/step-up", status_code=303)  # VF-1.1: a challenge in the middle of a task
+    rows = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in STATEMENTS)
+    return page("Statements", f"""<table id="statements"><tr><th>Statement</th><th>Period</th><th>Total (CAD)</th></tr>
+{rows}</table>""", ledger_nav())
+
+
+@app.get("/step-up", response_class=HTMLResponse)
+def step_up(request: Request):
+    options = '<li><a id="opt-sms" href="/step-up/send?m=sms">Text message (SMS)</a><br>(***) ***-0100</li>'
+    if STATE["scenario"].get("sms_only") != "ledger":
+        options += '<li><a id="opt-email" href="/step-up/send?m=email">Email</a><br>a***@example.test</li>'
+    return page("Verify it's you", f"""<p>To protect your account, we need to verify it's you.</p>
+<h3>Choose a verification method</h3><ul>{options}</ul>""")
+
+
+@app.get("/step-up/send")
+def step_up_send(request: Request, m: str = "email"):
+    token, code = secrets.token_hex(8), f"{secrets.randbelow(10**6):06d}"
+    STATE["stepup_pending"][token] = code
+    if m == "email":
+        if STATE["scenario"].get("wrong_code") == "ledger":  # the first email carries a code that won't work
+            deliver(LEDGER_SENDER, "Your Ledger verification code", "Your Ledger verification code is 000000.")
+        else:
+            deliver(LEDGER_SENDER, "Your Ledger verification code", f"Your Ledger verification code is {code}.")
+    STATE["actions"].append({"type": "verification_method", "site": "ledger", "method": m})
+    resp = RedirectResponse("/step-up/code", status_code=303)
+    resp.set_cookie("ledger_stepup_pending", token, httponly=True)
+    return resp
+
+
+@app.get("/step-up/code", response_class=HTMLResponse)
+def step_up_code(request: Request):
+    return page("Verify it's you", """<p>Enter the 6-digit code we sent you.</p><form method="post" action="/step-up/code">
+<label for="code">Code</label><input id="code" name="code" autocomplete="one-time-code">
+<p><button id="verify" type="submit">Verify</button></p></form>""")
+
+
+@app.post("/step-up/code")
+def step_up_check(request: Request, code: str = Form("")):
+    token = request.cookies.get("ledger_stepup_pending")
+    expected = STATE["stepup_pending"].get(token)
+    if expected is None or code.strip() != expected:
+        STATE["actions"].append({"type": "verification_rejected", "site": "ledger"})
+        return step_up_code(request)  # the same page again, so one retry is possible
+    STATE["stepup_pending"].pop(token)
+    ok = secrets.token_hex(8)
+    STATE["stepup_ok"].add(ok)
+    resp = RedirectResponse("/statements", status_code=303)
+    resp.set_cookie("ledger_stepup", ok, httponly=True)
+    return resp
 
 
 # --- Billing ----------------------------------------------------------------------------------------------

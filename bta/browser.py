@@ -106,6 +106,21 @@ CLICK_SUBMIT_JS = """(index) => {
   return 'ok';
 }"""
 
+CLICK_IN_FRAME_JS = """(selector, text) => {
+  const visible = e => e.offsetParent !== null;
+  let el = selector ? [...document.querySelectorAll(selector)].find(visible) : null;
+  if (!el && text) {
+    const want = text.trim().toLowerCase();
+    const cands = [...document.querySelectorAll('a, button, [role=button], [role=option], [role=radio], li, label, [tabindex], div, span')]
+      .filter(e => visible(e) && (e.innerText || '').trim().split('\\n')[0].trim().toLowerCase() === want);
+    el = cands.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length)[0];
+  }
+  if (!el) return false;
+  el.scrollIntoView({block: 'center'});
+  el.click();
+  return true;
+}"""
+
 HAS_PASSWORD_FIELD_JS = "() => !!document.querySelector('input[type=password]:not([data-bta-redacted])')"
 
 
@@ -190,6 +205,75 @@ class Runtime:
         except Exception:
             return ""
         return hashlib.sha1(json.dumps(t, sort_keys=True).encode()).hexdigest()
+
+    # --- frames (VF-1.1, VF-2.1, VF-2.3) -----------------------------------------------------------------------
+    # Some sites put sign-in and verification pages in an iframe from their auth domain. Page JavaScript can't
+    # reach across origins, so these helpers use CDP: an isolated world per frame for reading and clicking, and
+    # the pierced DOM tree for typing through Browser Use's sensitive typing path.
+
+    async def _cdp(self):
+        page = await self.page()
+        return self.session.cdp_client.send, await page.session_id
+
+    async def frames_eval(self, js: str, *args) -> list:
+        """Run `js` in every frame of the page (main frame first). Frames that can't be reached are skipped."""
+        send, sid = await self._cdp()
+        tree = await send.Page.getFrameTree(session_id=sid)
+        queue, results = [tree["frameTree"]], []
+        while queue:
+            f = queue.pop(0)
+            queue.extend(f.get("childFrames", []))
+            try:
+                world = await send.Page.createIsolatedWorld(params={"frameId": f["frame"]["id"], "worldName": "bta"},
+                                                            session_id=sid)
+                r = await send.Runtime.evaluate(params={"expression": f"({js})(...{json.dumps(list(args))})",
+                                                        "contextId": world["executionContextId"],
+                                                        "returnByValue": True, "awaitPromise": True}, session_id=sid)
+                results.append(r.get("result", {}).get("value"))
+            except Exception:
+                continue  # a frame from another process (ads, trackers), or mid-navigation
+        return results
+
+    async def frames_text(self) -> str:
+        """Visible text of the page and its frames. For matching markers in code, never sent to an LLM as-is."""
+        return "\n".join(t for t in await self.frames_eval("() => document.body ? document.body.innerText : ''")
+                         if isinstance(t, str))
+
+    async def frames_exists(self, selector: str) -> bool:
+        return any(r is True for r in await self.frames_eval(
+            "(s) => { const e = document.querySelector(s); return !!(e && e.offsetParent !== null); }", selector))
+
+    async def frames_click(self, selector: str = "", text: str = "") -> bool:
+        """Click the first visible element matching `selector`, or whose first line of text is `text`."""
+        for r in await self.frames_eval(CLICK_IN_FRAME_JS, selector, text):
+            if r is True:
+                return True
+        return False
+
+    async def frames_fill(self, selector: str, value: str) -> bool:
+        """Type into the first matching field in any same-process frame, through Browser Use's sensitive path."""
+        from browser_use.actor.element import Element
+        send, sid = await self._cdp()
+        root = (await send.DOM.getDocument(params={"depth": -1, "pierce": True}, session_id=sid))["root"]
+        docs, stack = [], [root]
+        while stack:
+            n = stack.pop(0)
+            if n.get("nodeName") == "#document":
+                docs.append(n["nodeId"])
+            stack.extend(n.get("children", []))
+            if "contentDocument" in n:
+                stack.append(n["contentDocument"])
+        for doc_id in docs:
+            try:
+                node_id = (await send.DOM.querySelector(params={"nodeId": doc_id, "selector": selector},
+                                                        session_id=sid))["nodeId"]
+            except Exception:
+                continue
+            if node_id:
+                backend = (await send.DOM.describeNode(params={"nodeId": node_id}, session_id=sid))["node"]
+                await Element(self.session, backend["backendNodeId"], sid).fill(value)
+                return True
+        return False
 
     async def screenshot(self, path: Path, login_url: str | None = None) -> bool:
         """CR-2.3: screenshots are skipped on login pages or anywhere a password field is visible."""

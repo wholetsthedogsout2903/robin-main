@@ -335,7 +335,8 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
         for attempt in range(1 + retries):
             ctx.check_controls()
             await ctx.runtime.goto(site.base_url)
-            guard = Guard(ctx, idx, site, ctx.forbidden, s.irreversible_actions, s.success_criteria)
+            guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id), s.irreversible_actions,
+                          s.success_criteria)  # GA-1.1a
             before = len(ctx.flags.get("irreversible", []))
             rows, final = await run_agent(ctx, guard, _task_text(s, row, entries, site), model)
             schema_errors = validate_rows(rows, s.output_fields)
@@ -363,7 +364,8 @@ async def _open_form(ctx: RunContext, idx: int, s: SubtaskPlan, site, checkpoint
         await ctx.runtime.goto(form_url)
         if (await ctx.runtime.form_fields())["fields"]:
             return
-    guard = Guard(ctx, idx, site, ctx.forbidden | READ_ONLY_FORBIDDEN, [], "the empty form is visible")
+    guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id) | READ_ONLY_FORBIDDEN, [],
+                  "the empty form is visible")
     task = (f"On the site {site.name} ({site.base_url}), you are already signed in. Open the empty form used to: "
             f"{s.goal}\nDo NOT type into, select, or submit anything. As soon as the empty form is visible, call "
             f"done with success=true.\n\nSite notes:\n{site.notes}\nThe user's knowledge for this site:\n"

@@ -12,7 +12,7 @@ executors a subtask can use. Agents are not separate types; the same role, guard
 |---|---|---|
 | **browser** | Browser Use, wrapped by the guardrail layer, on the agent's persistent profile | P0 |
 | **channels** | Channel service: receive (codes, replies) and send (messages, reports) on the agent's channels (doc 09) | P0: email receive. P1 (interface): send, SMS and others |
-| **tools** | Tool executor: API or function calls against allowed services, described by service profiles (doc 04) | P1 (interface) |
+| **tools** | Tool executor: API calls against allowed services, described by service profiles (doc 04), with the customer's connected account (doc 10) | P0: Google Sheets. P1 (interface): other services |
 | **delegate** | Launches another agent for a subtask, under the delegation rules in doc 05 (GA-1.7) | P1 (interface) |
 
 A **coordinator** is an agent with the delegate capability: its planner assigns subtasks to other agents instead of
@@ -28,6 +28,8 @@ executing them itself. A browser agent is an agent with the browser capability (
 | **Credential service** | Fetches credentials and channel secrets from the secrets store, generates TOTP codes |
 | **Login runner** | Signs in using site profiles: by deterministic code, or (per site) Browser Use with credential placeholders, with the outcome always decided by code (doc 03) |
 | **Verification service** | Detects verification challenges at any point in a run, picks an allowed channel, gets the code from it, and enters it by code (doc 09) |
+| **Connected accounts** | OAuth grants a customer gives once (Google now): tokens in the secrets store, minimum scopes, used by channels and tools (doc 10) |
+| **Tool executor** | Runs a tool subtask's operation by code from its service profile; the model only chose the operation and arguments in planning (doc 10) |
 | **Channel service** | The agent's channels (email now; SMS, Slack and others as P1 interfaces). Reads inbound messages by code; sending is the `send` action type (doc 09) |
 | **Execution engine** | Runs one subtask at a time through the executor for its capability: Browser Use for browser subtasks (P0); tool executor and delegation (P1 interface) |
 | **Form filler** | Map-then-fill: one LLM mapping call, then deterministic filling |
@@ -63,10 +65,11 @@ Every record belongs to one **Customer**. The current build has a single custome
 - **SiteProfile:** id, version, domains, login_config (incl. mode and headless), verification_config, notes, navigation notes, irreversible_markers, action_markers, manual_entry_allowed, automation_status
 - **ServiceProfile:** id, version, base_url, auth_config, allowed operations with action types (P1 (interface), for the tools capability)
 - **CredentialRef:** agent_id, site_id, secret_path, source, account_type, updated_at. Stores a reference only, never the secret.
+- **ConnectedAccount:** customer_id, provider (google), account (email address), scopes, secret_path, status, updated_at. Reference only, never the token.
 - **ChannelAccount:** agent_id, type (email; sms, slack and others are P1 (interface)), address, direction (receive, send), secret_path, status, updated_at. Reference only, never the secret.
 - **VerificationEvent:** run_id, site_id, trigger (sign-in or mid-task), channel_type, outcome, timestamps. Never the code.
 - **KnowledgeEntry:** id, user_id, name, type, site_tags, content, formula_spec, version, updated_at, last_used_at
 - **SavedPrompt:** id, name, prompt_text (P1)
 - **Run:** id, agent_id, parent_run_id (P1, delegation), prompt, extracted_inputs, knowledge_snapshot (entry ids and versions), plan, validation_result, status, stop_reason, cost, started_at, ended_at
-- **Subtask:** run_id, index, target_kind (site; tool and agent are P1 (interface)), site_id, goal, status, knowledge_entries_used, output, verification, checkpoint
+- **Subtask:** run_id, index, target_kind (site or tool; agent is P1 (interface)), site_id or service_id, goal, status, knowledge_entries_used, output, verification, checkpoint
 - **Event:** run_id, subtask_index, timestamp, type, detail, screenshot_ref

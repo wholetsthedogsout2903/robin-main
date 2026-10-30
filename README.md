@@ -41,16 +41,22 @@ You can open the sandbox sites in your own browser at http://ledger.localhost:80
 http://billing.localhost:8001 to see what the agent did. Billing emails a 6-digit sign-in code; read it from the
 sandbox's fake inbox at http://127.0.0.1:8001/__sandbox/mailbox.
 
-### Emailed sign-in codes on real sites
+### Verification codes and the agent's channels (doc 09)
 
-A site profile with `mfa_type: email_code` has its sign-in code read from the agent's company Gmail inbox by code,
-never by the LLM (LG-1.4a). To use the real inbox instead of the sandbox's:
+Sites ask the agent to "verify it's you" at sign-in or mid-task. The Verification service chooses a channel the agent
+can receive on (email; SMS and others aren't supported yet), reads the code from it by code, and types it. The model
+never sees the code. A site profile's `verification:` block lists its challenge markers and channels.
 
-1. A Google Workspace admin creates an OAuth client (Desktop app type) with the Gmail API enabled.
-2. `uv run bta mailbox connect --client-secrets client.json` and sign in as the **agent's** account. The read-only
-   token goes into the secrets store.
-3. Set `email_code_mailbox: gmail` in the site's profile (or `mailbox.backend: gmail` in `config/settings.yaml` for
-   every site without its own setting), then `uv run bta mailbox check`.
+Connect the agent's email (the sandbox needs nothing; its sites use a fake inbox):
+
+```bash
+uv run bta channel connect email                 # IMAP: asks for the address and an app password (hidden)
+uv run bta channel connect email --backend gmail --client-secrets <oauth-client.json>
+uv run bta channel check email                   # confirms access without reading any messages
+```
+
+For Gmail with IMAP, turn on 2-Step Verification for the agent's account and create an app password at
+myaccount.google.com/apppasswords. TODO(OQ-7): the production email backend isn't chosen yet.
 
 ### From the command line (no UI)
 
@@ -59,8 +65,13 @@ uv run bta sandbox &                                       # sandbox sites on :8
 uv run bta run "From Ledger, list the overdue invoices with client and net amount." --user alice
 uv run bta report <run_id> --log                           # report and step log
 uv run bta resume <run_id> --user alice                    # resume a stopped run from its checkpoint
-uv run bta creds list | set <site> | delete <site>         # admin provisioning into the secrets store
-uv run bta mailbox connect | check                         # the agent's Gmail, for emailed codes
+uv run bta creds list                                      # admin provisioning into the secrets store
+uv run bta creds set <site>                                #   (also: uv run bta creds delete <site>)
+uv run bta connect google --client-secrets <file>          # the customer's Google account (OAuth consent)
+uv run bta connect check                                   # confirms the Google connection
+uv run bta channel connect email --backend gmail           # the agent's email channel, for verification codes
+uv run bta channel check email
+uv run bta tool run google_sheets read_range spreadsheet=<URL> range=<Tab>!A1:Z50   # one tool step by hand
 uv run bta metrics                                         # NF-4 metrics
 ```
 

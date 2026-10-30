@@ -3,7 +3,7 @@
 This repo implements the MVP described in the `0*.md` spec documents. **Build the absolute minimal product that satisfies every P0 requirement, and nothing more.**
 
 ## Read order
-Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08 and 09, and finally 04, 06, and 07.
+Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09 and 10, and finally 04, 06, and 07.
 
 ## Scope rules
 1. **Build P0 only.** Don't build P1 items or anything listed as out of scope, including stubs, placeholder UI, feature flags, or "future-ready" abstractions for them.
@@ -25,6 +25,7 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 | Agent count | A single agent and a single role (GA-1.6 is P1). The data model carries customer_id and capabilities (doc 01) so more can be added later without changing what existing records mean |
 | Customers | One customer. Records carry customer_id; there's no sign-up or customer switching |
 | Channels | Email receive only, behind the channel interface, with the sandbox inbox for tests |
+| Connected accounts and tools | One provider (Google), connected from the CLI with the installed-app OAuth flow; one service (Google Sheets) with a few operations |
 | Secrets | One small interface with a single backend for the chosen secrets store (see open question 2) |
 | App access | The simplest role check that separates user, manager, and admin (NF-1) |
 | UI | Server-rendered pages or one minimal single-page app. No design system; plain, functional styling |
@@ -40,6 +41,7 @@ Follow the phases in 07-evaluation-and-rollout:
 3. Phase 3: guardrails.
 4. Phase 4: the UI.
 5. Phase 6: verification and the email channel (doc 09).
+6. Phase 7: the connected Google account and Google Sheets (doc 10).
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 

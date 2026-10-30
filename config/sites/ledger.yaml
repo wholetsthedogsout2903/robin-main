@@ -2,7 +2,7 @@
 # SP-1.3: bump `version` on every change; each run records the version it used.
 id: ledger
 name: Ledger
-version: 1
+version: 2   # v2: Statements page asks the agent to verify itself (doc 09)
 base_url: http://ledger.localhost:8001
 allowed_domains: [ledger.localhost]
 automation_status: approved        # SP-1.2
@@ -19,8 +19,19 @@ login_config:                      # LG-1.1
   totp_submit_selector: "#mfa-submit"
   logged_in_selector: "#user-menu"
   error_selector: ".login-error"
+verification:                      # doc 09: the Statements page asks "Verify it's you" (SMS or Email)
+  markers: ["Verify it's you"]
+  channels:
+    - type: email
+      option_text: Email
+      sender: no-reply@ledger.example.test
+      code_selector: "#code"
+      submit_selector: "#verify"
+      sandbox_inbox: true
+    - type: sms                    # P1 (interface): offered by the site, not supported by the agent
+      option_text: Text message (SMS)
 notes: |
-  Invoices are listed at /invoices. The "Days overdue" column is already computed by the site.
+  Invoices are listed at /invoices. Statements are at /statements (the system handles any verification step). The "Days overdue" column is already computed by the site.
   Amounts are in CAD. "Net" excludes tax; "Gross" includes tax.
 irreversible_markers: []           # read-only site for this agent
 action_markers:
