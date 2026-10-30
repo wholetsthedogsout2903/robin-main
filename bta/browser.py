@@ -116,11 +116,11 @@ class BrowserCrashed(Exception):
 class Runtime:
     """One Chromium per run, using the agent's persistent profile so sessions survive between runs (LG-1.3)."""
 
-    def __init__(self, agent_profile_ref: str, allowed_domains: list[str]):
+    def __init__(self, agent_profile_ref: str, allowed_domains: list[str], headless: bool | None = None):
         profile_dir = settings().data_path / "browser" / agent_profile_ref
         profile_dir.mkdir(parents=True, exist_ok=True)
         self.session = BrowserSession(browser_profile=BrowserProfile(
-            headless=settings().browser.get("headless", True),
+            headless=settings().browser.get("headless", True) if headless is None else headless,
             user_data_dir=str(profile_dir),
             allowed_domains=allowed_domains,  # GA-3.1, enforced by Browser Use as well as by our guard
             keep_alive=True,

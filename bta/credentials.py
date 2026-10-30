@@ -146,3 +146,23 @@ def fetch(agent_id: str, site_id: str, run_id: str) -> Credentials:
 def totp_code(secret: str) -> str:
     """LG-1.4: codes are generated from the stored secret, by code."""
     return pyotp.TOTP(secret).now()
+
+
+def mailbox_path(agent_id: str) -> str:
+    return f"agents/{agent_id}/mailbox"
+
+
+def save_mailbox_token(agent_id: str, token: dict, entered_by: str) -> None:
+    """LG-1.4a: the agent's read-only Gmail token. It is a secret like a password, so it lives in the same store."""
+    _store().put(mailbox_path(agent_id), token)
+    _audit(agent_id, "mailbox", None, "saved:store", entered_by)
+
+
+def has_mailbox(agent_id: str) -> bool:
+    return _store().get(mailbox_path(agent_id)) is not None
+
+
+def mailbox_token(agent_id: str, run_id: str | None) -> dict | None:
+    """Audit-logged like any credential fetch (CR-2.5)."""
+    _audit(agent_id, "mailbox", run_id, "fetched", "credential_service")
+    return _store().get(mailbox_path(agent_id))

@@ -38,7 +38,19 @@ Try these prompts on the **New task** screen:
   Billing against its invoice, project code OPS-114, date 10/20/2026.`
 
 You can open the sandbox sites in your own browser at http://ledger.localhost:8001 and
-http://billing.localhost:8001 to see what the agent did.
+http://billing.localhost:8001 to see what the agent did. Billing emails a 6-digit sign-in code; read it from the
+sandbox's fake inbox at http://127.0.0.1:8001/__sandbox/mailbox.
+
+### Emailed sign-in codes on real sites
+
+A site profile with `mfa_type: email_code` has its sign-in code read from the agent's company Gmail inbox by code,
+never by the LLM (LG-1.4a). To use the real inbox instead of the sandbox's:
+
+1. A Google Workspace admin creates an OAuth client (Desktop app type) with the Gmail API enabled.
+2. `uv run bta mailbox connect --client-secrets client.json` and sign in as the **agent's** account. The read-only
+   token goes into the secrets store.
+3. Set `email_code_mailbox: gmail` in the site's profile (or `mailbox.backend: gmail` in `config/settings.yaml` for
+   every site without its own setting), then `uv run bta mailbox check`.
 
 ### From the command line (no UI)
 
@@ -48,6 +60,7 @@ uv run bta run "From Ledger, list the overdue invoices with client and net amoun
 uv run bta report <run_id> --log                           # report and step log
 uv run bta resume <run_id> --user alice                    # resume a stopped run from its checkpoint
 uv run bta creds list | set <site> | delete <site>         # admin provisioning into the secrets store
+uv run bta mailbox connect | check                         # the agent's Gmail, for emailed codes
 uv run bta metrics                                         # NF-4 metrics
 ```
 

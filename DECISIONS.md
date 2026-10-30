@@ -71,6 +71,20 @@ placeholder.
 - Login-page text matching a known blocker (CAPTCHA, lockout, "suspicious", expired password, SMS/push MFA) stops
   the run. Anything else that's neither success nor a known error is an "unknown security challenge" and also
   stops it (LG-1.6).
+- **Emailed sign-in codes (LG-1.4a, added 2026-10-30).** The agent is a limited employee with its own company
+  Google account, and sites may email it a code at sign-in. The login runner reads that inbox through the Gmail API
+  (read-only scope), not through an MCP tool, so the code and the inbox stay out of LLM context (CR-2.1) and an
+  email can't inject instructions (GA-3.4). Only messages from the profile's `email_code_sender`, received after
+  the password submit, are read; each message is used once. No code within `mailbox.wait_seconds` stops the run
+  and notifies the manager. The Gmail token is in the secrets store, and every read is audit-logged. The sandbox's
+  Billing site now emails a code, so every Billing eval covers this path. SMS, push and security-key MFA still
+  stop the run. "Sign in with Google" (a multi-page SSO flow) isn't built yet; it waits on OQ-1.
+- **First real site: Apartments.com Rental Manager (OQ-1 trial, 2026-10-30).** Akamai returns "Access Denied" to
+  headless Chromium, so a profile can set `headless: false`; a run uses a visible browser if any site in its plan
+  needs one. The sign-in form is an iframe from auth.apartments.com, so `login_config.login_frame` makes the login
+  runner open the frame's page directly and fill it there. The profile stays `pending_tos_review` (runs are
+  rejected) until someone reviews the Terms of Use. The role allows edit/submit in general, so the profile maps
+  every write on this site to a forbidden action type to keep it read-only.
 - Chrome is closed gracefully before it's killed, so session cookies are written to the persistent profile
   (LG-1.3).
 

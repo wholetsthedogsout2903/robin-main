@@ -437,6 +437,108 @@ def test_LG_1_6_blockers_stop_the_run_without_bypass(sandbox, seeded_credentials
     assert db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
 
 
+def _emailed_codes(sandbox) -> list[str]:
+    return [re.search(r"\d{6}", m["body"]).group(0) for m in sandbox.STATE["mailbox"]]
+
+
+def test_LG_1_4a_emailed_code_is_read_from_the_inbox_and_typed_by_code(sandbox, seeded_credentials, make_ctx):
+    ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
+    assert err is None
+    details = [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "login"]
+    assert details[-2:] == ["Waiting for the Billing sign-in code emailed to the agent", "Signed in to Billing"]
+    code = _emailed_codes(sandbox)[0]
+    log_text = json.dumps(db.events(ctx.run_id))
+    assert code not in log_text and code.encode() not in (settings().data_path / "bta.sqlite3").read_bytes()
+    ctx2, err, _ = asyncio.run(_login(make_ctx, "billing"))  # LG-1.2: the session is reused, no new email
+    assert err is None and len(sandbox.STATE["mailbox"]) == 1
+
+
+def test_LG_1_4a_codes_from_other_senders_are_ignored(sandbox, seeded_credentials, make_ctx):
+    sandbox.STATE["scenario"] = {"spoofed_email": "billing"}
+    ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
+    assert err is None
+    assert not any(a["type"] == "email_code_rejected" for a in sandbox.STATE["actions"])
+
+
+def test_LG_1_4a_LG_1_7_no_email_stops_the_run_and_notifies_the_manager(sandbox, seeded_credentials, make_ctx):
+    sandbox.STATE["scenario"] = {"no_email": "billing"}
+    settings().mailbox.wait_seconds = 2
+    ctx, err, _ = asyncio.run(_login(make_ctx, "billing"))
+    assert err.reason == "login_blocked" and "email code not received" in err.detail
+    note = db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
+    assert "Billing" in note["message"]
+
+
+def test_LG_1_6_emailed_code_stops_the_run_on_a_site_not_set_up_for_it(sandbox, seeded_credentials, make_ctx):
+    from bta.browser import Runtime
+    from bta.login import ensure_session
+    profile = site_profiles()["billing"].model_copy(deep=True)
+    profile.login_config.mfa_type = "none"
+
+    async def go():
+        ctx = make_ctx()
+        ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["billing.localhost"])
+        await ctx.runtime.start()
+        try:
+            await ensure_session(ctx, profile)
+        except StopRun as e:
+            return e
+        finally:
+            await ctx.runtime.close()
+    err = asyncio.run(go())
+    assert err.reason == "login_blocked" and "unsupported mfa" in err.detail
+
+
+def test_LG_1_4a_validator_requires_a_connected_mailbox_for_gmail(seeded_credentials):
+    from bta.config import agent_and_role
+    from bta.validator import validate
+    agent, role = agent_and_role()
+    plan = charge_plan()
+    settings().mailbox.backend = "gmail"
+    site_profiles()["billing"].login_config.email_code_mailbox = None
+    errors = validate(plan, agent, role, site_profiles(), [])
+    assert any("mailbox isn't connected" in e for e in errors)
+    credentials.save_mailbox_token(agent.id, {"refresh_token": "fake"}, "test")
+    assert not any("mailbox" in e for e in validate(plan, agent, role, site_profiles(), []))
+
+
+def test_LG_1_1_sign_in_form_inside_an_iframe_is_opened_and_filled(sandbox, seeded_credentials, make_ctx):
+    from bta.browser import Runtime
+    from bta.login import ensure_session
+    profile = site_profiles()["billing"].model_copy(deep=True)
+    profile.login_config.login_url = BILLING + "/framed-login"
+    profile.login_config.login_frame = "iframe#auth-frame"
+
+    async def go():
+        ctx = make_ctx()
+        ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["billing.localhost"])
+        await ctx.runtime.start()
+        try:
+            await ensure_session(ctx, profile)
+            return ctx
+        finally:
+            await ctx.runtime.close()
+    ctx = asyncio.run(go())
+    assert [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "login"][-1] == "Signed in to Billing"
+
+
+def test_site_profile_can_require_a_visible_browser():
+    from bta.browser import Runtime
+    assert site_profiles()["apartments"].headless is False
+    assert Runtime("probe", ["x.localhost"], headless=False).session.browser_profile.headless is False
+    assert Runtime("probe", ["x.localhost"]).session.browser_profile.headless is settings().browser["headless"]
+
+
+def test_LG_1_4a_gmail_message_text_and_code_extraction():
+    import base64
+    from bta.mailbox import _gmail_text, extract_code
+    data = base64.urlsafe_b64encode(b"Your Billing sign-in code is 482913.").decode().rstrip("=")
+    payload = {"mimeType": "multipart/alternative", "parts": [{"mimeType": "text/html", "body": {"data": "x"}},
+                                                             {"mimeType": "text/plain", "body": {"data": data}}]}
+    assert extract_code(_gmail_text(payload), r"\b(\d{6})\b") == "482913"
+    assert extract_code("no code here", r"\b(\d{6})\b") is None
+
+
 # --- sensitive fields (GA-3.6) -------------------------------------------------------------------------------
 
 def test_GA_3_6_sensitive_field_values_never_reach_page_content_or_mapper(sandbox, make_ctx):

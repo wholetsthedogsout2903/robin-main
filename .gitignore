@@ -5,3 +5,6 @@ __pycache__/
 # Run data, secrets, browser profiles, screenshots
 data/
 evals/logs/
+# OAuth client files (bta mailbox connect)
+client*.json
+client_secret*.json

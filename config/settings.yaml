@@ -29,4 +29,12 @@ retention_days: 30           # NF-2
 browser:
   headless: true
 
+# LG-1.4a: where emailed sign-in codes are read from, unless a site profile sets `email_code_mailbox`.
+# "sandbox" reads the sandbox's fake inbox; "gmail" reads the agent's company Gmail account read-only (token set
+# with `bta mailbox connect`).
+mailbox:
+  backend: sandbox
+  wait_seconds: 60           # stop the run if no code arrives in this time
+  poll_seconds: 2
+
 data_dir: data

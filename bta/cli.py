@@ -78,6 +78,34 @@ def cmd_creds(args) -> None:
         print("Stored the sandbox's fake credentials for: " + ", ".join(FAKE_CREDENTIALS))
 
 
+def cmd_mailbox(args) -> None:
+    """LG-1.4a: connect the agent's company Gmail account (read-only) for emailed sign-in codes."""
+    from bta import credentials, db
+    from bta.mailbox import GMAIL_SCOPES
+    db.init()
+    agent, _ = agent_and_role()
+    if args.action == "connect":
+        if not args.client_secrets:
+            sys.exit("Pass --client-secrets <OAuth client JSON> from the Google Cloud console (Desktop app type)")
+        if not os.path.isfile(args.client_secrets):
+            sys.exit(f"{args.client_secrets} not found. Download the OAuth client JSON (Desktop app type) from the "
+                     "Google Cloud console > APIs & Services > Credentials, then pass its path.")
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        print("A browser will open. Sign in as the AGENT's Google account, not your own.")
+        creds = InstalledAppFlow.from_client_secrets_file(args.client_secrets, GMAIL_SCOPES).run_local_server(port=0)
+        credentials.save_mailbox_token(agent.id, json.loads(creds.to_json()), "admin-cli")
+        print("Saved the agent's mailbox token")
+    elif args.action == "check":
+        from google.auth.transport.requests import AuthorizedSession
+        from google.oauth2.credentials import Credentials
+        token = credentials.mailbox_token(agent.id, None)
+        if not token:
+            sys.exit("No mailbox token stored; run `bta mailbox connect`")
+        r = AuthorizedSession(Credentials.from_authorized_user_info(token, GMAIL_SCOPES)).get(
+            "https://gmail.googleapis.com/gmail/v1/users/me/profile", timeout=10)
+        print(f"Connected to {r.json()['emailAddress']}" if r.ok else f"Gmail returned HTTP {r.status_code}")
+
+
 def start_sandbox_thread(port: int = 8001) -> None:
     import uvicorn
     from sandbox.app import app
@@ -142,6 +170,11 @@ def main() -> None:
     s.add_argument("action", choices=["list", "set", "delete", "seed-sandbox"])
     s.add_argument("site", nargs="?")
     s.set_defaults(fn=cmd_creds)
+
+    s = sub.add_parser("mailbox", help="connect the agent's Gmail for emailed sign-in codes (LG-1.4a)")
+    s.add_argument("action", choices=["connect", "check"])
+    s.add_argument("--client-secrets", help="OAuth client JSON (Desktop app) for `connect`")
+    s.set_defaults(fn=cmd_mailbox)
 
     s = sub.add_parser("sandbox", help="serve the sandbox sites")
     s.add_argument("--port", type=int, default=8001)

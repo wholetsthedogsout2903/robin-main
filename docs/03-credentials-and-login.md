@@ -33,8 +33,9 @@
 | LG-1.2 | Before execution, a session check runs for each site; login happens only if the session is missing or expired | P0 |
 | LG-1.3 | Sessions persist in a browser profile per agent | P0 |
 | LG-1.4 | TOTP codes are generated from the stored secret and filled by code | P0 |
+| LG-1.4a | Sites can be set up for codes emailed to the agent's own company inbox. Code reads the inbox (read-only), takes only messages from the site's expected sender received after the sign-in submit, extracts the code, and fills it. The inbox and the code never reach an LLM. No code within the wait time stops the run (LG-1.7) | P0 |
 | LG-1.5 | Login attempts are capped at 2 per site per run, to avoid lockouts | P0 |
-| LG-1.6 | CAPTCHAs, unknown security challenges, suspicious-login warnings, locked accounts, and non-TOTP MFA stop the run with a report. The agent never attempts to bypass them | P0 |
+| LG-1.6 | CAPTCHAs, unknown security challenges, suspicious-login warnings, locked accounts, and MFA other than TOTP or an emailed code on a site set up for it (LG-1.4a) stop the run with a report. The agent never attempts to bypass them | P0 |
 | LG-1.7 | Expired credentials or a failed login send a notice to the manager naming the site and the failure type | P0 |
 | LG-1.8 | When a login locator fails, the agent may find the field from intent, but values are still entered by code | P1 |
 | LG-1.9 | A session that expires mid-run triggers re-login and resumes from the checkpoint | P1 |

@@ -1,7 +1,7 @@
 """Plan validator (TE-2.4): an automated, non-LLM check of the plan before any site is touched (TE-2.5)."""
 
 from bta import credentials
-from bta.config import Agent, Role, SiteProfile
+from bta.config import Agent, Role, SiteProfile, settings
 from bta.planner import Plan
 
 
@@ -68,6 +68,10 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     errors.append(f"{label}: automation on '{s.site_id}' is not approved")  # SP-1.2
                 if not credentials.exists(agent.id, p.id):
                     errors.append(f"{label}: no credentials stored for '{s.site_id}'")  # CR-1.6
+                if (p.login_config.mfa_type == "email_code" and p.login_config.mailbox_backend == "gmail"
+                        and not credentials.has_mailbox(agent.id)):
+                    errors.append(f"{label}: '{s.site_id}' emails a sign-in code, but the agent's mailbox isn't "
+                                  "connected")  # LG-1.4a
         needed = set(s.action_types)
         if s.kind == "form":
             needed |= {"edit"} | ({"submit"} if s.submit else set())

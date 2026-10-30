@@ -200,9 +200,11 @@ def _snapshot_entries(run_id: str) -> list[dict]:
 
 async def _start_browser(ctx: RunContext, plan: Plan) -> None:
     """Execution flow step 4: a session check for each site; the login runner logs in where needed."""
-    ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ctx.allowed_domains)
+    site_ids = list(dict.fromkeys(s.site_id for s in plan.subtasks if s.site_id))
+    headless = False if any(ctx.profiles[i].headless is False for i in site_ids) else None
+    ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ctx.allowed_domains, headless)
     await ctx.runtime.start()
-    for site_id in dict.fromkeys(s.site_id for s in plan.subtasks if s.site_id):
+    for site_id in site_ids:
         await login.ensure_session(ctx, ctx.profiles[site_id])
 
 

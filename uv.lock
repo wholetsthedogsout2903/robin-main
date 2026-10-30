@@ -205,10 +205,13 @@ dependencies = [
     { name = "browser-use" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "google-auth" },
+    { name = "google-auth-oauthlib" },
     { name = "jinja2" },
     { name = "pyotp" },
     { name = "python-multipart" },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "uvicorn" },
 ]
 
@@ -223,10 +226,13 @@ requires-dist = [
     { name = "browser-use", specifier = "==0.13.11" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "fastapi", specifier = ">=0.156.3" },
+    { name = "google-auth", specifier = ">=2.48.0" },
+    { name = "google-auth-oauthlib", specifier = ">=1.2.4" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "pyotp", specifier = ">=2.9.0" },
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "requests", specifier = ">=2.33.0" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 

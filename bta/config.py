@@ -31,12 +31,19 @@ class Models(BaseModel):
     thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
 
 
+class Mailbox(BaseModel):
+    backend: Literal["sandbox", "gmail"] = "sandbox"
+    wait_seconds: int = 60
+    poll_seconds: int = 2
+
+
 class Settings(BaseModel):
     models: Models
     budgets: dict[str, int]
     thresholds: dict[str, int]
     retention_days: int
     browser: dict[str, bool]
+    mailbox: Mailbox = Mailbox()
     data_dir: str
 
     @property
@@ -77,9 +84,19 @@ class LoginConfig(BaseModel):
     username_selector: str
     password_selector: str
     submit_selector: str
+    login_frame: str | None = None                 # iframe holding the sign-in form; its page is opened directly
     mfa_type: str = "none"
     totp_selector: str | None = None
     totp_submit_selector: str | None = None
+    email_code_selector: str | None = None         # mfa_type email_code: the code arrives in the agent's inbox
+    email_code_submit_selector: str | None = None
+    email_code_sender: str | None = None           # only messages from this address are read
+    email_code_pattern: str = r"\b(\d{6})\b"       # group 1 is the code
+    email_code_mailbox: Literal["sandbox", "gmail"] | None = None  # None uses settings.yaml `mailbox.backend`
+
+    @property
+    def mailbox_backend(self) -> str:
+        return self.email_code_mailbox or settings().mailbox.backend
     logged_in_selector: str
     error_selector: str | None = None
 
@@ -103,6 +120,8 @@ class SiteProfile(BaseModel):
     notes: str = ""
     irreversible_markers: list[Marker] = []
     action_markers: list[Marker] = []
+    headless: bool | None = None  # false for sites that block headless Chromium; None uses settings.yaml
+
 
     @property
     def approved(self) -> bool:
