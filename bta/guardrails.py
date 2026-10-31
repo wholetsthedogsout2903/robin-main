@@ -104,12 +104,16 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
 
 
 def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
+    href = attrs.get("href", "")
+    is_link = tag == "a" and bool(href) and not href.startswith(("javascript", "#"))
     for action_type, pattern in _GENERAL:
         if re.search(pattern, label, re.I):
+            if is_link and action_type == "submit":  # "Add a note" or "Create invoice" as a link only opens a page
+                return Classification("read", False, f"link '{label[:40]}' opens a page")
             return Classification(action_type, action_type in IRREVERSIBLE_TYPES - {"submit"},
                                   f"general classifier matched '{label[:40]}'")
     role = attrs.get("role", "")
-    if tag == "a" and attrs.get("href") and not attrs.get("href", "").startswith("javascript"):
+    if is_link:
         return Classification("read", False, "link")
     if role in _STATE_CONTROLS or attrs.get("type") in _STATE_CONTROLS or "aria-checked" in attrs \
             or "aria-pressed" in attrs:

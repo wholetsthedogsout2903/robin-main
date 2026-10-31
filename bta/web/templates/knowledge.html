@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h1>Knowledge{% if read_only %} for {{ owner }} (read-only, audit){% endif %}</h1>
+<p><b>Mine</b> · <a href="/knowledge/business">Business</a></p>
 <p class="muted">How you work: formulas, site procedures, defaults, and definitions. It's applied to your runs only.
 Never store passwords or tokens here.</p>
 {% if all_users %}<form method="get">View another user's knowledge (audit):

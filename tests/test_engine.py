@@ -374,9 +374,9 @@ def test_GA_2_1_irreversible_action_limit_stops_the_run(engine, isolated):
 
     import bta.config as c
     raw = yaml.safe_load((isolated / "agent.yaml").read_text())
-    raw["role"]["limits"]["max_irreversible_actions"] = 1
+    raw["roles"][0]["limits"]["max_irreversible_actions"] = 1
     (isolated / "agent.yaml").write_text(yaml.safe_dump(raw))
-    c.agent_and_role.cache_clear()
+    c.agents.cache_clear()
     p = charge_plan()
     engine.llm.responses["Plan"] = p
     r = run()
@@ -389,9 +389,9 @@ def test_GA_2_2_batch_limit_is_enforced_at_run_time_for_extracted_rows(engine, i
 
     import bta.config as c
     raw = yaml.safe_load((isolated / "agent.yaml").read_text())
-    raw["role"]["limits"]["max_batch_size"] = 1
+    raw["roles"][0]["limits"]["max_batch_size"] = 1
     (isolated / "agent.yaml").write_text(yaml.safe_dump(raw))
-    c.agent_and_role.cache_clear()
+    c.agents.cache_clear()
     knowledge.save("alice", "late fee formula", "formula", [], "3%", LATE_FEE)
     engine.llm.responses["Plan"] = late_fee_plan().model_copy(update={"knowledge_refs": ["late fee formula"]})
     engine.llm.responses["Plan"].subtasks[0].knowledge = []
@@ -887,7 +887,7 @@ def test_TE_3_4_SP_1_4_UK_2_2_subtask_prompt_has_site_notes_and_only_relevant_kn
                {"name": "billing default", "type": "default", "content": "OPS-114", "site_tags": ["billing"], "formula_spec": None}]
     relevant = orchestrator._subtask_knowledge(s, entries)
     assert {e["name"] for e in relevant} == {"overdue definition", "late fee formula"}
-    text = orchestrator._task_text(s, None, relevant, site_profiles()["ledger"])
+    text = orchestrator._task_text(s, None, relevant, [], site_profiles()["ledger"])
     assert "Days overdue" in text and "> 30 days" in text and "OPS-114" not in text
 
 

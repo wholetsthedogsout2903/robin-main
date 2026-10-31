@@ -142,3 +142,22 @@ along with the GA-1.3 defaults. Change this per role.
 - PDFs: pypdf (BSD) rather than PyMuPDF (AGPL, which would need a commercial license for a customer product).
 - Remembering finished items (TE-2.11) is P1 (interface): it matters for monthly repeats, not for the next phase's
   workflows.
+
+**v3.3 build (2026-10-31)**
+- Questions (TE-2.3a): the planner writes questions for gaps in the request; code writes them for record references
+  that match no record or several (BK-2.2) and for incomplete changes (BK-5.2). Answering re-plans from scratch with
+  the prompt plus every answer, so nothing from the vague plan carries over.
+- A run waiting for answers doesn't hold the agent: it has touched nothing.
+- Tool subtasks with an input_source run once per row; arguments use `{{row:<field>}}` and
+  `{{record:<name>.<field>}}`, filled in by code, so record values never pass through the planner (BK-2.4).
+- A tool operation is irreversible only when its profile says so (Sheets `update_range`). PDF writes make new files
+  and drafting a change set is reviewable, so neither is.
+- Re-plan (TE-5.8) is refused once the failed subtask has started any row (submitted or not): retry it instead, so
+  a new plan can never redo a row. A `wrong_record` stop clears that row's located form, so the retry finds it again.
+- Retry (TE-5.7) refreshes the run's site profile versions and moves its records to their latest versions (same ids),
+  so a fixed record or profile is what the retry uses; both are logged.
+- The knowledge agent's change set is applied in the run only when the requester can decide, no earlier subtask read a
+  source, and its role allows `edit` (BK-5.3, BK-5.5).
+- The Business tab shipped with the CLI: records, open proposals, and change sets with apply, reject and undo.
+- GA-3.2: a link to a real address whose label matches only the general "submit" words (add, create, save…) is a
+  read, since following it only opens a page. Delete, pay, publish and send words on a link still classify as those.

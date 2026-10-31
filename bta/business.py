@@ -1,0 +1,444 @@
+"""Business knowledge (doc 11): the customer's typed, versioned records, the proposals runs make against them, and
+the change sets the knowledge agent drafts and the manager decides (BK-5).
+
+Collections come from the industry pack, so nothing here names an industry's concepts. Only code checks and writes
+records; a model at most drafts a change, and code validates it.
+"""
+
+import json
+import re
+from decimal import Decimal, InvalidOperation
+from typing import Literal
+
+from pydantic import BaseModel
+
+from bta import db, knowledge
+from bta.config import Collection, Role, SiteProfile, agents, industry_pack, users
+from bta.sensitive import find_secrets
+
+
+class BusinessError(Exception):
+    pass
+
+
+class Change(BaseModel):
+    """One requested change. Values are text; a formula is its structured spec as JSON text (BK-1.6)."""
+    op: Literal["add", "update", "retire"]
+    collection: str
+    record: str | None = None            # the existing record's name, id or external id (update, retire)
+    fields: dict[str, str] = {}
+    external_ids: dict[str, str] = {}
+
+
+class Issue(BaseModel):
+    """Something code found wrong with a change. BK-5.2: these become questions when a person can answer them."""
+    item: int                            # 0-based index of the change
+    kind: Literal["missing", "invalid", "ambiguous", "not_found", "duplicate", "secret"]
+    field: str | None = None
+    message: str
+    options: list[str] = []
+
+
+# --- reading ------------------------------------------------------------------------------------------------
+
+def collection(name: str) -> Collection:
+    c = industry_pack().collections.get(name)
+    if c is None:
+        raise BusinessError(f"there's no '{name}' collection")
+    return c
+
+
+def latest(customer_id: str, collections: list[str] | None = None, include_retired: bool = False) -> list[dict]:
+    rows = db.query(
+        "SELECT r.* FROM business_records r JOIN (SELECT id, MAX(version) v FROM business_records GROUP BY id) m "
+        "ON r.id = m.id AND r.version = m.v WHERE r.customer_id = ? ORDER BY r.collection, r.updated_at", customer_id)
+    return [r for r in rows if (include_retired or r["status"] == "active")
+            and (collections is None or r["collection"] in collections)]
+
+
+def get(record_id: str, version: int | None = None) -> dict | None:
+    if version is None:
+        return db.one("SELECT * FROM business_records WHERE id = ? ORDER BY version DESC LIMIT 1", record_id)
+    return db.one("SELECT * FROM business_records WHERE id = ? AND version = ?", record_id, version)
+
+
+def history(record_id: str) -> list[dict]:
+    """BK-1.4: every version stays viewable."""
+    return db.query("SELECT * FROM business_records WHERE id = ? ORDER BY version DESC", record_id)
+
+
+def name(record: dict, index: dict[str, dict]) -> str:
+    """A record's name, from its collection's key fields; a link shows the linked record's name."""
+    c = industry_pack().collections[record["collection"]]
+    parts = []
+    for k in c.key:
+        v = record["fields"].get(k)
+        if c.fields[k].type == "link" and v:
+            linked = index.get(v) or get(v)  # a parent that isn't in the list is read from the store
+            v = name(linked, index) if linked else v
+        parts.append(str(v) if v not in (None, "") else "?")
+    return " / ".join(parts)
+
+
+def mask(value: str) -> str:
+    """BK-1.5: account numbers are shown as their last 4 characters only."""
+    v = re.sub(r"\s", "", str(value or ""))
+    return f"••••{v[-4:]}" if v else ""
+
+
+def shown_fields(record: dict, index: dict[str, dict]) -> dict:
+    """Fields as screens, logs, reports and prompts may show them: links by name, account numbers masked."""
+    c = industry_pack().collections[record["collection"]]
+    out = {}
+    for k, v in record["fields"].items():
+        fd = c.fields.get(k)
+        if fd is None or v in (None, ""):
+            continue
+        if fd.type == "link":
+            linked = index.get(v) or get(v)
+            out[k] = name(linked, index) if linked else v
+        elif fd.type == "account_number":
+            out[k] = mask(v)
+        elif fd.type == "formula":
+            out[k] = knowledge.readable(knowledge.FormulaSpec(**v))
+        else:
+            out[k] = v
+    return out
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", str(s)).strip().lower()
+
+
+def resolve(ref: str, records: list[dict], collection_name: str | None = None) -> list[dict]:
+    """BK-2.2: the records a reference could mean: by name, id, or external identifier. If none match exactly, a
+    record whose own last key part matches (a unit's label) is a candidate. The caller decides what 0 or 2+ mean."""
+    index = {r["id"]: r for r in records}
+    pool = [r for r in records if collection_name in (None, r["collection"])]
+    want = _norm(ref)
+    exact = [r for r in pool if want in (_norm(name(r, index)), r["id"].lower())
+             or any(_norm(v) == want for v in (r["external_ids"] or {}).values())]
+    if exact:
+        return exact
+    return [r for r in pool if _norm(name(r, index).split(" / ")[-1]) == want]
+
+
+def by_id(records: list[dict]) -> dict[str, dict]:
+    return {r["id"]: r for r in records}
+
+
+# --- what a run sees (BK-2.1, BK-2.4, BK-4.3) -------------------------------------------------------------------
+
+def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -> list[str]:
+    """BK-4.3: business knowledge is data, not permission. Text that tries to grant actions, add sites or change
+    limits makes the record ignored by the run, and flagged. The same check as user knowledge (UK-3.3)."""
+    text = "\n".join(str(v) for v in record["fields"].values() if isinstance(v, str))
+    return knowledge.unsafe_reasons({"name": "", "content": text, "site_tags": []}, role, profiles)
+
+
+def planner_index(records: list[dict], collections: list[str]) -> dict:
+    """BK-2.1: the readable collections' schemas, record names and external identifiers. Not every field."""
+    pack = industry_pack()
+    index = by_id(records)
+    return {
+        "collections": {k: {"label": c.label, "fields": {f: d.type + (f" ({', '.join(d.options)})" if d.options else "")
+                                                          + (f" → {d.to}" if d.to else "") + (" required" if d.required else "")
+                                                          for f, d in c.fields.items()}}
+                        for k, c in pack.collections.items() if k in collections},
+        "records": [{"collection": r["collection"], "name": name(r, index),
+                     **({"external_ids": r["external_ids"]} if r["external_ids"] else {})} for r in records],
+    }
+
+
+def rows(records: list[dict], index: dict[str, dict]) -> list[dict]:
+    """Records as input rows for a subtask (BK-2.5): the record's id and name, its shown fields, and its external
+    identifiers as ext_<system>."""
+    out = []
+    for r in records:
+        row = {"record_id": r["id"], "record": name(r, index), **shown_fields(r, index)}
+        for system, v in (r["external_ids"] or {}).items():
+            row[f"ext_{re.sub(r'[^a-z0-9]+', '_', system.lower())}"] = v
+        out.append(row)
+    return out
+
+
+def touch_used(records: list[dict]) -> None:
+    for r in records:
+        db.update("business_records", {"id": r["id"], "version": r["version"]}, last_used_at=db.now())
+
+
+# --- checking a record (BK-1.2, BK-1.5, BK-1.6) -----------------------------------------------------------------
+
+def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> tuple[dict, list[Issue]]:
+    """Normalizes values and reports every problem. `fields` is the record's full set of values."""
+    c = collection(coll_name)
+    index = by_id(records)
+    out, issues = {}, []
+    for k in fields:
+        if k not in c.fields:
+            issues.append(Issue(item=i, kind="invalid", field=k, message=f"{c.label} has no field '{k}'",
+                                options=list(c.fields)))
+    for k, fd in c.fields.items():
+        v = fields.get(k)
+        if isinstance(v, str):
+            v = v.strip()
+        if v in (None, ""):
+            if fd.default is not None:
+                out[k] = fd.default
+            elif fd.required:
+                issues.append(Issue(item=i, kind="missing", field=k, message=f"{c.label}: '{k}' is required",
+                                    options=fd.options))
+            continue
+        if fd.type == "number":
+            try:
+                out[k] = str(Decimal(str(v).replace(",", "")))
+            except InvalidOperation:
+                issues.append(Issue(item=i, kind="invalid", field=k, message=f"'{v}' isn't a number for '{k}'"))
+        elif fd.type == "choice":
+            match = [o for o in fd.options if _norm(o) == _norm(v)]
+            if match:
+                out[k] = match[0]
+            else:
+                issues.append(Issue(item=i, kind="invalid", field=k, message=f"'{v}' isn't one of the options for '{k}'",
+                                    options=fd.options))
+        elif fd.type == "link":
+            found = [r for r in records if r["id"] == v] or resolve(str(v), records, fd.to)
+            if len(found) == 1:
+                out[k] = found[0]["id"]
+            elif not found:
+                issues.append(Issue(item=i, kind="not_found", field=k,
+                                    message=f"no {collection(fd.to).label.lower()} matches '{v}' (for '{k}')"))
+            else:
+                issues.append(Issue(item=i, kind="ambiguous", field=k, message=f"'{v}' matches more than one "
+                                    f"{collection(fd.to).label.lower()}", options=[name(r, index) for r in found]))
+        elif fd.type == "formula":
+            try:
+                spec = knowledge.FormulaSpec(**(json.loads(v) if isinstance(v, str) else v))
+                knowledge.worked_example(spec)  # BK-1.6: tested before saving
+                out[k] = spec.model_dump()
+            except Exception as e:
+                issues.append(Issue(item=i, kind="invalid", field=k, message=f"the formula for '{k}' doesn't work: {e}"))
+        else:
+            out[k] = str(v)
+            if fd.type != "account_number" and find_secrets(str(v)):  # BK-1.5
+                issues.append(Issue(item=i, kind="secret", field=k,
+                                    message=f"'{k}' looks like it holds a secret; records can't hold credentials"))
+    return out, issues
+
+
+# --- change sets (BK-5) -----------------------------------------------------------------------------------------
+
+def check_changes(customer_id: str, changes: list[Change]) -> tuple[list[dict], list[Issue]]:
+    """BK-5.2: match each change to records and check it against the schema. Returns the items a change set would
+    hold (fields before and after) and every issue. Later changes may link to records added earlier in the list."""
+    records = latest(customer_id)
+    items, issues = [], []
+    for i, ch in enumerate(changes):
+        try:
+            c = collection(ch.collection)
+        except BusinessError as e:
+            issues.append(Issue(item=i, kind="invalid", message=str(e),
+                                options=list(industry_pack().collections)))
+            continue
+        existing = None
+        if ch.op in ("update", "retire"):
+            if not ch.record:
+                issues.append(Issue(item=i, kind="missing", message=f"which {c.label.lower()} to {ch.op}?"))
+                continue
+            found = resolve(ch.record, records, ch.collection)
+            if len(found) != 1:
+                index = by_id(records)
+                issues.append(Issue(item=i, kind="not_found" if not found else "ambiguous",
+                                    message=f"no {c.label.lower()} matches '{ch.record}'" if not found else
+                                    f"'{ch.record}' matches more than one {c.label.lower()}",
+                                    options=[name(r, index) for r in found]))
+                continue
+            existing = found[0]
+        if ch.op == "retire":
+            items.append({"op": "retire", "collection": ch.collection, "record_id": existing["id"],
+                          "base_version": existing["version"], "before": existing["fields"], "after": None,
+                          "external_ids": existing["external_ids"] or {}, "name": name(existing, by_id(records))})
+            continue
+        merged = {**(existing["fields"] if existing else {}), **ch.fields}
+        fields, problems = check_fields(i, ch.collection, merged, records)
+        issues += problems
+        if problems:
+            continue
+        ext = {**((existing or {}).get("external_ids") or {}), **ch.external_ids}
+        draft = {"id": existing["id"] if existing else f"new-{i}", "collection": ch.collection, "fields": fields,
+                 "external_ids": ext, "status": "active", "version": 0}
+        index = by_id(records + [draft])
+        if existing is None:
+            dupes = [r for r in records if r["collection"] == ch.collection and _norm(name(r, index)) == _norm(name(draft, index))]
+            if dupes:
+                issues.append(Issue(item=i, kind="duplicate", message=f"{c.label} '{name(draft, index)}' already exists; "
+                                    "update it instead of adding it"))
+                continue
+        elif fields == existing["fields"] and ext == (existing["external_ids"] or {}):
+            continue  # nothing changes
+        items.append({"op": ch.op, "collection": ch.collection, "record_id": draft["id"],
+                      "base_version": existing["version"] if existing else None,
+                      "before": existing["fields"] if existing else None, "after": fields, "external_ids": ext,
+                      "name": name(draft, index)})
+        if existing is None:
+            records.append(draft)  # later changes can link to it by name
+    return items, issues
+
+
+def draft(customer_id: str, changes: list[Change], requested_by: str, run_id: str | None, origin: dict,
+          proposal_ids: list[str] | None = None) -> tuple[str | None, list[Issue]]:
+    """BK-5.1: a change set waiting for review, or the issues that stop it from being drafted."""
+    items, issues = check_changes(customer_id, changes)
+    if issues:
+        return None, issues
+    if not items:
+        raise BusinessError("nothing would change: the records already say this")
+    cs_id = db.new_id()
+    db.execute("INSERT INTO change_sets (id, customer_id, run_id, requested_by, items, proposal_ids, origin, status, "
+               "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting_for_review', ?)",
+               cs_id, customer_id, run_id, requested_by, items, proposal_ids or [], origin, db.now())
+    for p in proposal_ids or []:
+        db.update("knowledge_proposals", {"id": p}, status="in_change_set")
+    return cs_id, []
+
+
+def change_set(cs_id: str) -> dict | None:
+    return db.one("SELECT * FROM change_sets WHERE id = ?", cs_id)
+
+
+def change_sets(customer_id: str, status: str | None = None) -> list[dict]:
+    rows = db.query("SELECT * FROM change_sets WHERE customer_id = ? ORDER BY created_at DESC", customer_id)
+    return [r for r in rows if status in (None, r["status"])]
+
+
+def can_decide(user_id: str, customer_id: str) -> bool:
+    """BK-1.1 / BK-5.3: the manager of the customer's agents, or an admin."""
+    u = users().get(user_id)
+    if u is None:
+        return False
+    return u.role == "admin" or any(a.manager_id == user_id and a.customer_id == customer_id
+                                    for a, _ in agents().values())
+
+
+def _write(record_id: str, version: int, customer_id: str, coll: str, fields: dict, ext: dict, status: str,
+           actor: str, cs_id: str, origin: dict) -> None:
+    db.execute("INSERT INTO business_records (id, version, customer_id, collection, fields, external_ids, origin, status, "
+               "verified_by, verified_at, updated_by, updated_at, change_set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               record_id, version, customer_id, coll, fields, ext, origin, status, actor, db.now(), actor, db.now(),
+               cs_id)
+
+
+def apply(cs_id: str, actor: str) -> list[str]:
+    """BK-5.3 / BK-1.4: applies a change set as new record versions. Only the manager (or an admin) decides."""
+    cs = change_set(cs_id)
+    if cs is None:
+        raise BusinessError("change set not found")
+    if not can_decide(actor, cs["customer_id"]):
+        raise BusinessError("only the agent's manager or an admin can apply a change set")
+    if cs["status"] != "waiting_for_review":
+        raise BusinessError(f"this change set is {cs['status'].replace('_', ' ')}")
+    for it in cs["items"]:  # nothing changed underneath since it was drafted
+        if it["base_version"] is not None and get(it["record_id"])["version"] != it["base_version"]:
+            raise BusinessError(f"'{it['name']}' changed after this change set was drafted; draft it again")
+    ids, new_ids = [], {}
+    origin = {"change_set": cs_id, "run_id": cs["run_id"], "requested_by": cs["requested_by"], **(cs["origin"] or {})}
+    for it in cs["items"]:
+        fields = dict(it["after"] or it["before"])
+        c = collection(it["collection"])
+        for k, fd in c.fields.items():  # links to records added earlier in this set
+            if fd.type == "link" and fields.get(k) in new_ids:
+                fields[k] = new_ids[fields[k]]
+        if it["op"] == "add":
+            rid = db.new_id()
+            new_ids[it["record_id"]] = rid
+            _write(rid, 1, cs["customer_id"], it["collection"], fields, it["external_ids"], "active", actor, cs_id, origin)
+        else:
+            rid = it["record_id"]
+            _write(rid, it["base_version"] + 1, cs["customer_id"], it["collection"], fields, it["external_ids"],
+                   "retired" if it["op"] == "retire" else "active", actor, cs_id, origin)
+        ids.append(rid)
+    items = [{**it, "record_id": new_ids.get(it["record_id"], it["record_id"])} for it in cs["items"]]
+    db.update("change_sets", {"id": cs_id}, status="applied", decided_by=actor, decided_at=db.now(), items=items)
+    for p in cs["proposal_ids"] or []:
+        db.update("knowledge_proposals", {"id": p}, status="accepted", decided_by=actor)
+    return ids
+
+
+def reject(cs_id: str, actor: str) -> None:
+    cs = change_set(cs_id)
+    if cs is None or not can_decide(actor, cs["customer_id"]):
+        raise BusinessError("only the agent's manager or an admin can reject a change set")
+    if cs["status"] != "waiting_for_review":
+        raise BusinessError(f"this change set is {cs['status'].replace('_', ' ')}")
+    db.update("change_sets", {"id": cs_id}, status="rejected", decided_by=actor, decided_at=db.now())
+    for p in cs["proposal_ids"] or []:
+        db.update("knowledge_proposals", {"id": p}, status="rejected", decided_by=actor)
+
+
+def undo(cs_id: str, actor: str) -> None:
+    """BK-5.4: restores the versions before an applied change set, as new versions. Refused if a record has changed
+    since, so an undo never overwrites a later change."""
+    cs = change_set(cs_id)
+    if cs is None or not can_decide(actor, cs["customer_id"]):
+        raise BusinessError("only the agent's manager or an admin can undo a change set")
+    if cs["status"] != "applied":
+        raise BusinessError("only an applied change set can be undone")
+    current = {it["record_id"]: get(it["record_id"]) for it in cs["items"]}
+    for it in cs["items"]:
+        if current[it["record_id"]]["change_set_id"] != cs_id:
+            raise BusinessError(f"'{it['name']}' changed after this change set; undo that change first")
+    origin = {"undo_of": cs_id}
+    for it in reversed(cs["items"]):
+        cur = current[it["record_id"]]
+        if it["op"] == "add":
+            _write(cur["id"], cur["version"] + 1, cs["customer_id"], cur["collection"], cur["fields"],
+                   cur["external_ids"], "retired", actor, cs_id, origin)
+        else:
+            prev = get(it["record_id"], it["base_version"])
+            _write(cur["id"], cur["version"] + 1, cs["customer_id"], cur["collection"], prev["fields"],
+                   prev["external_ids"], prev["status"], actor, cs_id, origin)
+    db.update("change_sets", {"id": cs_id}, status="undone", decided_by=actor, decided_at=db.now())
+
+
+# --- proposals from task runs (BK-3.2) ----------------------------------------------------------------------------
+
+def propose(customer_id: str, run_id: str, collection_name: str, record_id: str | None, field: str | None,
+            observed: str, seen_at: str) -> str:
+    pid = db.new_id()
+    db.execute("INSERT INTO knowledge_proposals (id, customer_id, run_id, collection, record_id, field, observed_value, "
+               "seen_at, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)",
+               pid, customer_id, run_id, collection_name, record_id, field, observed, seen_at, db.now())
+    return pid
+
+
+def proposals(customer_id: str, status: str | None = "open") -> list[dict]:
+    rows = db.query("SELECT * FROM knowledge_proposals WHERE customer_id = ? ORDER BY created_at", customer_id)
+    return [r for r in rows if status in (None, r["status"])]
+
+
+# --- import (BK-1.3) ----------------------------------------------------------------------------------------------
+
+def changes_from_file(customer_id: str, path: str, collection_name: str) -> list[Change]:
+    """BK-1.3: rows of a CSV or YAML file as changes. A row naming an existing record updates it; others are added.
+    Columns are field names; `ext:<system>` columns are external identifiers."""
+    import csv
+
+    import yaml
+    with open(path, newline="") as f:
+        raw = list(csv.DictReader(f)) if path.lower().endswith(".csv") else (yaml.safe_load(f) or [])
+    if not isinstance(raw, list):
+        raise BusinessError("the file must hold a list of rows")
+    c = collection(collection_name)
+    records = latest(customer_id)
+    changes = []
+    for row in raw:
+        ext = {k[4:]: str(v) for k, v in row.items() if k.startswith("ext:") and v not in (None, "")}
+        fields = {k: (json.dumps(v) if isinstance(v, dict) else str(v)) for k, v in row.items()
+                  if not k.startswith("ext:") and v not in (None, "")}
+        key = " / ".join(fields.get(k, "?") for k in c.key)
+        found = resolve(key, records, collection_name)
+        if len(found) == 1:
+            changes.append(Change(op="update", collection=collection_name, record=key, fields=fields, external_ids=ext))
+        else:
+            changes.append(Change(op="add", collection=collection_name, fields=fields, external_ids=ext))
+    return changes

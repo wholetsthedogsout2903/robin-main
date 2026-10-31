@@ -1,0 +1,91 @@
+"""The customer's file store (FS-1.x): files added as a setup step, and files runs produce. Files are never
+overwritten or deleted by a run; each is stored under its own id."""
+
+import hashlib
+import shutil
+from pathlib import Path
+
+from bta import db
+from bta.config import settings
+
+
+class FileError(Exception):
+    pass
+
+
+def _dir(customer_id: str) -> Path:
+    d = settings().data_path / "files" / customer_id
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _check(name: str, size: int) -> None:
+    if not name.lower().endswith(".pdf"):
+        raise FileError("only PDF files can be stored for now (FS-1.4)")
+    if size > settings().max_file_mb * 1024 * 1024:
+        raise FileError(f"files can be at most {settings().max_file_mb} MB (FS-1.4)")
+
+
+def _unique(customer_id: str, name: str) -> str:
+    """FS-1.2: a run's output never takes an existing file's name."""
+    stem, suffix = name[:-4], name[-4:]
+    candidate, n = name, 2
+    while find(customer_id, candidate):
+        candidate, n = f"{stem} ({n}){suffix}", n + 1
+    return candidate
+
+
+def _save(customer_id: str, name: str, data: bytes, origin: dict, run_id: str | None, subtask: int | None) -> dict:
+    _check(name, len(data))
+    fid = db.new_id()
+    path = _dir(customer_id) / f"{fid}.pdf"
+    path.write_bytes(data)
+    db.execute("INSERT INTO files (id, customer_id, name, sha256, path, size, origin, run_id, subtask_index, created_at) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", fid, customer_id, name, hashlib.sha256(data).hexdigest(),
+               str(path), len(data), origin, run_id, subtask, db.now())
+    return get(fid)
+
+
+def add(customer_id: str, source: str, name: str | None, added_by: str) -> dict:
+    """FS-1.1: a setup step (admin CLI), never through a prompt. A name already in the store is refused."""
+    src = Path(source)
+    if not src.is_file():
+        raise FileError(f"no file at {source}")
+    name = (name or src.name).strip()
+    if find(customer_id, name):
+        raise FileError(f"the store already has a file named '{name}'; add it under another name")
+    return _save(customer_id, name, src.read_bytes(), {"kind": "added", "by": added_by}, None, None)
+
+
+def save_output(customer_id: str, name: str, data: bytes, run_id: str | None, subtask: int | None) -> dict:
+    """FS-1.2: a file a run produced, recording the run and subtask."""
+    return _save(customer_id, _unique(customer_id, name), data, {"kind": "run output"}, run_id, subtask)
+
+
+def get(file_id: str) -> dict | None:
+    return db.one("SELECT * FROM files WHERE id = ?", file_id)
+
+
+def find(customer_id: str, name: str) -> list[dict]:
+    return db.query("SELECT * FROM files WHERE customer_id = ? AND lower(name) = lower(?)", customer_id, name.strip())
+
+
+def resolve(customer_id: str, name: str) -> dict:
+    """FS-1.3: a name must match exactly one file."""
+    found = find(customer_id, name)
+    if len(found) != 1:
+        raise FileError(f"no file named '{name}' in the file store" if not found
+                        else f"more than one file is named '{name}'")
+    return found[0]
+
+
+def read(f: dict) -> bytes:
+    return Path(f["path"]).read_bytes()
+
+
+def listing(customer_id: str) -> list[dict]:
+    return db.query("SELECT * FROM files WHERE customer_id = ? ORDER BY created_at", customer_id)
+
+
+def copy_out(f: dict, dest: str) -> None:
+    shutil.copyfile(f["path"], dest)

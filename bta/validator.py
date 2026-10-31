@@ -1,8 +1,11 @@
 """Plan validator (TE-2.4): an automated, non-LLM check of the plan before any site is touched (TE-2.5)."""
 
-from bta import credentials, verification
-from bta.config import Agent, Role, SiteProfile
-from bta.planner import Plan
+import re
+
+from bta import business, credentials, tools, verification
+from bta.config import Agent, Role, SiteProfile, service_profiles
+from bta.guardrails import IRREVERSIBLE_TYPES
+from bta.planner import Plan, SubtaskPlan
 
 
 def effective_forbidden(role: Role, plan: Plan) -> set[str]:
@@ -24,13 +27,74 @@ def resolve_knowledge(names: list[str], entries: list[dict]) -> tuple[dict[str, 
     return resolved, errors
 
 
+def subtask_action_types(s: SubtaskPlan) -> set[str]:
+    """Every action type a subtask needs: what the planner listed, plus what its kind implies."""
+    needed = set(s.action_types)
+    if s.kind == "form":
+        needed |= {"edit"} | ({"submit"} if s.submit else set())
+    if s.kind == "tool":
+        p = service_profiles().get(s.service_id or "")
+        op = p.operations.get(s.operation or "") if p else None
+        if op:
+            needed.add(op.action_type)
+    return needed
+
+
+def _formula_inputs(s: SubtaskPlan, resolved: dict, rules: dict[str, dict]) -> list[str] | None:
+    """The input names of a calculate subtask's formula: a user knowledge formula or a rule record (BK-1.6)."""
+    entry = resolved.get(s.formula or "")
+    if entry and entry["type"] == "formula":
+        return [i["name"] for i in entry["formula_spec"]["inputs"]]
+    rule = rules.get((s.formula or "").strip().lower())
+    if rule:
+        return [i["name"] for i in rule["fields"]["formula"]["inputs"]]
+    return None
+
+
+def check_granularity(label: str, s: SubtaskPlan, columns: list[str] | None) -> list[str]:
+    """TE-2.9 / TE-2.10: how small a subtask must be, checked by code."""
+    errors = []
+    needed = subtask_action_types(s)
+    irreversible = sorted(needed & IRREVERSIBLE_TYPES)
+    if len(irreversible) > 1:
+        errors.append(f"{label}: has more than one kind of irreversible action ({', '.join(irreversible)}); split it "
+                      "(TE-2.9)")
+    if s.kind == "browse" and needed - {"read"}:
+        errors.append(f"{label}: browse subtasks are read-only, but it needs {', '.join(sorted(needed - {'read'}))}; "
+                      "changes belong in form or tool subtasks (TE-2.9)")
+    if s.kind == "tool" and not (s.service_id and s.operation):
+        errors.append(f"{label}: a tool subtask names one service and one operation (TE-2.9)")
+    row_refs = sorted({m for a in s.args for m in re.findall(r"\{\{\s*row:([^}]+?)\s*\}\}", a.value)})
+    if row_refs and columns is None and not s.input_source:
+        errors.append(f"{label}: arguments use {{{{row:...}}}} but the subtask has no input_source")
+    elif row_refs and columns is not None:
+        missing = [r for r in row_refs if r not in columns]
+        if missing:
+            errors.append(f"{label}: arguments use row field(s) {', '.join(missing)}, which its input rows don't have")
+    if s.kind == "form" and s.form_target == "existing":
+        if not s.locate_by:
+            errors.append(f"{label}: a form on existing records must name the row fields that identify each record "
+                          "(locate_by, TE-2.10)")
+        elif columns is not None:
+            unknown = [f for f in s.locate_by if f not in columns]
+            if unknown:
+                errors.append(f"{label}: locate_by field(s) {', '.join(unknown)} aren't in its input rows (TE-2.10)")
+    return errors
+
+
 def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfile],
-             knowledge_entries: list[dict]) -> list[str]:
-    """Return a list of specific reasons the plan is invalid. An empty list means it passed."""
+             knowledge_entries: list[dict], records: list[dict] | None = None) -> list[str]:
+    """Return a list of specific reasons the plan is invalid. An empty list means it passed. `records` are the
+    business records the plan's record_refs resolved to (BK-2.2)."""
     errors = []
     limits = role.limits
     forbidden = effective_forbidden(role, plan)
     tables = {t.name: t for t in plan.extracted_inputs}
+    records = records or []
+    index = business.by_id(records)
+    named = {business.name(r, index).lower(): r for r in records}
+    rules = {n: r for n, r in named.items() if "formula" in r["fields"]}
+    columns: dict[str, list[str] | None] = {f"prompt:{n}": t.columns for n, t in tables.items()}
 
     if not plan.subtasks:
         errors.append("the plan has no subtasks")
@@ -39,6 +103,7 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
 
     referenced = set(plan.knowledge_refs) | {n for s in plan.subtasks for n in s.knowledge}
     referenced |= {s.formula for s in plan.subtasks if s.formula}
+    referenced = {r for r in referenced if r.strip().lower() not in rules}  # rule records aren't user knowledge
     resolved, k_errors = resolve_knowledge(sorted(referenced), knowledge_entries)
     errors += k_errors
 
@@ -46,17 +111,26 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
     expected_irreversible = 0
     for i, s in enumerate(plan.subtasks):
         label = f"subtask {i + 1}"
+        for ref in s.records:  # BK-2.4: only records the plan resolved
+            if ref.strip().lower() not in named:
+                errors.append(f"{label}: record '{ref}' isn't one of the plan's resolved records")
         if s.kind == "calculate":
             if s.site_id:
                 errors.append(f"{label}: calculate subtasks run in code and can't use a site")
-            spec = resolved.get(s.formula or "")
-            if not spec or spec["type"] != "formula":
-                errors.append(f"{label}: '{s.formula}' is not a stored formula")
+            inputs = _formula_inputs(s, resolved, rules)
+            if inputs is None:
+                errors.append(f"{label}: '{s.formula}' is not a stored formula or rule")
             else:
-                mapped = {a.formula_input for a in s.formula_args}
-                missing = [i["name"] for i in spec["formula_spec"]["inputs"] if i["name"] not in mapped]
+                mapped = {a.formula_input for a in s.formula_args
+                          if a.row_field or (a.value_from and _value_source_ok(a.value_from, i, tables))}
+                missing = [n for n in inputs if n not in mapped]
                 if missing:
                     errors.append(f"{label}: formula inputs not mapped to row fields: {', '.join(missing)}")
+        elif s.kind == "tool":
+            if s.site_id:
+                errors.append(f"{label}: tool subtasks use a service, not a site")
+            errors += [f"{label}: {e}" for e in tools.check(role, s.service_id or "", s.operation or "",
+                                                            {a.name: a.value for a in s.args})]  # TL-1.2
         else:
             p = profiles.get(s.site_id or "")
             if p is None:
@@ -72,10 +146,8 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     offered = ", ".join(c.type for c in p.verification.channels)
                     errors.append(f"{label}: '{s.site_id}' may ask the agent to verify itself ({offered}), but no "
                                   "connected channel can receive its code")
-        needed = set(s.action_types)
-        if s.kind == "form":
-            needed |= {"edit"} | ({"submit"} if s.submit else set())
-        blocked = sorted(needed & (forbidden | role.forbidden_on(s.site_id)))  # GA-1.1a
+        needed = subtask_action_types(s)
+        blocked = sorted(needed & (forbidden | role.forbidden_on(s.site_id or s.service_id)))  # GA-1.1a, GA-1.9
         if blocked:
             errors.append(f"{label}: needs forbidden action(s): {', '.join(blocked)}")  # GA-1.4
         if s.input_source:
@@ -87,6 +159,11 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                 if not 0 <= src < i:
                     errors.append(f"{label}: input '{s.input_source}' is not an earlier subtask")
                 rows = row_counts.get(s.input_source)
+            elif s.input_source.startswith("records:"):
+                coll = s.input_source.split(":", 1)[1]
+                rows = len([r for r in s.records if named.get(r.strip().lower(), {}).get("collection") == coll])
+                if not rows:
+                    errors.append(f"{label}: input '{s.input_source}' has none of the subtask's records")
             elif s.input_source not in row_counts:
                 errors.append(f"{label}: input '{s.input_source}' was not found in the prompt")
                 rows = None
@@ -98,11 +175,27 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     errors.append(f"{label}: {rows} rows exceeds the batch limit of {limits.max_batch_size}")
                 if s.kind == "form" and s.submit:
                     expected_irreversible += rows
-        elif s.kind in ("form", "calculate"):
-            errors.append(f"{label}: {s.kind} subtasks need an input_source")
+            src_cols = columns.get(s.input_source) if s.input_source.startswith("prompt:") else None
+            columns[f"subtask:{i}"] = [f.name for f in s.output_fields] or None
+            errors += check_granularity(label, s, src_cols)
+        else:
+            if s.kind in ("form", "calculate"):
+                errors.append(f"{label}: {s.kind} subtasks need an input_source")
+            errors += check_granularity(label, s, None)
         if s.kind == "form" and s.submit and not s.irreversible_actions:
             errors.append(f"{label}: submitting a form must be tagged as an irreversible action")  # TE-2.2
     if expected_irreversible > limits.max_irreversible_actions:
         errors.append(f"the plan needs {expected_irreversible} irreversible actions; the limit is "
                       f"{limits.max_irreversible_actions}")  # GA-2.1
     return errors
+
+
+def _value_source_ok(ref: str, i: int, tables: dict) -> bool:
+    """FormulaArg.value_from: "subtask:<earlier index>.<field>" or "prompt:<table>.<column>"."""
+    kind, _, rest = ref.partition(":")
+    src, _, field = rest.partition(".")
+    if not field:
+        return False
+    if kind == "subtask":
+        return src.isdigit() and int(src) < i
+    return kind == "prompt" and src in tables and field in tables[src].columns

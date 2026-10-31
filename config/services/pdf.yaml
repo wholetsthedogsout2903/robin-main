@@ -1,0 +1,31 @@
+# SP-1.6 / TL-1.8: PDF form fields and text (doc 10), a local service on the customer's file store. Operations never
+# change their input file; add_fields and fill_fields write a new file (PDF-1.1). Bump `version` on every change.
+id: pdf
+name: PDF
+version: 2   # v2: notes say how to refer to a new file and to field names. v1: first
+provider: local
+automation_status: approved        # pypdf, BSD license; runs in-process
+notes: |
+  Files are referred to by their name in the file store. Positions are [x1, y1, x2, y2] in points (1/72 inch) from
+  the page's bottom-left corner; a US Letter page is 612 x 792. In a plan, add_fields and fill_fields output one row
+  with the new file's name ("file"); a later subtask uses it as {{subtask:<i>.file}}. The planner is told each stored
+  PDF's field names; fill_fields stops if a name doesn't exist, so use the names given rather than asking.
+operations:
+  list_fields:
+    action_type: read
+    args: {file: "file name in the file store"}
+  extract_text:
+    action_type: read
+    args: {file: "file name in the file store", pages: "all, or page numbers like 1-2,4"}
+  add_fields:
+    action_type: edit
+    args:
+      file: "file name in the file store"
+      fields: >-
+        JSON list: [{"name": "...", "type": "text" | "checkbox", "page": 1, "position": [x1, y1, x2, y2],
+        "label": "optional tooltip"}]
+  fill_fields:
+    action_type: edit
+    args:
+      file: "file name in the file store"
+      values: 'JSON object of field name to value, e.g. {"Amount": "12.50", "Agree": "yes"}'

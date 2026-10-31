@@ -26,6 +26,10 @@ REASON_TEXT = {
     "invalid_mapping": "A form value didn't match the field's options",
     "readback_mismatch": "Filled values didn't match on read-back",
     "calculation_failed": "A calculation couldn't run",
+    "wrong_record": "The page showed a different record than the row's, so nothing was submitted",
+    "tool_failed": "A tool operation failed",
+    "unknown_record": "A site showed something business knowledge doesn't have, so a proposal was made",
+    "no_answer": "The agent's questions weren't answered in time",
     "executor_could_not_complete": "The agent reported it couldn't complete the step",
     "suspicious_instructions": "A page contained instructions aimed at the agent; they were ignored and the run stopped",
     "user_stop": "Stopped by the user",
@@ -62,6 +66,15 @@ def build(run_id: str) -> dict:
         "irreversible_actions": flags.get("irreversible", []),
         "resume_possible": bool(run["resumable"]),
         "knowledge_used": [{"subtask": s["idx"] + 1, **k} for s in subs for k in (s["knowledge_entries_used"] or [])],
+        "records_used": [{"subtask": s["idx"] + 1, **r} for s in subs for r in (s["records_used"] or [])],  # BK-2.6
+        "questions": [{"question": q["text"], "answer": a} for row in db.query(
+            "SELECT * FROM questions WHERE run_id = ? ORDER BY round", run_id)
+            for q, a in zip(row["items"], row["answers"] or [None] * len(row["items"]))],  # TE-2.3b
+        "change_sets": flags.get("change_sets", []),
+        "proposals": flags.get("proposals", []),
+        "flagged_records": flags.get("flagged_records", []),
+        "replanned": [h["replaced_subtask"] + 1 for h in run["plan_history"] or []],  # TE-5.8
+        "files": [f["name"] for f in db.query("SELECT name FROM files WHERE run_id = ? ORDER BY created_at", run_id)],
         "knowledge_conflicts": flags.get("conflicts", []),
         "flagged_knowledge": flags.get("flagged_knowledge", []),
         "suspicious_instructions": flags.get("injections", []),
@@ -73,6 +86,8 @@ def build(run_id: str) -> dict:
 
 def headline(rep: dict) -> str:
     irr = len(rep["irreversible_actions"])
+    if rep["status"] == "waiting_for_answer":
+        return "Waiting for answers to the agent's questions. Nothing has been touched."
     if rep["status"] == "completed":
         return f"Run completed. {len(rep['done'])} subtask(s) done, {irr} irreversible action(s)."
     return (f"Run stopped: {rep['why']}. {irr} irreversible action(s) completed. "
@@ -89,7 +104,21 @@ def as_text(rep: dict) -> str:
     if rep["knowledge_used"]:
         lines.append("Knowledge used: " + ", ".join(f"{k['name']} v{k['version']} (subtask {k['subtask']})"
                                                     for k in rep["knowledge_used"]))
+    if rep.get("records_used"):
+        lines.append("Records used: " + ", ".join(f"{r['name']} v{r['version']} (subtask {r['subtask']})"
+                                                  for r in rep["records_used"]))
+    for q in rep.get("questions", []):
+        lines.append(f"Asked: {q['question']} — answer: {q['answer'] if q['answer'] is not None else '(none yet)'}")
+    for cs in rep.get("change_sets", []):
+        lines.append(f"Change set: {cs}")
+    for p in rep.get("proposals", []):
+        lines.append(f"Proposal for the manager: {p}")
+    if rep.get("replanned"):
+        lines.append("Re-planned subtask(s): " + ", ".join(str(n) for n in rep["replanned"]))
+    for f in rep.get("files", []):
+        lines.append(f"Output file: {f}")
     for key, title in (("knowledge_conflicts", "Prompt overrode knowledge"), ("flagged_knowledge", "Ignored knowledge"),
+                       ("flagged_records", "Ignored business record"),
                        ("suspicious_instructions", "Ignored page instructions")):
         for item in rep[key]:
             lines.append(f"{title}: {item}")

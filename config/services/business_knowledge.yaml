@@ -1,0 +1,23 @@
+# SP-1.6 / TL-1.8: the customer's business knowledge (doc 11) as a local service. Only a role that lists it can use
+# it; the task agent's role doesn't, so task runs never edit records (BK-3.1). Bump `version` on every change.
+id: business_knowledge
+name: Business knowledge
+version: 1
+provider: local
+automation_status: approved
+notes: |
+  Records are referred to by the names in the business knowledge index. Use draft_change for every change: code
+  checks it against the collection schemas, and the manager's own direct facts are applied, everything else waits
+  for the manager's review (BK-5.3).
+operations:
+  find_records:
+    action_type: read
+    args: {collection: "collection name from the index", query: "a record name, or * for every record of the collection"}
+  draft_change:
+    action_type: create_draft
+    args:
+      changes: >-
+        JSON list of changes: [{"op": "add" | "update" | "retire", "collection": "...", "record": "existing record's
+        name (update and retire only)", "fields": {"field": "value as text"}, "external_ids": {"system": "id"}}].
+        Links name the linked record. A formula field is the structured formula as JSON text. With an input_source,
+        write "from input rows" and the rows are turned into changes.

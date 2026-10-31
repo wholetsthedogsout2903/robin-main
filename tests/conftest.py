@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,16 +44,24 @@ def isolated(tmp_path, monkeypatch):
     shutil.copytree(ROOT / "config", cfg)
     for f in (cfg / "sites").glob("*.yaml"):
         f.write_text(f.read_text().replace(":8001", f":{SANDBOX_PORT}"))
+    # Doc 11: tests use the neutral pack, and the roles read its collections.
+    (cfg / "industries" / "neutral").mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / "fixtures" / "neutral_pack.yaml", cfg / "industries" / "neutral" / "pack.yaml")
+    (cfg / "settings.yaml").write_text((cfg / "settings.yaml").read_text() + "\nindustry: neutral\n")
+    raw = yaml.safe_load((cfg / "agent.yaml").read_text())
+    for r in raw["roles"]:
+        r["knowledge_collections"] = ["place", "item", "account", "rule", "note", "system"]
+    (cfg / "agent.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
     monkeypatch.setenv("BTA_DATA_DIR", str(tmp_path / "data"))
     import bta.config as c
     monkeypatch.setattr(c, "CONFIG_DIR", cfg)
-    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.service_profiles, c.users):
+    for fn in (c.settings, c.agents, c.site_profiles, c.service_profiles, c.industry_pack, c.users):
         fn.cache_clear()
     from bta import db, llm
     db.init()
     yield cfg
     llm.set_client_factory(None)
-    for fn in (c.settings, c.agent_and_role, c.site_profiles, c.service_profiles, c.users):
+    for fn in (c.settings, c.agents, c.site_profiles, c.service_profiles, c.industry_pack, c.users):
         fn.cache_clear()
 
 

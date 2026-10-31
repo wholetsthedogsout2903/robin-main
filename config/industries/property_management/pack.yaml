@@ -1,0 +1,103 @@
+# Doc 11: the property management industry pack. What any property manager knows on day one: the collections
+# business knowledge is kept in, the terms the planner should understand, and standard rules to start from.
+# Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
+id: property_management
+name: Property management
+version: 1
+
+collections:
+  property:
+    label: Property
+    key: [name]
+    fields:
+      name: {type: string, required: true}        # how the business refers to it, e.g. "7700-7702 Reuter"
+      address: {type: string, required: true}
+      city: {type: string}
+      type: {type: choice, options: [single family, duplex, multiplex, apartment building, commercial, other]}
+      status: {type: choice, options: [active, sold], default: active}
+  unit:
+    label: Unit
+    key: [property, label]
+    fields:
+      property: {type: link, to: property, required: true}
+      label: {type: string, required: true}       # "2L", "Unit 1F"
+      bedrooms: {type: number}
+      square_feet: {type: number}
+      status: {type: choice, options: [occupied, vacant], required: true}   # TODO(OQ-12): no tenant facts
+  utility_account:
+    label: Utility account
+    key: [provider, service, service_address]
+    fields:
+      provider: {type: string, required: true}    # e.g. the utility company's name
+      service: {type: choice, options: [electric, gas, water, sewer, trash, internet, other], required: true}
+      account_number: {type: account_number, required: true}   # BK-1.5: shown masked
+      service_address: {type: string, required: true}
+      property: {type: link, to: property}
+      meters: {type: string}
+  rule:
+    label: Rule
+    key: [name]
+    fields:
+      name: {type: string, required: true}
+      description: {type: text}
+      formula: {type: formula, required: true}    # BK-1.6: a structured formula, tested before saving
+      template: {type: string}                    # the rule template it started from, if any
+  note:
+    label: Note
+    key: [title]
+    fields:
+      title: {type: string, required: true}
+      text: {type: text, required: true}
+      property: {type: link, to: property}
+  system:
+    label: System
+    key: [purpose, name]
+    fields:
+      purpose: {type: choice, options: [rent portal, utility, bookkeeping sheet, documents, other], required: true}
+      name: {type: string, required: true}
+      site_or_service: {type: string}             # a site or service id from config, e.g. a site profile id
+      location: {type: string}                    # a sheet URL, a file name
+      property: {type: link, to: property}
+
+glossary:
+  rent portal: The site where leases, rent and tenant charges live; "the portal" means the System record with purpose "rent portal".
+  bill-back: Charging tenants their share of a bill the owner paid, usually a utility bill.
+  RUBS: Ratio utility billing system. Splitting a shared utility bill by a ratio such as square footage or occupants.
+  vacant: A unit with no tenant. Its share of a split bill is absorbed by the owner unless a rule says otherwise.
+  owner-absorbed: The part of a bill the owner pays and doesn't bill to anyone.
+  one-time charge: A single charge (bill) added to a lease, separate from recurring rent.
+  recurring rent: The rent charged on a schedule by the rent portal.
+  billing period: The service dates a utility bill covers, which rarely match a calendar month.
+  utility account: An account with a utility provider, covering a building or a unit, identified by its account number.
+
+rule_templates:
+  - name: Split by square footage
+    description: >-
+      Each included unit pays amount × its square feet ÷ the total square feet of the included units.
+      Settings to confirm: which units are included (for example only those on the meter), and whether a vacant unit's
+      share is owner-absorbed (it stays in the total) or spread over occupied units (leave it out of the total).
+    formula:
+      inputs: [{name: amount, type: number}, {name: square_feet, type: number}, {name: total_square_feet, type: number}]
+      expression: amount * square_feet / total_square_feet
+      output: share
+      rounding_places: 2
+      units: currency
+      example_inputs: [{name: amount, value: "100"}, {name: square_feet, value: "600"}, {name: total_square_feet, value: "2000"}]
+  - name: Split equally
+    description: Each included unit pays the same share. Settings to confirm are the included units and vacant units.
+    formula:
+      inputs: [{name: amount, type: number}, {name: unit_count, type: number}]
+      expression: amount / unit_count
+      output: share
+      rounding_places: 2
+      units: currency
+      example_inputs: [{name: amount, value: "100"}, {name: unit_count, value: "4"}]
+  - name: Split by occupants
+    description: Each included unit pays amount × its occupants ÷ the total occupants of the included units.
+    formula:
+      inputs: [{name: amount, type: number}, {name: occupants, type: number}, {name: total_occupants, type: number}]
+      expression: amount * occupants / total_occupants
+      output: share
+      rounding_places: 2
+      units: currency
+      example_inputs: [{name: amount, value: "100"}, {name: occupants, value: "2"}, {name: total_occupants, value: "5"}]

@@ -1,0 +1,56 @@
+# A neutral industry pack for tests (docs/CLAUDE.md: tests never model a customer's data).
+id: neutral
+name: Neutral test pack
+version: 1
+collections:
+  place:
+    label: Place
+    key: [name]
+    fields:
+      name: {type: string, required: true}
+      address: {type: string}
+  item:
+    label: Item
+    key: [place, label]
+    fields:
+      place: {type: link, to: place, required: true}
+      label: {type: string, required: true}
+      size: {type: number}
+      state: {type: choice, options: [active, idle], required: true}
+  account:
+    label: Account
+    key: [provider, reference]
+    fields:
+      provider: {type: string, required: true}
+      reference: {type: string, required: true}
+      number: {type: account_number}
+  rule:
+    label: Rule
+    key: [name]
+    fields:
+      name: {type: string, required: true}
+      formula: {type: formula, required: true}
+  note:
+    label: Note
+    key: [title]
+    fields:
+      title: {type: string, required: true}
+      text: {type: text, required: true}
+  system:
+    label: System
+    key: [purpose, name]
+    fields:
+      purpose: {type: choice, options: [portal, other], required: true}
+      name: {type: string, required: true}
+      site_or_service: {type: string}
+glossary:
+  portal: The site named by the System record with purpose "portal".
+rule_templates:
+  - name: Proportional share
+    description: Each row gets amount × weight ÷ total weight.
+    formula:
+      inputs: [{name: amount, type: number}, {name: weight, type: number}, {name: total_weight, type: number}]
+      expression: amount * weight / total_weight
+      output: share
+      rounding_places: 2
+      example_inputs: [{name: amount, value: "10"}, {name: weight, value: "1"}, {name: total_weight, value: "4"}]

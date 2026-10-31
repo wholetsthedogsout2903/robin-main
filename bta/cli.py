@@ -17,16 +17,164 @@ def _quiet_browser_use() -> None:
     os.environ.setdefault("BROWSER_USE_LOGGING_LEVEL", "result")  # Browser Use's own level: final results and errors
 
 
+def _print_outcome(run_id: str, rep: dict) -> None:
+    from bta import report
+    if rep.get("status") == "waiting_for_answer":  # TE-2.3a
+        print("The agent has questions before it can start. Nothing has been touched.")
+        for i, q in enumerate(rep["questions"]):
+            print(f"  {i + 1}. {q['text']}" + (f"  [options: {' | '.join(q['options'])}]" if q["options"] else ""))
+        print(f"Answer with: uv run bta answer {run_id}")
+        return
+    print(report.as_text(rep))
+
+
 def cmd_run(args) -> None:
-    from bta import db, orchestrator, report
+    from bta import db, orchestrator
     db.init()
     try:
-        run_id = orchestrator.submit(args.prompt, args.user)
+        run_id = orchestrator.submit(args.prompt, args.user, args.agent)
     except orchestrator.PromptRejected as e:
         sys.exit(f"Rejected: {e}")
     print(f"Run {run_id} started")
-    rep = asyncio.run(orchestrator.execute(run_id))
-    print(report.as_text(rep))
+    _print_outcome(run_id, asyncio.run(orchestrator.execute(run_id)))
+
+
+def cmd_answer(args) -> None:
+    """TE-2.3a / TE-2.3b: answer a waiting run's questions, then it plans again and runs."""
+    from bta import db, orchestrator, questions
+    db.init()
+    q = questions.pending(args.run_id)
+    if q is None:
+        sys.exit("This run isn't waiting for answers.")
+    answers = []
+    for i, item in enumerate(q["items"]):
+        print(f"{i + 1}. {item['text']}")
+        for j, o in enumerate(item["options"]):
+            print(f"     {j + 1}) {o}")
+        a = input("   Answer: ").strip()
+        if item["options"] and a.isdigit() and 1 <= int(a) <= len(item["options"]):
+            a = item["options"][int(a) - 1]
+        answers.append(a)
+    try:
+        orchestrator.request_answer(args.run_id, args.user, answers)
+    except orchestrator.PromptRejected as e:
+        sys.exit(f"Rejected: {e}")
+    _print_outcome(args.run_id, asyncio.run(orchestrator.execute(args.run_id)))
+
+
+def cmd_retry(args) -> None:
+    """TE-5.7: rerun one subtask (and those after it) of a stopped run."""
+    from bta import db, orchestrator
+    db.init()
+    try:
+        orchestrator.request_retry(args.run_id, args.user, args.subtask - 1)
+    except orchestrator.PromptRejected as e:
+        sys.exit(f"Rejected: {e}")
+    _print_outcome(args.run_id, asyncio.run(orchestrator.execute(args.run_id)))
+
+
+def cmd_replan(args) -> None:
+    """TE-5.8: re-plan one failed subtask, then continue the run."""
+    from bta import db, orchestrator
+    db.init()
+    try:
+        asyncio.run(orchestrator.request_replan(args.run_id, args.user, args.subtask - 1))
+    except orchestrator.PromptRejected as e:
+        sys.exit(f"Rejected: {e}")
+    print(db.events(args.run_id)[-1]["detail"])
+    _print_outcome(args.run_id, asyncio.run(orchestrator.execute(args.run_id)))
+
+
+def cmd_records(args) -> None:
+    """Doc 11: view business knowledge, and import a CSV or YAML file as a change set to review (BK-1.3)."""
+    from bta import business, db
+    db.init()
+    agent, _ = agent_and_role()
+    if args.action == "import":
+        changes = business.changes_from_file(agent.customer_id, args.file, args.collection)
+        try:
+            cs_id, issues = business.draft(agent.customer_id, changes, args.user, None, {"source": f"import {args.file}"})
+        except business.BusinessError as e:
+            sys.exit(str(e))
+        if issues:
+            sys.exit("Not imported:\n" + "\n".join(f"  row {i.item + 1}: {i.message}" for i in issues))
+        _show_change_set(cs_id)
+        print(f"Apply it with: uv run bta changes apply {cs_id} --user <manager>")
+        return
+    records = business.latest(agent.customer_id, [args.collection] if args.collection else None,
+                              include_retired=args.action == "history")
+    index = business.by_id(business.latest(agent.customer_id, include_retired=True))
+    if args.action == "history":
+        for r in business.history(args.record):
+            print(f"v{r['version']} {r['status']} by {r['updated_by']}: {json.dumps(business.shown_fields(r, index))}")
+        return
+    for r in records:
+        print(f"{r['id']}  {r['collection']:16} {business.name(r, index)}  v{r['version']}  "
+              f"{json.dumps(business.shown_fields(r, index))}" + (f"  ext={r['external_ids']}" if r["external_ids"] else ""))
+    for p in business.proposals(agent.customer_id):
+        print(f"proposal {p['id']}: {p['collection']} {p['field']} = {p['observed_value']} (seen at {p['seen_at']}, run {p['run_id']})")
+
+
+def _show_change_set(cs_id: str) -> None:
+    from bta import business
+    cs = business.change_set(cs_id)
+    print(f"Change set {cs['id']} ({cs['status'].replace('_', ' ')}), requested by {cs['requested_by']}"
+          + (f", run {cs['run_id']}" if cs["run_id"] else "") + f", source: {(cs['origin'] or {}).get('source', '')}")
+    for it in cs["items"]:
+        print(f"  {it['op']:6} {it['collection']}: {it['name']}")
+        if it["op"] != "retire":
+            for k, v in (it["after"] or {}).items():
+                before = (it["before"] or {}).get(k)
+                if before != v:
+                    shown = business.mask(v) if business.collection(it["collection"]).fields[k].type == "account_number" else v
+                    was = business.mask(before) if before and business.collection(it["collection"]).fields[k].type == "account_number" else before
+                    print(f"         {k}: {shown}" + (f"  (was {was})" if before is not None else ""))
+
+
+def cmd_files(args) -> None:
+    """FS-1.1: files are added to the store as a setup step, never through a prompt."""
+    from bta import db, files
+    db.init()
+    agent, _ = agent_and_role()
+    try:
+        if args.action == "add":
+            f = files.add(agent.customer_id, args.path, args.name, args.user)
+            print(f"Added {f['name']} ({f['size']} bytes)")
+        elif args.action == "get":
+            f = files.resolve(agent.customer_id, args.name)
+            files.copy_out(f, args.path)
+            print(f"Saved {f['name']} to {args.path}")
+        else:
+            for f in files.listing(agent.customer_id):
+                made = f" (run {f['run_id']}, subtask {f['subtask_index'] + 1 if f['subtask_index'] is not None else '?'})" \
+                    if f["run_id"] else ""
+                print(f"{f['name']}  {f['size']} bytes{made}")
+    except files.FileError as e:
+        sys.exit(str(e))
+
+
+def cmd_changes(args) -> None:
+    """BK-5.3 / BK-5.4: review change sets. Applying, rejecting and undoing are for the manager or an admin."""
+    from bta import business, db
+    db.init()
+    agent, _ = agent_and_role()
+    try:
+        if args.action == "list":
+            for cs in business.change_sets(agent.customer_id):
+                print(f"{cs['id']}  {cs['status']:18} {len(cs['items'])} change(s), requested by {cs['requested_by']}")
+        elif args.action == "show":
+            _show_change_set(args.id)
+        elif args.action == "apply":
+            business.apply(args.id, args.user)
+            print(f"Applied {args.id}")
+        elif args.action == "reject":
+            business.reject(args.id, args.user)
+            print(f"Rejected {args.id}")
+        elif args.action == "undo":
+            business.undo(args.id, args.user)
+            print(f"Undid {args.id}")
+    except business.BusinessError as e:
+        sys.exit(f"Refused: {e}")
 
 
 def cmd_resume(args) -> None:
@@ -40,12 +188,21 @@ def cmd_resume(args) -> None:
 
 
 def cmd_report(args) -> None:
-    from bta import db, report
+    from bta import db, questions, report
     db.init()
+    questions.expire()
     run = db.get_run(args.run_id)
     if not run:
         sys.exit("No such run")
     print(report.as_text(run["report"]) if run["report"] else f"Run status: {run['status']}")
+    if args.subtasks:  # UO-1.8: per subtask, what it was told and what it did
+        for s in db.subtasks(args.run_id):
+            print(f"\nSubtask {s['idx'] + 1} ({s['kind']}, {s['site_id'] or s['service_id'] or 'code'}): {s['status']}, "
+                  f"attempts {s['attempts'] or 0}\n  Goal: {s['goal']}")
+            if s["instruction"]:
+                print("  Instruction:\n    " + s["instruction"].replace("\n", "\n    "))
+            print(f"  Output: {json.dumps(s['output'])[:1500] if s['output'] is not None else '(none)'}")
+            print(f"  Knowledge: {s['knowledge_entries_used'] or []}  Records: {s['records_used'] or []}")
     for e in db.events(args.run_id):
         if args.log and e["type"] != "error_trace":
             print(f"  [{e['type']}] {e['detail']}")
@@ -206,7 +363,46 @@ def main() -> None:
     s = sub.add_parser("run", help="run a task prompt end to end")
     s.add_argument("prompt")
     s.add_argument("--user", default="alice")
+    s.add_argument("--agent", help="the agent to send it to (default: the first in config/agent.yaml)")
     s.set_defaults(fn=cmd_run)
+
+    s = sub.add_parser("answer", help="answer a waiting run's questions (TE-2.3a)")
+    s.add_argument("run_id")
+    s.add_argument("--user", default="alice")
+    s.set_defaults(fn=cmd_answer)
+
+    s = sub.add_parser("retry", help="rerun one subtask of a stopped run, and those after it (TE-5.7)")
+    s.add_argument("run_id")
+    s.add_argument("subtask", type=int, help="the subtask's number, from 1")
+    s.add_argument("--user", default="alice")
+    s.set_defaults(fn=cmd_retry)
+
+    s = sub.add_parser("replan", help="re-plan one failed subtask of a stopped run (TE-5.8)")
+    s.add_argument("run_id")
+    s.add_argument("subtask", type=int, help="the subtask's number, from 1")
+    s.add_argument("--user", default="alice")
+    s.set_defaults(fn=cmd_replan)
+
+    s = sub.add_parser("records", help="business knowledge records and proposals (doc 11)")
+    s.add_argument("action", choices=["list", "history", "import"])
+    s.add_argument("--collection")
+    s.add_argument("--record", help="record id, for history")
+    s.add_argument("--file", help="CSV or YAML file, for import (BK-1.3)")
+    s.add_argument("--user", default="mgr")
+    s.set_defaults(fn=cmd_records)
+
+    s = sub.add_parser("files", help="the customer's file store: add, list, get (FS-1)")
+    s.add_argument("action", choices=["add", "list", "get"])
+    s.add_argument("path", nargs="?", help="add: the file to add; get: where to save it")
+    s.add_argument("--name", help="its name in the store (add: defaults to the file's name; get: required)")
+    s.add_argument("--user", default="admin")
+    s.set_defaults(fn=cmd_files)
+
+    s = sub.add_parser("changes", help="business knowledge change sets: review, apply, reject, undo (BK-5)")
+    s.add_argument("action", choices=["list", "show", "apply", "reject", "undo"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("--user", default="mgr")
+    s.set_defaults(fn=cmd_changes)
 
     s = sub.add_parser("resume", help="resume a stopped run from its checkpoint (TE-5.4)")
     s.add_argument("run_id")
@@ -216,6 +412,7 @@ def main() -> None:
     s = sub.add_parser("report", help="print a run's report")
     s.add_argument("run_id")
     s.add_argument("--log", action="store_true", help="also print the step log")
+    s.add_argument("--subtasks", action="store_true", help="also print each subtask's instruction and output (UO-1.8)")
     s.set_defaults(fn=cmd_report)
 
     s = sub.add_parser("creds", help="manage credentials in the secrets store")

@@ -4,6 +4,16 @@
 <form method="post" action="/runs/{{ run.id }}/resume"><button>Resume from checkpoint</button>
 <span class="muted">Completed steps and irreversible actions won't be repeated.</span></form>{% endif %}
 {% if run.status in ('queued','running') %}<p><a href="/runs/{{ run.id }}/live">Watch live</a></p>{% endif %}
+<p class="muted">Agent: {{ agent.name }}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if run.status == 'waiting_for_answer' and pending %}
+<h2>Questions before the agent starts</h2>
+<p class="muted">Nothing has been touched yet. Your answers are read like the prompt: they can't grant anything the role forbids.</p>
+<form method="post" action="/runs/{{ run.id }}/answer">
+{% for q in pending['items'] %}<label>{{ loop.index }}. {{ q.text }}
+{% if q.options %}<select name="answer_{{ loop.index0 }}">{% for o in q.options %}<option>{{ o }}</option>{% endfor %}</select>
+{% else %}<input name="answer_{{ loop.index0 }}" required style="width:60%">{% endif %}</label>{% endfor %}
+<p><button>Answer and continue</button></p></form>{% endif %}
 
 <h2>Report</h2>
 {% if run.report %}{% set r = run.report %}
@@ -16,6 +26,10 @@
 <tr><th>Irreversible actions</th><td>{% for a in r.irreversible_actions %}{{ a.description }} — {% if a.verified %}<span class="ok">verified</span>{% else %}<span class="error">NOT verified</span>{% endif %}<br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Resume possible</th><td>{{ 'yes' if r.resume_possible else 'no' }}</td></tr>
 <tr><th>Knowledge used</th><td>{% for k in r.knowledge_used %}{{ k.name }} v{{ k.version }} (subtask {{ k.subtask }})<br>{% else %}none{% endfor %}</td></tr>
+{% if r.records_used %}<tr><th>Records used</th><td>{% for k in r.records_used %}{{ k.name }} v{{ k.version }} (subtask {{ k.subtask }})<br>{% endfor %}</td></tr>{% endif %}
+{% if r.questions %}<tr><th>Questions</th><td>{% for q in r.questions %}{{ q.question }} — {{ q.answer if q.answer is not none else '(no answer)' }}<br>{% endfor %}</td></tr>{% endif %}
+{% if r.change_sets or r.proposals %}<tr><th>Business knowledge</th><td>{% for c in r.change_sets %}change set {{ c }}<br>{% endfor %}{% for p in r.proposals %}proposal {{ p }}<br>{% endfor %}<a href="/knowledge/business">Review</a></td></tr>{% endif %}
+{% if r.replanned %}<tr><th>Re-planned</th><td>subtask(s) {{ r.replanned|join(', ') }}</td></tr>{% endif %}
 {% if r.knowledge_conflicts %}<tr><th>Prompt overrode knowledge</th><td>{% for c in r.knowledge_conflicts %}{{ c }}<br>{% endfor %}</td></tr>{% endif %}
 {% if r.flagged_knowledge %}<tr><th>Ignored knowledge</th><td>{% for f in r.flagged_knowledge %}{{ f.name }}: {{ f.reasons|join('; ') }}<br>{% endfor %}</td></tr>{% endif %}
 {% if r.suspicious_instructions %}<tr><th>Ignored page instructions</th><td>{% for s in r.suspicious_instructions %}“{{ s }}”<br>{% endfor %}</td></tr>{% endif %}
@@ -26,14 +40,24 @@
 <h2>Prompt</h2><pre>{{ run.prompt }}</pre>
 <h2>Extracted inputs</h2><pre>{{ run.extracted_inputs|as_json }}</pre>
 <h2>Plan</h2><pre>{{ run.plan|as_json }}</pre>
+{% if run.plan_history %}<details><summary>Earlier plans ({{ run.plan_history|length }})</summary><pre>{{ run.plan_history|as_json }}</pre></details>{% endif %}
 <h2>Validation</h2><pre>{{ run.validation_result|as_json }}</pre>
 
 <h2>Outputs</h2>
 <p><a href="/runs/{{ run.id }}/output.csv">Download CSV</a> · <a href="/runs/{{ run.id }}/output.json">Download JSON</a></p>
-{% for s in subtasks %}<h3>Subtask {{ s.idx + 1 }} ({{ s.site_id or 'calculation' }}) <span class="badge {{ s.status }}">{{ s.status }}</span></h3>
+{% if out_files %}<p>Files: {% for f in out_files %}<a href="/files/{{ f.id }}">{{ f.name }}</a>{% if f.subtask_index is not none %} (subtask {{ f.subtask_index + 1 }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% for s in subtasks %}<h3>Subtask {{ s.idx + 1 }} ({{ s.site_id or s.service_id or 'calculation' }}) <span class="badge {{ s.status }}">{{ s.status }}</span>
+<span class="muted">attempts {{ s.attempts or 0 }}</span></h3>
 <p>{{ s.goal }}</p>
-<p class="muted">Knowledge: {% for k in s.knowledge_entries_used or [] %}{{ k.name }} v{{ k.version }} {% else %}none{% endfor %}</p>
-<pre>{{ s.output|as_json }}</pre>{% endfor %}
+<p class="muted">Knowledge: {% for k in s.knowledge_entries_used or [] %}{{ k.name }} v{{ k.version }} {% else %}none{% endfor %}
+· Records: {% for k in s.records_used or [] %}{{ k.name }} v{{ k.version }} {% else %}none{% endfor %}</p>
+{% if s.instruction %}<details><summary>Instruction the executor received</summary><pre>{{ s.instruction }}</pre></details>{% endif %}
+<pre>{{ s.output|as_json }}</pre>
+{% if run.status in ('stopped', 'completed') and run.user_id == user.id and s.status != 'pending' %}
+<form method="post" action="/runs/{{ run.id }}/subtasks/{{ s.idx }}/retry" style="display:inline"><button>Retry this subtask</button></form>
+{% if s.status != 'completed' %}<form method="post" action="/runs/{{ run.id }}/subtasks/{{ s.idx }}/replan" style="display:inline"><button>Re-plan this subtask</button></form>{% endif %}
+<span class="muted">Earlier subtasks and submitted rows aren't repeated.</span>{% endif %}
+{% endfor %}
 
 <h2>Log</h2>
 <table>{% for e in events %}<tr><td class="muted">{{ e.ts|dt }}</td><td>{{ e.type }}</td><td style="white-space:pre-wrap">{{ e.detail }}

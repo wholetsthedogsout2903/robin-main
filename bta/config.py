@@ -1,4 +1,5 @@
-"""Loads the YAML config: settings (NF-7), the agent and its role (GA-1), site profiles (SP-1), and app users (NF-1)."""
+"""Loads the YAML config: settings (NF-7), agents and their roles (GA-1), site and service profiles (SP-1), the
+industry pack (doc 11), and app users (NF-1)."""
 
 import hashlib
 import os
@@ -43,6 +44,12 @@ class VerificationSettings(BaseModel):
     max_per_run: int = 3       # VF-3.2
 
 
+class QuestionSettings(BaseModel):
+    max_per_round: int = 5     # TE-2.3a
+    max_rounds: int = 2
+    wait_hours: int = 48
+
+
 class Settings(BaseModel):
     models: Models
     budgets: dict[str, int]
@@ -50,6 +57,9 @@ class Settings(BaseModel):
     retention_days: int
     browser: dict[str, bool]
     verification: VerificationSettings = VerificationSettings()
+    questions: QuestionSettings = QuestionSettings()
+    industry: str = "property_management"   # doc 11: the industry pack in config/industries/<industry>/
+    max_file_mb: int = 20                   # FS-1.4
     google_oauth: dict[str, str] = {}
     data_dir: str
 
@@ -72,7 +82,9 @@ class Role(BaseModel):
     allowed_sites: list[str]
     allowed_services: list[str] = []   # GA-1.9: services the tools capability may call
     # GA-1.1a: per-site narrowing. Only "forbidden" is accepted, so a site permission can never widen the role.
+    # Services are narrowed the same way, keyed by service id (GA-1.9).
     site_permissions: dict[str, dict[ActionType, Literal["forbidden"]]] = {}
+    knowledge_collections: list[str] = []   # GA-1.10 / BK-2.7: business knowledge collections it may read
     action_rules: dict[str, Literal["allowed", "forbidden"]]
     limits: Limits
 
@@ -155,7 +167,8 @@ class SiteProfile(BaseModel):
 
 class Operation(BaseModel):
     action_type: ActionType          # GA-1.9
-    scope: str                       # the connected-account scope it needs (CA-1.2)
+    scope: str = ""                  # the connected-account scope it needs (CA-1.2); none for local services
+    irreversible: bool = False       # TL-1.5: reserved, checkpointed before the call, verified by reading back
     args: dict[str, str]             # argument name -> description; all required (TL-1.2)
 
 
@@ -164,7 +177,7 @@ class ServiceProfile(BaseModel):
     id: str
     name: str
     version: int
-    provider: Literal["google"]
+    provider: Literal["google", "local"]   # TL-1.8: local services run in-process with no account
     automation_status: str
     notes: str = ""
     operations: dict[str, Operation]
@@ -187,12 +200,27 @@ def settings() -> Settings:
 
 
 @lru_cache
-def agent_and_role() -> tuple[Agent, Role]:
+def agents() -> dict[str, tuple[Agent, Role]]:
+    """GA-1.6: every agent with its role, in config order. The first is the default for new tasks."""
     raw = _load(CONFIG_DIR / "agent.yaml")
-    role = Role(**raw["role"])
-    for t in DEFAULT_FORBIDDEN:
-        role.action_rules.setdefault(t, "forbidden")
-    return Agent(**raw["agent"]), role
+    roles = {r["id"]: Role(**r) for r in raw["roles"]}
+    for role in roles.values():
+        for t in DEFAULT_FORBIDDEN:
+            role.action_rules.setdefault(t, "forbidden")
+    out = {}
+    for a in raw["agents"]:
+        agent = Agent(**a)
+        out[agent.id] = (agent, roles[agent.role_id])
+    return out
+
+
+def agent_and_role(agent_id: str | None = None) -> tuple[Agent, Role]:
+    all_ = agents()
+    if agent_id is None:
+        return next(iter(all_.values()))
+    if agent_id not in all_:
+        raise KeyError(f"no agent '{agent_id}'")
+    return all_[agent_id]
 
 
 @lru_cache
@@ -216,6 +244,42 @@ def service_profiles() -> dict[str, ServiceProfile]:
         p = ServiceProfile(**_load(f))
         profiles[p.id] = p
     return profiles
+
+
+class FieldDef(BaseModel):
+    """BK-1.2: one field of a business knowledge collection."""
+    type: Literal["string", "text", "number", "choice", "link", "formula", "account_number"] = "string"
+    required: bool = False
+    options: list[str] = []          # choice fields
+    to: str | None = None            # link fields: the collection linked to
+    default: str | None = None
+
+
+class Collection(BaseModel):
+    label: str
+    fields: dict[str, FieldDef]
+    key: list[str]                   # fields that name a record ("2L" of "12 Elm St"); links use the target's name
+
+
+class RuleTemplate(BaseModel):
+    name: str
+    description: str
+    formula: dict                    # a FormulaSpec (doc 08)
+
+
+class IndustryPack(BaseModel):
+    """Doc 11: what anyone in the industry would know on day one. Config only; code stays industry-neutral."""
+    id: str
+    name: str
+    version: int
+    collections: dict[str, Collection]
+    glossary: dict[str, str] = {}
+    rule_templates: list[RuleTemplate] = []
+
+
+@lru_cache
+def industry_pack() -> IndustryPack:
+    return IndustryPack(**_load(CONFIG_DIR / "industries" / settings().industry / "pack.yaml"))
 
 
 @lru_cache

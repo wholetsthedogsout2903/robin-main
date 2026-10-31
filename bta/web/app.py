@@ -21,9 +21,9 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from bta import credentials, db, knowledge, llm, metrics, orchestrator
+from bta import business, credentials, db, files, knowledge, llm, metrics, orchestrator, questions
 from bta.auth import can_view_run, check_password
-from bta.config import BUILT_CHANNELS, agent_and_role, config_file_text, settings, site_profiles, users
+from bta.config import BUILT_CHANNELS, agent_and_role, agents, config_file_text, settings, site_profiles, users
 from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
 
 
@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI):
     db.init()
     db.purge_expired(settings().retention_days)  # NF-2
     orchestrator.recover_interrupted()  # NF-3
+    questions.expire()  # TE-2.3a
     yield
 
 
@@ -83,8 +84,7 @@ def render(request: Request, name: str, user, status_code: int = 200, **ctx) -> 
 
 def _run_or_404(run_id: str, user) -> dict:
     run = db.get_run(run_id)
-    agent, _ = agent_and_role()
-    if not run or not can_view_run(user, run, agent.manager_id):
+    if not run or not can_view_run(user, run, agent_and_role(run["agent_id"])[0].manager_id):
         raise HTTPException(status_code=404, detail="Run not found")
     return run
 
@@ -121,20 +121,24 @@ def _start(run_id: str) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+def _agent_choices() -> list:
+    return [a for a, _ in agents().values()]
+
+
 @app.get("/", response_class=HTMLResponse)
 def new_task(request: Request, error: str = ""):
     user = require(request)
-    return render(request, "new_task.html", user, error=error, sites=site_profiles())
+    return render(request, "new_task.html", user, error=error, sites=site_profiles(), agents=_agent_choices())
 
 
 @app.post("/runs")
-async def submit_run(request: Request, prompt: str = Form(...)):
+async def submit_run(request: Request, prompt: str = Form(...), agent_id: str = Form("")):
     user = require(request)
     try:
-        run_id = orchestrator.submit(prompt, user.id)
+        run_id = orchestrator.submit(prompt, user.id, agent_id or None)  # GA-1.6: the user picks the agent
     except orchestrator.PromptRejected as e:
         # CR-2.7: the rejected prompt is not stored or echoed back.
-        return render(request, "new_task.html", user, error=str(e), sites=site_profiles())
+        return render(request, "new_task.html", user, error=str(e), sites=site_profiles(), agents=_agent_choices())
     _start(run_id)
     return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
 
@@ -176,11 +180,61 @@ def history(request: Request):
 
 
 @app.get("/runs/{run_id}", response_class=HTMLResponse)
-def run_detail(request: Request, run_id: str):
+def run_detail(request: Request, run_id: str, error: str = ""):
     user = require(request)
     run = _run_or_404(run_id, user)
     events = [e for e in db.events(run_id) if e["type"] != "error_trace" or user.role == "admin"]
-    return render(request, "run_detail.html", user, run=run, subtasks=db.subtasks(run_id), events=events)
+    agent, _ = agent_and_role(run["agent_id"])
+    can_answer = user.id in (run["user_id"], agent.manager_id)  # TE-2.3b
+    return render(request, "run_detail.html", user, run=run, subtasks=db.subtasks(run_id), events=events,
+                  agent=agent, pending=questions.pending(run_id) if can_answer else None, error=error,
+                  out_files=db.query("SELECT * FROM files WHERE run_id = ? ORDER BY created_at", run_id))
+
+
+@app.post("/runs/{run_id}/answer")
+async def answer(request: Request, run_id: str):
+    """TE-2.3a / TE-2.3b: answers from the requester or the agent's manager; the run then plans again."""
+    user = require(request)
+    _run_or_404(run_id, user)
+    form = await request.form()
+    q = questions.pending(run_id)
+    answers = [str(form.get(f"answer_{i}", "")) for i in range(len(q["items"]) if q else 0)]
+    try:
+        orchestrator.request_answer(run_id, user.id, answers)
+    except orchestrator.PromptRejected as e:
+        return RedirectResponse(f"/runs/{run_id}?error={html.escape(str(e))}", status_code=303)
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+@app.post("/runs/{run_id}/subtasks/{n}/{how}")
+async def recover(request: Request, run_id: str, n: int, how: str):
+    """TE-5.7 / TE-5.8: retry or re-plan one subtask of a stopped run."""
+    user = require(request)
+    _run_or_404(run_id, user)
+    try:
+        if how == "retry":
+            orchestrator.request_retry(run_id, user.id, n)
+        elif how == "replan":
+            await orchestrator.request_replan(run_id, user.id, n)
+        else:
+            raise HTTPException(status_code=404)
+    except orchestrator.PromptRejected as e:
+        return RedirectResponse(f"/runs/{run_id}?error={html.escape(str(e))}", status_code=303)
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+@app.get("/files/{file_id}")
+def download_file(request: Request, file_id: str):
+    """FS-1.2: a run's output files are downloadable from its detail page."""
+    user = require(request)
+    f = files.get(file_id)
+    if f is None:
+        raise HTTPException(status_code=404)
+    if f["run_id"]:
+        _run_or_404(f["run_id"], user)
+    return FileResponse(f["path"], media_type="application/pdf", filename=f["name"])
 
 
 @app.post("/runs/{run_id}/resume")
@@ -362,6 +416,42 @@ def knowledge_page(request: Request, user_id: str = ""):
 def _edit_form(request: Request, user, entry: dict | None = None, type_: str = "procedure", **ctx) -> HTMLResponse:
     return render(request, "knowledge_edit.html", user, entry=entry or {}, type_=type_, types=TYPES,
                   sites=site_profiles(), **ctx)
+
+
+# --- 5. Knowledge: Business tab (doc 11) ----------------------------------------------------------------------
+
+@app.get("/knowledge/business", response_class=HTMLResponse)
+def business_page(request: Request, message: str = ""):
+    user = require(request)
+    agent, _ = agent_and_role()
+    records = business.latest(agent.customer_id)
+    index = business.by_id(business.latest(agent.customer_id, include_retired=True))
+    shown = [{"id": r["id"], "collection": r["collection"], "name": business.name(r, index), "version": r["version"],
+              "fields": business.shown_fields(r, index), "external_ids": r["external_ids"] or {}} for r in records]
+    sets = business.change_sets(agent.customer_id)
+    for cs in sets:  # BK-1.5: account numbers stay masked on screen
+        for it in cs["items"]:
+            fields = business.collection(it["collection"]).fields
+            for side in ("before", "after"):
+                if it.get(side):
+                    it[side] = {k: business.mask(v) if fields.get(k) and fields[k].type == "account_number" else v
+                                for k, v in it[side].items()}
+    return render(request, "business.html", user, records=shown, change_sets=sets, message=message,
+                  proposals=business.proposals(agent.customer_id),
+                  can_decide=business.can_decide(user.id, agent.customer_id))
+
+
+@app.post("/knowledge/changes/{cs_id}/{how}")
+def decide_change_set(request: Request, cs_id: str, how: str):
+    """BK-5.3 / BK-5.4: the manager (or an admin) applies, rejects or undoes a change set."""
+    user = require(request)
+    try:
+        {"apply": business.apply, "reject": business.reject, "undo": business.undo}[how](cs_id, user.id)
+    except KeyError:
+        raise HTTPException(status_code=404)
+    except business.BusinessError as e:
+        return RedirectResponse(f"/knowledge/business?message={html.escape(str(e))}", status_code=303)
+    return RedirectResponse(f"/knowledge/business?message={how}+done", status_code=303)
 
 
 @app.get("/knowledge/new", response_class=HTMLResponse)

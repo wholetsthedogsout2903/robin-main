@@ -69,9 +69,9 @@ def test_GA_1_3_unlisted_action_types_default_to_forbidden(isolated):
     import bta.config as c
     path = isolated / "agent.yaml"
     raw = yaml.safe_load(path.read_text())
-    raw["role"]["action_rules"] = {"read": "allowed"}
+    raw["roles"][0]["action_rules"] = {"read": "allowed"}
     path.write_text(yaml.safe_dump(raw))
-    c.agent_and_role.cache_clear()
+    c.agents.cache_clear()
     _, role = c.agent_and_role()
     assert role.allows("read") and not role.allows("delete") and not role.allows("submit")
 
@@ -160,6 +160,13 @@ def test_GA_3_2_actions_classified_by_site_markers_then_general_classifier():
     assert classify("extract").action_type == "read"
 
 
+def test_GA_3_2_a_link_with_a_submit_word_only_opens_a_page():
+    assert classify("click", text="Add a note", tag="a", attrs={"href": "/charges/C-1/note"}).action_type == "read"
+    assert classify("click", text="Add note", tag="button", attrs={"type": "submit"}).action_type == "submit"
+    assert classify("click", text="Add note", tag="a", attrs={"href": "#"}).action_type == "submit"
+    assert classify("click", text="Delete", tag="a", attrs={"href": "/charges/C-1/delete"}).action_type == "delete"
+
+
 def test_GA_3_3_unclassifiable_action_is_treated_as_forbidden():
     c = classify("click", text="Proceed", tag="button", attrs={"type": "submit"}, site=site_profiles()["billing"])
     assert c.action_type is None
@@ -214,7 +221,8 @@ def test_TE_1_1_TE_1_2_prompt_is_the_only_run_input_with_structure_guidance():
 
     from bta import orchestrator
     from bta.web.app import app
-    assert list(inspect.signature(orchestrator.submit).parameters) == ["prompt", "user_id"]
+    # The prompt is the only task input; the agent it goes to is a choice, not input (GA-1.6).
+    assert list(inspect.signature(orchestrator.submit).parameters) == ["prompt", "user_id", "agent_id"]
     with TestClient(app) as c:
         c.post("/login", data={"user_id": "alice", "password": "dev-alice"})
         page = c.get("/").text

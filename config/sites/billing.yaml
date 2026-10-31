@@ -1,7 +1,7 @@
 # TODO(OQ-1): placeholder launch site. "Billing" is the local sandbox in sandbox/app.py, not a real site.
 id: billing
 name: Billing
-version: 5   # v5: verification config (doc 09). v4: always the sandbox inbox. v3: sign-in code emailed to the agent (LG-1.4a). v2: notes list the form's required fields (eval T3-a)
+version: 6   # v6: notes describe the per-charge note form. v5: verification config (doc 09). v4: always the sandbox inbox. v3: sign-in code emailed to the agent (LG-1.4a). v2: notes list the form's required fields (eval T3-a)
 base_url: http://billing.localhost:8001
 allowed_domains: [billing.localhost]
 automation_status: approved
@@ -30,6 +30,8 @@ notes: |
   project code, and charge date. Notes are optional.
   Charge date must be entered as MM/DD/YYYY.
   After "Create charge", the site shows "Charge C-#### created" on the charge page.
+  Each charge has its own page, /charges/C-####. Its "Add a note" link opens the note form for that charge only
+  (one Note field and an "Add note" button); afterwards the charge page shows "Note added to C-####".
 irreversible_markers:
   - {text: "create charge", action_type: submit}
 action_markers:

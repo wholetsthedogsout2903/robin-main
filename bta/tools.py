@@ -1,4 +1,5 @@
-"""Tool executor (doc 10). Runs one service operation by code with the customer's connected account (TL-1.3).
+"""Tool executor (doc 10). Runs one service operation by code: with the customer's connected account, or in-process
+for local services (TL-1.3, TL-1.8).
 
 No model is in the call path. Results are structured data and are treated as untrusted (TL-1.4).
 """
@@ -8,7 +9,7 @@ import re
 import time
 import urllib.parse
 
-from bta import connected
+from bta import business, connected
 from bta.config import Agent, Role, service_profiles
 
 SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
@@ -37,7 +38,7 @@ def check(role: Role, service_id: str, operation: str, args: dict) -> list[str]:
         errors.append(f"{p.name} {operation}: missing argument(s) {', '.join(missing)}")
     if extra:
         errors.append(f"{p.name} {operation}: unknown argument(s) {', '.join(extra)}")
-    if not role.allows(op.action_type):
+    if not role.allows(op.action_type) or op.action_type in role.forbidden_on(service_id):  # GA-1.9
         errors.append(f"{p.name} {operation} is a '{op.action_type}' action, which isn't allowed")
     return errors
 
@@ -59,10 +60,10 @@ def _google_reason(r) -> str:
 
 
 def _get(session, url: str, params: dict | None = None) -> dict:
-    for attempt in (1, 2):  # TL-1.6: a read may be retried once
+    for attempt in (1, 2, 3):  # TL-1.6: temporary errors on a read are retried twice, with backoff
         r = session.get(url, params=params, timeout=20)
-        if r.status_code in (429, 500, 502, 503) and attempt == 1:
-            time.sleep(2)
+        if r.status_code in (429, 500, 502, 503) and attempt < 3:
+            time.sleep(2 * attempt)
             continue
         if r.status_code == 401:
             raise connected.NotConnected("Google rejected the connected account's token")
@@ -82,7 +83,7 @@ def _get(session, url: str, params: dict | None = None) -> dict:
 
 
 def _put(session, url: str, params: dict, body: dict) -> dict:
-    """A write is never retried (TL-1.6): a repeat could write twice."""
+    """A write is never retried blindly (TL-1.7): a repeat could write twice."""
     r = session.put(url, params=params, json=body, timeout=20)
     if r.status_code == 401:
         raise connected.NotConnected("Google rejected the connected account's token")
@@ -102,6 +103,15 @@ def _values_arg(raw) -> list[list]:
     return rows
 
 
+def _matches(rows: list[list], cells: list[list]) -> bool:
+    for i, row in enumerate(rows):
+        for j, want in enumerate(row):
+            got = cells[i][j] if i < len(cells) and j < len(cells[i]) else ""
+            if str(want) != "" and not _same(want, got):
+                return False
+    return True
+
+
 def _same(written, read_back) -> bool:
     try:
         return float(written) == float(read_back)
@@ -109,8 +119,14 @@ def _same(written, read_back) -> bool:
         return str(written).strip() == str(read_back).strip()
 
 
-def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str | None) -> dict:
+def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str | None,
+        requested_by: str | None = None, origin: dict | None = None) -> dict:
     """Runs one operation and returns its structured result. Raises ToolError or connected.NotConnected."""
+    if service_id == "business_knowledge":
+        return _business(agent, operation, args, run_id, requested_by, origin or {"source": "request"})
+    if service_id == "pdf":
+        from bta import pdf
+        return pdf.run(agent, operation, args, run_id)
     if service_id != "google_sheets":
         raise ToolError(f"service '{service_id}' isn't supported")  # P1 (interface)
     session = connected.google_session(agent, run_id)
@@ -137,13 +153,39 @@ def _update_range(session, sid: str, rng: str, rows: list[list]) -> dict:
     url = f"{SHEETS}/{sid}/values/{urllib.parse.quote(rng, safe='')}"
     current = _get(session, url, {"valueRenderOption": "FORMULA"}).get("values", [])
     if any(str(c).strip() for row in current for c in row):
+        if _matches(rows, current):  # TL-1.7: an earlier attempt already wrote exactly this
+            shown = _get(session, url, {"valueRenderOption": "FORMATTED_VALUE"}).get("values", [])
+            return {"range": rng, "cells_written": 0, "already_written": True, "values": shown}
         raise ToolError(f"{rng} isn't empty; writes never overwrite existing cells")
     data = _put(session, url, {"valueInputOption": "USER_ENTERED"}, {"range": rng, "values": rows})
     back = _get(session, url, {"valueRenderOption": "FORMULA"}).get("values", [])
-    for i, row in enumerate(rows):
-        for j, want in enumerate(row):
-            got = back[i][j] if i < len(back) and j < len(back[i]) else ""
-            if str(want) != "" and not _same(want, got):
-                raise ToolError(f"read-back of {rng} doesn't match what was written (row {i + 1}, column {j + 1})")
+    if not _matches(rows, back):
+        raise ToolError(f"read-back of {rng} doesn't match what was written")
     shown = _get(session, url, {"valueRenderOption": "FORMATTED_VALUE"}).get("values", [])
     return {"range": data.get("updatedRange", rng), "cells_written": data.get("updatedCells"), "values": shown}
+
+
+# --- business knowledge (doc 11), a local service -----------------------------------------------------------------
+
+def _business(agent: Agent, operation: str, args: dict, run_id: str | None, requested_by: str | None,
+              origin: dict) -> dict:
+    if operation == "find_records":
+        records = business.latest(agent.customer_id, [args["collection"]])
+        index = business.by_id(business.latest(agent.customer_id))
+        found = records if args["query"].strip() == "*" else business.resolve(args["query"], records, args["collection"])
+        return {"records": business.rows(found, index)}
+    if operation == "draft_change":
+        try:
+            raw = json.loads(args["changes"]) if isinstance(args["changes"], str) else args["changes"]
+            changes = [business.Change(**c) for c in raw]
+        except Exception as e:
+            raise ToolError(f"the changes aren't in the expected form: {str(e)[:200]}")
+        try:
+            cs_id, issues = business.draft(agent.customer_id, changes, requested_by or "unknown", run_id, origin)
+        except business.BusinessError as e:
+            raise ToolError(str(e))
+        if issues:
+            raise ToolError("; ".join(i.message for i in issues))
+        return {"change_set": cs_id, "items": [{k: it[k] for k in ("op", "collection", "name")}
+                                               for it in business.change_set(cs_id)["items"]]}
+    raise ToolError(f"'{operation}' is not an operation of Business knowledge")

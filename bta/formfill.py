@@ -50,6 +50,20 @@ async def map_fields(ctx: RunContext, fields: list[dict], row: dict, goal: str, 
     return await llm.structured("form_mapper", ctx.meter, SYSTEM, user, Mapping)
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text)).strip().lower()
+
+
+async def check_record(ctx: RunContext, row_no: int, row: dict, locate_by: list[str]) -> None:
+    """TE-4.7: right before an irreversible submit, the page must show every value that identifies the row's
+    record. Otherwise the row stops before anything is submitted."""
+    text = _norm((await ctx.runtime.page_text())["text"])
+    missing = [f"{k} “{row.get(k)}”" for k in locate_by if _norm(row.get(k, "")) not in text]
+    if missing:
+        raise StopRun("wrong_record", f"row {row_no + 1}: the page doesn't show {', '.join(missing)}, so this may be "
+                                      "another record's form; nothing was submitted")
+
+
 async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: dict, knowledge: list[dict],
                           on_before_submit) -> dict:
     """Fill one row's form. Returns the mapping that was filled. Stops the run if a check fails."""
@@ -110,6 +124,8 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
         raise StopRun("unclassifiable_action", f"submit button “{button['text']}”: {c.reason}")
     if c.action_type in ctx.forbidden | ctx.role.forbidden_on(site.id):  # GA-3.2, GA-1.1a
         raise StopRun("forbidden_action", f"submit button “{button['text']}” is a '{c.action_type}' action")
+    if subtask.form_target == "existing":
+        await check_record(ctx, row_no, row, subtask.locate_by)
     ctx.reserve_irreversible(idx, button["text"])
     on_before_submit()  # TE-5.5: checkpoint before the click, so a resume can never repeat it
     ctx.emit(idx, "action", f"Clicked “{button['text']}” (irreversible, {c.reason})")

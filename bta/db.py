@@ -1,4 +1,5 @@
-"""SQLite run store, knowledge store, credential references, audit log, and in-app notifications."""
+"""SQLite run store, knowledge and business knowledge stores, file index, credential references, audit log, and
+in-app notifications."""
 
 import json
 import sqlite3
@@ -56,11 +57,40 @@ CREATE TABLE IF NOT EXISTS verification_events (
   started_at REAL, ended_at REAL
 );
 CREATE TABLE IF NOT EXISTS agent_state (agent_id TEXT PRIMARY KEY, killed INTEGER, updated_at REAL, updated_by TEXT);
+CREATE TABLE IF NOT EXISTS business_records (
+  id TEXT, version INTEGER, customer_id TEXT, collection TEXT, fields TEXT, external_ids TEXT, origin TEXT,
+  status TEXT, verified_by TEXT, verified_at REAL, updated_by TEXT, updated_at REAL, last_used_at REAL,
+  change_set_id TEXT, PRIMARY KEY (id, version)
+);
+CREATE TABLE IF NOT EXISTS knowledge_proposals (
+  id TEXT PRIMARY KEY, customer_id TEXT, run_id TEXT, collection TEXT, record_id TEXT, field TEXT,
+  observed_value TEXT, seen_at TEXT, status TEXT, decided_by TEXT, created_at REAL
+);
+CREATE TABLE IF NOT EXISTS change_sets (
+  id TEXT PRIMARY KEY, customer_id TEXT, run_id TEXT, requested_by TEXT, items TEXT, proposal_ids TEXT, origin TEXT,
+  status TEXT, decided_by TEXT, decided_at REAL, created_at REAL
+);
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, round INTEGER, items TEXT, asked_at REAL, answers TEXT,
+  answered_by TEXT, answered_at REAL
+);
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
+  run_id TEXT, subtask_index INTEGER, created_at REAL
+);
 """
+
+# Columns added after a table was first created. init() adds any that an existing database is missing.
+ADDED_COLUMNS = {
+    "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT"},
+    "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
+}
 
 JSON_COLS = {
     "extracted_inputs", "knowledge_snapshot", "plan", "validation_result", "site_versions", "report", "flags",
     "knowledge_entries_used", "output", "verification", "checkpoint", "site_tags", "formula_spec",
+    "fields", "external_ids", "origin", "items", "proposal_ids", "answers", "plan_history", "records_snapshot",
+    "records_used",
 }
 
 
@@ -72,6 +102,11 @@ def init() -> None:
     settings().data_path.mkdir(parents=True, exist_ok=True)
     with conn() as c:
         c.executescript(SCHEMA)
+        for table, cols in ADDED_COLUMNS.items():
+            have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+            for name, type_ in cols.items():
+                if name not in have:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {type_}")
 
 
 @contextmanager
