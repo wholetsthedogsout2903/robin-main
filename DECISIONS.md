@@ -130,3 +130,15 @@ placeholder.
 
 **Role defaults** (`config/agent.yaml`): read, create draft, edit, and submit are allowed. Send is forbidden,
 along with the GA-1.3 defaults. Change this per role.
+
+**v3.3 (2026-10-31)**
+- Lease stays P1 (interface): occupancy is the Unit's status, so no tenant facts are stored until OQ-12 is answered.
+- The knowledge agent is a second agent and role (GA-1.6), not a new capability: its work is tool subtasks on a
+  local `business_knowledge` service, through the same planner, validator and executor.
+- "The request is the approval" (BK-5.3) only when the manager states the facts directly; facts read from a sheet or
+  file always wait for review, because the manager didn't see them.
+- Questions are asked only before execution (TE-2.3a), so a waiting run has touched nothing and can be abandoned
+  safely. Asking mid-run would need a checkpoint in the middle of a site session.
+- PDFs: pypdf (BSD) rather than PyMuPDF (AGPL, which would need a commercial license for a customer product).
+- Remembering finished items (TE-2.11) is P1 (interface): it matters for monthly repeats, not for the next phase's
+  workflows.

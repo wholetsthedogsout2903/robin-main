@@ -18,10 +18,16 @@
 | TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask has one target (a site or a tool service; another agent is P1 (interface)) and a goal, inputs, an expected output schema, and success criteria | P0 |
 | TE-2.1a | A subtask's goal names every value from the prompt that identifies what to open or act on (which record, account, unit, item). It never generalizes them ("the unit"), because the browser agent sees only the goal | P0 |
 | TE-2.2 | The planner tags every expected irreversible action | P0 |
-| TE-2.3 | If the prompt is ambiguous or missing data the task needs, the run stops with a report explaining what's missing. The planner never fills gaps with assumptions | P0 |
+| TE-2.3 | If the prompt is ambiguous or missing data the task needs, the planner never fills the gap with an assumption. It asks (TE-2.3a), or the run stops with a report explaining what's missing | P0 |
+| TE-2.3a | **Questions before execution.** When the gaps can be answered by a person, the run asks the requester instead of stopping: one batch of at most 5 specific questions (multiple choice where the answer is one of known options), each naming what it resolves. The run waits (`waiting_for_answer`) and plans again with the prompt plus the answers. Questions are asked only before any site, sheet, file or record is touched. At most 2 rounds per run; no answer within the wait (default 48 hours) stops the run with a report | P0 |
+| TE-2.3b | Only the requester or the agent's manager can answer, in-app (CLI first). Answers are untrusted data like the prompt: they're scanned for secrets (CR-2.7), and they can't grant actions, add sites or change limits (GA-1.4). Questions and answers are in the run log | P0 |
+| TE-2.3c | Questions through the agent's channels (an email the requester replies to) | P1 (interface) |
 | TE-2.4 | The plan validator checks that every site has a profile and is allowed for the agent, that no planned action is forbidden by the role, that subtask count and batch size are within limits, and that the required credentials exist | P0 |
 | TE-2.5 | A failed validation stops the run before any site is touched, with a specific reason | P0 |
 | TE-2.6 | The final plan is recorded in the run log | P0 |
+| TE-2.9 | **Granularity**, checked by the validator: a subtask has one target; at most one kind of irreversible action (submit, or send, ...); browse subtasks are read-only (changes happen in form and tool subtasks); a tool subtask is one operation. A plan that breaks a rule fails validation with the rule named | P0 |
+| TE-2.10 | **Forms on existing records.** A form subtask says whether each row creates something new or acts on an existing record (a lease, an invoice). For an existing record it names the row fields that identify it (`locate_by`, e.g. unit and address). Each row then finds its own record (TE-4.7); a form found once is never reused for another row's record | P0 |
+| TE-2.11 | Remembering finished items (a bill already split for an account and period), so a repeated task doesn't redo them | P1 (interface) |
 | TE-2.8 | A coordinator's plan assigns subtasks to other agents by capability; each assignment is validated against the delegation rules (GA-1.7) | P1 (interface) |
 | TE-2.7 | Planning resolves user knowledge per doc 08 and business knowledge per doc 11. Calculation steps use stored formulas (the user's, or the customer's rule records), and each subtask receives only its relevant entries and records | P0 |
 
@@ -45,6 +51,7 @@
 | TE-4.3 | Fields are filled by deterministic code | P0 |
 | TE-4.4 | A required field with no mapped value stops that row or subtask with a report. Values are never guessed | P0 |
 | TE-4.5 | Filled values are read back and checked against the mapping before any submit | P0 |
+| TE-4.7 | For a row acting on an existing record, the agent is given only that row's `locate_by` values to find the record and open the form. Right before an irreversible submit, code checks that the page shows every `locate_by` value; if any is missing, the row stops before submitting | P0 |
 | TE-4.6 | Fields the mapper can't resolve fall back to agent-driven filling, logged for site profile improvement | P1 |
 
 ## State and checkpoints
@@ -55,6 +62,10 @@
 | TE-5.3 | Completed subtasks and batch rows are checkpointed | P0 |
 | TE-5.4 | A stopped run can be resumed from its checkpoint by re-submitting it from run history; no new input is needed | P0 |
 | TE-5.5 | A resume never repeats a completed irreversible action | P0 |
+| TE-5.6 | Rows are checkpointed at milestones (record located with its URL, form open, submit started, submitted), and a retry starts from the last milestone instead of from the site's start page | P0 |
+| TE-5.7 | **Retry subtask N:** a stopped run can rerun subtask N and the subtasks after it, after the cause is fixed (a site profile, a credential, a record). Earlier subtasks aren't rerun; their stored outputs are N's inputs. Rows already submitted stay done. The run log records the attempt and the profile and knowledge versions it used | P0 |
+| TE-5.8 | **Re-plan subtask N:** the planner rewrites only subtask N into 1 to 3 subtasks, given the prompt, the plan, earlier outputs and the stop report. Earlier subtasks are fixed; the whole new plan is validated again, and it may not add an irreversible action type that subtask N didn't have. The previous plan stays in the run's plan history | P0 |
+| TE-5.9 | A completed subtask can be rerun only if it took no irreversible action. Subtasks after it that used its output are reset and rerun too | P0 |
 
 ## Verification
 | ID | Requirement | Priority |

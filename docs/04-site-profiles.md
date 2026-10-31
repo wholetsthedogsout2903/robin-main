@@ -5,7 +5,7 @@
 > **Priority key:** **P0** = required for the MVP; build it. **P1** = not part of the MVP; do not build it.
 
 Every supported site has a version-controlled profile. No run may touch a site without one. Services used by the
-tools capability get a **service profile** with the same rules (SP-1.6, P1 (interface)).
+tools capability get a **service profile** with the same rules (SP-1.6).
 
 ## Profile contents
 | Field | Description |
@@ -30,4 +30,4 @@ tools capability get a **service profile** with the same rules (SP-1.6, P1 (inte
 | SP-1.3 | Profile changes are versioned, and each run log records the version used | P0 |
 | SP-1.4 | Site notes are updated whenever an eval failure reveals a site quirk | P0 |
 | SP-1.5 | Admins edit profiles in the Admin screen, with change history | P1 |
-| SP-1.6 | Service profiles (provider, connected-account scopes, allowed operations with action types and argument schemas) for the tools capability. Google Sheets is P0; other services are P1 (interface) | P0 |
+| SP-1.6 | Service profiles (provider, connected-account scopes, allowed operations with action types and argument schemas) for the tools capability. Google Sheets, PDF and business knowledge are P0 (the last two are local services, TL-1.8); other services are P1 (interface) | P0 |

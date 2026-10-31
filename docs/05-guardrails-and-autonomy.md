@@ -15,10 +15,10 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.3 | Defaults: delete, pay, publish, and change settings are **forbidden**; other types are set per role | P0 |
 | GA-1.4 | A prompt can narrow what the agent does (e.g., "don't submit") but can never grant anything the role forbids | P0 |
 | GA-1.5 | Role changes are admin-only and audit-logged | P0 |
-| GA-1.6 | Multiple roles are supported (MVP can ship with one) | P1 |
+| GA-1.6 | Multiple agents and roles are supported. The build has two: the task agent's role and the knowledge agent's (doc 01) | P0 |
 | GA-1.7 | **Delegation:** an agent with the delegate capability can launch other agents. A delegated agent's effective permissions are the intersection of its own role and the delegating agent's; delegation depth is limited (default 1: workers can't delegate); every delegated run is a child of the parent run in one combined log and report | P1 (interface) |
 | GA-1.9 | Tool operations follow the action rules: each operation in a service profile has an action type (reading a range is `read`, writing cells is `edit`), and the role's allowed services and per-service permissions apply like sites | P0 |
-| GA-1.10 | The role lists the business knowledge collections the agent may read (doc 11). Reading them is `read`; agents never edit business knowledge, they only propose changes (BK-3.1) | P0 |
+| GA-1.10 | The role lists the business knowledge collections the agent may read (doc 11). Reading them is `read`. A task agent never edits business knowledge; it only proposes changes (BK-3.1). Only a role with the `business_knowledge` service can draft change sets (`create_draft`) and apply them (`edit`), and applying is limited by BK-5.3 | P0 |
 | GA-1.8 | Channel actions follow the action rules: reading inbound messages is `read`, sending a message is `send` (forbidden by default) | P0 |
 
 ## Limits
@@ -46,7 +46,8 @@ With no human approvals during a run, these rules are the main safety mechanism.
 ## Stop conditions
 The run stops safely, saves a checkpoint, and reports when any of these happen:
 
-- validation fails, or the prompt is ambiguous or missing data,
+- validation fails, or the prompt is ambiguous or missing data and can't be asked about, or questions go
+  unanswered (TE-2.3a),
 - a login blocker occurs (see doc 03),
 - a verification challenge can't be answered (see doc 09),
 - a forbidden or unclassifiable action is attempted,

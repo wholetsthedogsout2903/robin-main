@@ -23,6 +23,19 @@ the agent already knows which properties, units, accounts and split rule that me
 
 Rule of thumb: if it would still be true after the user who wrote it left the company, it's business knowledge.
 
+## The industry pack
+The product assumes the customer is in **property management**: a landlord or small property manager. What any
+property manager would know on day one ships as an **industry pack** in config (`config/industries/<industry>/`),
+reviewed like a site profile. Platform code (`bta/`) stays industry-neutral and reads the pack.
+
+| Part | Contents |
+|---|---|
+| **Collections** | The schemas below |
+| **Glossary** | Terms the planner should understand without explanation: rent portal, bill-back, RUBS (ratio utility billing), vacant, owner-absorbed, one-time charge, recurring rent, lease, unit, square footage, utility account, billing period |
+| **Rule templates** | Standard calculations a customer's rule records choose from, each a formula with settings (BK-1.6): split by square footage, split equally, split by occupants; settings: units included, vacant units (the owner absorbs their share, or it's spread over occupied units), rounding and where the remainder goes |
+
+The glossary is planning context only; it never grants actions or adds sites (BK-4.3).
+
 ## Collections
 Records live in typed collections. Each collection has a schema (required fields, types, links), so code can check
 records and calculations can bind to fields without a model reading free text.
@@ -30,10 +43,11 @@ records and calculations can bind to fields without a model reading free text.
 | Collection | Example fields | Links | Priority |
 |---|---|---|---|
 | **Property** | name, address, city, type, status (active, sold) | has Units | P0 |
-| **Unit** | label ("2B"), property, bedrooms, status (occupied, vacant) | belongs to Property | P0 |
+| **Unit** | label ("2B"), property, bedrooms, square_feet, status (occupied, vacant) | belongs to Property | P0 |
 | **Utility account** | provider (DTE), service (electric, gas), account number, meters, service address | covers Property and/or Units | P0 |
 | **Rule** | name, description, formula_spec (as doc 08 formulas), effective_from | applies to Properties, Units, Utility accounts | P0 |
 | **Note** | title, text: a fact that fits no collection ("the Elm St basement meter is shared with the laundry") | optional links to any record | P0 |
+| **System** | purpose (rent portal, utility, bookkeeping sheet, documents), site or service id, location (a sheet URL, a file name): which system plays which part, so "add them to the portal" resolves | optional links to Properties | P0 |
 | **Contact** | name, role (vendor, utility, maintenance), channel address | optional links | P1 (interface) |
 | **Tenant / lease** | tenant name, unit, start and end dates | belongs to Unit | P1 (interface): decided with step 5 of the utility split |
 
@@ -84,7 +98,7 @@ code, not by a model's guess.
 ### Keeping it true
 | ID | Requirement | Priority |
 |---|---|---|
-| BK-3.1 | A run never edits business knowledge | P0 |
+| BK-3.1 | A task agent's run never edits business knowledge. Only the knowledge agent changes records, through change sets (BK-5) | P0 |
 | BK-3.2 | When a run sees something that disagrees with a record (a unit on Apartments.com that isn't in the binder, a DTE account that isn't listed, a property shown as sold), it records a **proposal**: the record, the field, the observed value, and where it was seen. Proposals go to the manager, who accepts or rejects them outside the run | P0 |
 | BK-3.3 | If the disagreement affects the task's result (e.g. a bill for an account with no record, units that don't match the split rule), the step stops with a report instead of continuing on stale facts | P0 |
 | BK-3.4 | A run whose whole job is to gather facts (e.g. "list all the properties under management") may propose new records in bulk from its output; the manager reviews them as one import (BK-1.3) | P0 |
@@ -96,6 +110,17 @@ code, not by a model's guess.
 | BK-4.2 | When the prompt contradicts a record ("Unit 2B pays 40% this month"), the prompt wins for that run and the conflict is noted in the report. It doesn't change the record | P0 |
 | BK-4.3 | Business knowledge is data, not permission: no field or note can grant an action, add a site or service, or change limits (as UK-3.3). Text that tries is ignored and flagged | P0 |
 | BK-4.4 | Only the records a subtask needs are sent to a model (BK-2.4); values in records are untrusted data in prompts (GA-3.4) | P0 |
+
+### The knowledge agent
+| ID | Requirement | Priority |
+|---|---|---|
+| BK-5.1 | The knowledge agent takes requests as prompts ("2R is rented from Nov 1", "add 4410 Oak St with units A and B, 650 sq ft each", "load the units from this sheet range") and open proposals, and turns each into a **change set**: records to add, update or retire, with fields before and after and the source of each change | P0 |
+| BK-5.2 | Code checks a change set against the collection schemas and links (BK-1.2) and matches each change to records by name or external identifier. Missing required fields, and references that match no record or several, become questions to the requester (TE-2.3a), never guesses | P0 |
+| BK-5.3 | **Who decides.** When the requester is the agent's manager (or an admin) and the request states the facts directly, the request is the approval: the change set is applied in the run. Otherwise (another user, a proposal, facts read from a sheet or file) it waits for the manager, who applies or rejects it as a whole | P0 |
+| BK-5.4 | Applying creates a new version of each record (BK-1.4). An applied change set can be undone by the manager, which restores the previous versions as new versions | P0 |
+| BK-5.5 | The knowledge agent can read sources (a sheet range, a PDF's text) to draft changes. Facts from a source always wait for the manager's review, even when the manager asked | P0 |
+| BK-5.6 | The knowledge agent never touches sites, and never acts on what a record says; it only maintains records. Text in a source or request that tries to grant actions is ignored and flagged (BK-4.3) | P0 |
+| BK-5.7 | A task agent hands a change to the knowledge agent directly (delegation) | P1 (interface) |
 
 ## Example: the monthly utility split
 Prompt: *"Split this month's DTE bills across the units and record each unit's share."*
@@ -110,8 +135,9 @@ Prompt: *"Split this month's DTE bills across the units and record each unit's s
 5. **Record step** writes each unit's amount, using the unit's external identifier for the target system.
 6. **The report** lists the records, rule version and any proposals.
 
-The split rule itself (how shares are decided, and what happens when a unit is vacant or the bill period doesn't
-match the month) is still to be specified with the user (OQ-11).
+The split rule itself is a rule record built from a template (the industry pack): which template, which units, and
+the settings for vacant units, rounding and partial months are still confirmed with the user per property (OQ-11).
+Not billing the same bill twice next month needs TE-2.11 (P1 (interface)).
 
 ## Seeding for the first launch tasks
 - **Properties:** from the Apartments.com "list properties" run (12 properties), proposed in bulk (BK-3.4) and

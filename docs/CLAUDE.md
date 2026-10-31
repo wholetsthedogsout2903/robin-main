@@ -21,9 +21,12 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 |---|---|
 | Deployment | A single service and a single process. No microservices, queues, or workers unless a requirement can't be met without them |
 | Storage | SQLite for runs, subtasks, events, knowledge entries, business records and proposals; local disk for screenshots |
-| Business knowledge | Collection schemas as YAML in the repo (`config/knowledge/`); records in SQLite; import from CSV or YAML through the admin CLI; the Business tab can come after the CLI |
+| Business knowledge | Collection schemas as YAML in the repo (the industry pack, `config/industries/<industry>/`); records in SQLite; import from CSV or YAML through the admin CLI; the Business tab can come after the CLI |
+| Knowledge agent | A second entry in `config/agent.yaml` with its own role; its work runs through the same planner and tool executor as a local `business_knowledge` service. Change sets in SQLite; review and undo from the CLI first |
+| Questions | Stored on the run; answered with `bta answer` first, then on the run page. Re-planning with the answers is a fresh planner call |
+| Files and PDFs | Files on local disk under `data/files/<customer>/`, indexed in SQLite; PDFs with pypdf |
 | Roles, site profiles, limits | YAML files in the repo. Git history provides the audit log and versioning (GA-1.5, SP-1.3). The Admin screen can be read-only views of these files, plus the kill switch |
-| Agent count | A single agent and a single role (GA-1.6 is P1). The data model carries customer_id and capabilities (doc 01) so more can be added later without changing what existing records mean |
+| Agent count | Two agents and two roles (GA-1.6): the task agent and the knowledge agent. The data model carries customer_id and capabilities (doc 01) so more can be added later without changing what existing records mean |
 | Customers | One customer. Records carry customer_id; there's no sign-up or customer switching |
 | Channels | Email receive only, behind the channel interface, with the sandbox inbox for tests |
 | Connected accounts and tools | One provider (Google), connected from the CLI with the installed-app OAuth flow; one service (Google Sheets) with a few operations |
@@ -44,6 +47,7 @@ Follow the phases in 07-evaluation-and-rollout:
 5. Phase 6: verification and the email channel (doc 09).
 6. Phase 7: the connected Google account and Google Sheets (doc 10).
 7. Phase 8: business knowledge (doc 11), before the utility split's later steps.
+8. Phases 8a to 8c: the knowledge agent and industry pack, breakdown and recovery, PDF tools.
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 
@@ -56,8 +60,11 @@ Don't start UI work until the Phase 2 eval results beat the baseline.
   - Real sites and customer workflows are checked by live runs and eval cases, not by unit tests.
   - Unit tests check platform guarantees (a write never overwrites, a secret never reaches a prompt), with opaque
     values. They don't model a customer's data: no fake units, bills or formulas.
+  - The assumed industry (property management) lives in its industry pack (`config/industries/`): collection
+    schemas, glossary, rule templates. `bta/` reads whatever pack is configured and never names an industry's
+    concepts. Tests use a neutral test pack.
 - Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
-- Each P0 requirement gets at least one test. Each eval case in EV-1, EV-2, EV-2a, and EV-2b is runnable from the CLI.
+- Each P0 requirement gets at least one test. Each eval case in EV-1 and EV-2 to EV-2f is runnable from the CLI.
 - Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.
 - Calculations always run in deterministic code (TE-2.7, UK-2.3), never in an LLM.
 - Keep dependencies to a minimum. Don't add new paid third-party services; they require procurement approval.

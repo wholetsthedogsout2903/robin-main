@@ -7,7 +7,22 @@
 > it, and choosing it stops the run cleanly with a report (see CLAUDE.md).
 
 **Product:** Limited Employee Platform. First agent: Browser Task Agent MVP
-**Status:** Draft v3.2, October 30, 2026 (v3.1, v3.0 and v2.0: October 30, 30 and 20, 2026)
+**Status:** Draft v3.3, October 31, 2026 (v3.2, v3.1, v3.0 and v2.0: October 30, 30, 30 and 20, 2026)
+**Industry:** property management (residential landlords and small property managers)
+
+## What changed in v3.3
+- **Property management is the assumed industry.** Its vocabulary, collections and standard rules ship as an
+  **industry pack** in config (doc 11), so "the portal", "bill-back" or "vacant" mean something without the user
+  explaining them. Platform code stays industry-neutral.
+- **A knowledge agent (doc 11).** A second agent keeps business knowledge current. The manager tells it facts, and it
+  applies them; anyone else's request, and every mismatch a task run notices, becomes a change set the manager reviews.
+- **Ask, don't guess (TE-2.3a).** When a request is too vague, an agent asks the requester a short batch of specific
+  questions before it touches anything, waits for the answers, and continues. No answer in time still means a clean stop.
+- **Smaller subtasks and targeted recovery (doc 02).** The validator enforces how small a subtask is, forms on existing
+  records find their record per row and check it before submitting, and a stopped run can retry or re-plan one subtask
+  instead of starting over.
+- **PDF tools (doc 10).** List, add and fill form fields in PDFs, and extract their text, with a local open-source
+  library. Files live in the customer's file store.
 
 ## What changed in v3.2
 - **Business knowledge (doc 11).** Facts about the customer's business that tasks refer to again and again
@@ -78,7 +93,11 @@ With no human in the loop, safety comes from three places:
 
 1. **Role limits decided in advance.** Every action is either *allowed* or *forbidden* for the agent, with nothing in between.
 2. **Automated checks.** Validation runs before execution, verification after each step, and hard limits throughout.
-3. **Stop, don't guess.** When something is uncertain, the run stops safely and reports. It never improvises.
+3. **Ask or stop, don't guess.** When the request is unclear, the agent asks before it starts (TE-2.3a). When something
+   is uncertain once it has started, the run stops safely and reports. It never improvises.
+
+Answering an agent's questions isn't an approval: answers are data, like the prompt, and can't grant anything the
+role forbids.
 
 ## In scope (current milestone)
 - 3 launch tasks across 2–3 supported sites (first real site: Apartments.com Rental Manager, read-only)
@@ -93,18 +112,26 @@ With no human in the loop, safety comes from three places:
 - User knowledge (formulas, site procedures, defaults, definitions) maintained by each user and applied to their runs
 - Business knowledge (properties, units, utility accounts, rules) maintained by the manager, read by runs, with
   corrections proposed by runs and accepted by the manager (doc 11)
+- The knowledge agent: business knowledge changes from the manager's instructions, other users' requests and runs'
+  proposals, with the manager's review (doc 11)
+- The property management industry pack: collections, glossary and rule templates (doc 11)
+- Questions before execution when a request is too vague (TE-2.3a)
+- Granular subtasks, per-row record checks, and retry or re-plan of a single subtask (doc 02)
+- PDF tools: list, add and fill form fields, extract text, on files in the customer's file store (doc 10)
 - Autonomous execution with stop-and-report on blockers
 - Run logs and outcome reports
 
 ## Out of scope (current milestone)
 - Teaching by demonstration
-- Human approval of plans or actions during a run
-- Mid-run human input or manual takeover
-- File uploads or structured inputs other than the prompt
+- Human approval of plans or actions during a run (a manager reviewing a knowledge change set is not part of a run)
+- Human input once execution has started, or manual takeover. Answers to questions asked before execution are in
+  scope (TE-2.3a)
+- Structured inputs other than the prompt. Files are added to the file store as a setup step, and a prompt refers to
+  them by name (doc 10)
 - Unsupported sites or open-ended web tasks
 - Scheduled runs, public API, mobile
 - Bypassing CAPTCHAs or bot detection
-- **P1 (interface):** tools other than Google Sheets, the delegate capability (coordinators), SMS and other
+- **P1 (interface):** tools other than Google Sheets, PDF and business knowledge, the delegate capability (coordinators), SMS and other
   channels besides email, sending messages through channels, and customer self sign-up with many customers
 - Push or hardware-key verification
 

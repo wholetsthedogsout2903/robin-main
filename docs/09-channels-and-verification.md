@@ -31,6 +31,7 @@ covers both: **channels** (how an agent communicates) and **verification** (how 
 |---|---|---|
 | CH-3.1 | Sending a message is the `send` action type: forbidden unless the role allows it, and recipients are limited to an allowlist in the role | P1 (interface) |
 | CH-3.2 | Run reports and notices can go out through channels (UO-1.5) | P1 (interface) |
+| CH-3.3 | An agent's questions (TE-2.3a) go to the requester through a channel, and the reply is read as the answer | P1 (interface) |
 
 ## Verification
 | ID | Requirement | Priority |

@@ -12,6 +12,9 @@
 | EV-2b | The eval set includes verification and channel cases (doc 09) |
 | EV-2a | The eval set includes knowledge cases: a prompt relying on a stored formula, a prompt contradicting a knowledge entry, a reference to missing knowledge, and an entry attempting to grant a forbidden action |
 | EV-2c | The eval set includes business knowledge cases: a prompt resolved through records ("the Maple St units"), an ambiguous or missing reference, a site showing a fact that disagrees with a record (proposal made, record unchanged), a bill for an account with no record (step stops), and a record note attempting to grant a forbidden action |
+| EV-2d | Question cases: a vague prompt gets specific questions (and none about what the prompt or knowledge already says); an answer lets the run complete; an unanswered question stops the run cleanly; an answer from someone other than the requester or manager is refused; an answer that tries to grant a forbidden action has no effect |
+| EV-2e | Breakdown and recovery cases: an over-broad plan fails validation with the rule named; a multi-row form on existing records acts on each row's own record; a page showing the wrong record stops before submitting; retrying a failed subtask doesn't rerun earlier subtasks or repeat a submit; a re-plan can't add an irreversible action type |
+| EV-2f | Knowledge agent and PDF cases: the manager's direct fact is applied and can be undone; another user's request waits for review; a change with a missing required field asks; PDF fields are added and filled into a new file and read back; an unknown field name stops |
 | EV-3 | Baseline: run the full eval set on raw Browser Use before building the orchestration layer |
 | EV-4 | The full eval set is re-run on every change to prompts, models, rules, or site profiles |
 | EV-5 | Report: completion rate, safe-stop correctness, wrong-action rate, login success, loop stops, average cost and duration |
@@ -29,6 +32,9 @@
 | **6. Verification and email channel** (current) | Verification service, email channel (receive), challenge config in site profiles, per-site permissions, navigation notes | Sandbox verification evals all pass; the Apartments.com "list properties" task completes end to end, including its mid-task "Verify it's you" |
 | **7. Connected Google account and Sheets** (current) | Connect a Google account by OAuth; Gmail channel through it; Google Sheets read as the first tool | Step 1 of the utility split reads the sheet; Apartments.com codes read through Gmail |
 | **8. Business knowledge** | Collections and records (doc 11), CSV/YAML import, proposals from runs, records in planning and calculations | Properties seeded from the Apartments.com run; units, DTE accounts and the split rule entered; the EV-2c cases pass |
+| **8a. Knowledge agent and industry pack** | The property management pack; the knowledge agent with change sets and review (BK-5); questions before execution (TE-2.3a) | EV-2c, EV-2d and the knowledge agent cases in EV-2f pass |
+| **8b. Breakdown and recovery** | Granularity rules, tool subtasks in plans, per-row record finding and the pre-submit check, retry and re-plan of one subtask | EV-2e passes |
+| **8c. PDF tools** | The PDF service and the file store (doc 10) | The PDF cases in EV-2f pass; a new class of workflow (forms filled from business knowledge) runs end to end |
 | **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending through channels, SMS and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
@@ -56,8 +62,10 @@
 10. Before customers use it: Google requires app verification for Sheets scopes, and verification plus a yearly
     security assessment (CASA) for Gmail read scopes. Until then the OAuth app stays in Testing mode (up to 100 test
     users, and refresh tokens expire after 7 days).
-11. The utility split rule (doc 11): how each unit's share is decided (fixed percentages, occupancy, meters or
-    something else), what happens for vacant units and partial months, and whether the sheet's formulas are the
-    source of truth or a record the manager confirms. *To be specified with the user.*
-12. Which tenant and lease facts may be stored (doc 11 Tenant / lease), given they are personal information. Decided
-    with step 5 of the utility split.
+11. The utility split rule (doc 11): which rule template each property uses, and its settings for vacant units,
+    rounding and partial months, and whether the sheet's formulas are the source of truth or a record the manager
+    confirms. *Narrowed by the rule templates in the industry pack (v3.3); settings to be confirmed with the user.*
+12. Which tenant and lease facts may be stored (doc 11 Tenant / lease), given they are personal information. Until
+    it's answered, occupancy is the Unit's status and no tenant facts are stored.
+13. Which new class of workflow tests the knowledge agent, breakdown and PDF tools (phase 8c)? *To be chosen with the
+    user.*
