@@ -16,9 +16,12 @@ import time
 
 from browser_use import Agent
 
-from bta import credentials, db, llm, verification
+from bta import db
+from bta.accounts import credentials
+from bta.engine import llm
+from bta.accounts import verification
 from bta.config import SiteProfile, settings
-from bta.run_context import RunContext, StopRun
+from bta.engine.run_context import RunContext, StopRun
 
 # LG-1.6: anything that looks like one of these stops the run. The agent never tries to get past them.
 BLOCKER_TEXT = [

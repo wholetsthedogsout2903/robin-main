@@ -8,9 +8,12 @@ Receiving is the `read` action; sending (`send`, CH-3.1) isn't built.
 import asyncio
 import time
 
-from bta import connected, credentials, db, mailbox
+from bta import db
+from bta.accounts import connected
+from bta.accounts import credentials
+from bta.accounts import mailbox
 from bta.config import BUILT_CHANNELS, Agent, SiteProfile, VerificationChannel, settings
-from bta.run_context import RunContext
+from bta.engine.run_context import RunContext
 
 CLOCK_SKEW_SECONDS = 5
 

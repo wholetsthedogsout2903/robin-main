@@ -18,7 +18,7 @@ def _quiet_browser_use() -> None:
 
 
 def _print_outcome(run_id: str, rep: dict) -> None:
-    from bta import report
+    from bta.engine import report
     if rep.get("status") == "waiting_for_answer":  # TE-2.3a
         print("The agent has questions before it can start. Nothing has been touched.")
         for i, q in enumerate(rep["questions"]):
@@ -29,7 +29,8 @@ def _print_outcome(run_id: str, rep: dict) -> None:
 
 
 def cmd_run(args) -> None:
-    from bta import db, orchestrator
+    from bta import db
+    from bta.engine import orchestrator
     db.init()
     try:
         run_id = orchestrator.submit(args.prompt, args.user, args.agent)
@@ -41,7 +42,9 @@ def cmd_run(args) -> None:
 
 def cmd_answer(args) -> None:
     """TE-2.3a / TE-2.3b: answer a waiting run's questions, then it plans again and runs."""
-    from bta import db, orchestrator, questions
+    from bta import db
+    from bta.engine import orchestrator
+    from bta.engine import questions
     db.init()
     q = questions.pending(args.run_id)
     if q is None:
@@ -64,7 +67,8 @@ def cmd_answer(args) -> None:
 
 def cmd_retry(args) -> None:
     """TE-5.7: rerun one subtask (and those after it) of a stopped run."""
-    from bta import db, orchestrator
+    from bta import db
+    from bta.engine import orchestrator
     db.init()
     try:
         orchestrator.request_retry(args.run_id, args.user, args.subtask - 1)
@@ -75,7 +79,8 @@ def cmd_retry(args) -> None:
 
 def cmd_replan(args) -> None:
     """TE-5.8: re-plan one failed subtask, then continue the run."""
-    from bta import db, orchestrator
+    from bta import db
+    from bta.engine import orchestrator
     db.init()
     try:
         asyncio.run(orchestrator.request_replan(args.run_id, args.user, args.subtask - 1))
@@ -87,7 +92,8 @@ def cmd_replan(args) -> None:
 
 def cmd_records(args) -> None:
     """Doc 11: view business knowledge, and import a CSV or YAML file as a change set to review (BK-1.3)."""
-    from bta import business, db
+    from bta import db
+    from bta.knowledge import business
     db.init()
     agent, _ = agent_and_role()
     if args.action == "import":
@@ -116,7 +122,7 @@ def cmd_records(args) -> None:
 
 
 def _show_change_set(cs_id: str) -> None:
-    from bta import business
+    from bta.knowledge import business
     cs = business.change_set(cs_id)
     print(f"Change set {cs['id']} ({cs['status'].replace('_', ' ')}), requested by {cs['requested_by']}"
           + (f", run {cs['run_id']}" if cs["run_id"] else "") + f", source: {(cs['origin'] or {}).get('source', '')}")
@@ -133,7 +139,8 @@ def _show_change_set(cs_id: str) -> None:
 
 def cmd_files(args) -> None:
     """FS-1.1: files are added to the store as a setup step, never through a prompt."""
-    from bta import db, files
+    from bta import db
+    from bta.tools import files
     db.init()
     agent, _ = agent_and_role()
     try:
@@ -155,7 +162,8 @@ def cmd_files(args) -> None:
 
 def cmd_changes(args) -> None:
     """BK-5.3 / BK-5.4: review change sets. Applying, rejecting and undoing are for the manager or an admin."""
-    from bta import business, db
+    from bta import db
+    from bta.knowledge import business
     db.init()
     agent, _ = agent_and_role()
     try:
@@ -178,7 +186,9 @@ def cmd_changes(args) -> None:
 
 
 def cmd_resume(args) -> None:
-    from bta import db, orchestrator, report
+    from bta import db
+    from bta.engine import orchestrator
+    from bta.engine import report
     db.init()
     try:
         orchestrator.request_resume(args.run_id, args.user)
@@ -188,7 +198,9 @@ def cmd_resume(args) -> None:
 
 
 def cmd_report(args) -> None:
-    from bta import db, questions, report
+    from bta import db
+    from bta.engine import questions
+    from bta.engine import report
     db.init()
     questions.expire()
     run = db.get_run(args.run_id)
@@ -210,7 +222,8 @@ def cmd_report(args) -> None:
 
 def cmd_creds(args) -> None:
     """Admin provisioning into the secrets store (CR-1.1). Users enter manual credentials in the UI (CR-1.3)."""
-    from bta import credentials, db
+    from bta import db
+    from bta.accounts import credentials
     db.init()
     agent, _ = agent_and_role()
     if args.action == "list":
@@ -237,7 +250,8 @@ def cmd_creds(args) -> None:
 
 def cmd_channel(args) -> None:
     """CH-1.4/1.5: connect and check the agent's channels. Secrets are typed at hidden prompts, never passed as args."""
-    from bta import channels, db
+    from bta import db
+    from bta.accounts import channels
     from bta.config import BUILT_CHANNELS
     db.init()
     agent, _ = agent_and_role()
@@ -262,7 +276,7 @@ def cmd_channel(args) -> None:
         channels.save_account(agent, args.type, "imap", address, {"host": args.host, "password": password},
                               "admin-cli")
     else:  # CH-2.4: Gmail through the customer's connected Google account (doc 10)
-        from bta import connected
+        from bta.accounts import connected
         acct = connected.account(agent.customer_id, "google")
         if not acct:
             sys.exit("Connect the Google account first: uv run bta connect google --client-secrets <file>")
@@ -273,7 +287,8 @@ def cmd_channel(args) -> None:
 
 def cmd_connect(args) -> None:
     """CA-1.1/1.4: connect or check the customer's Google account. The token never appears on screen."""
-    from bta import connected, db
+    from bta import db
+    from bta.accounts import connected
     db.init()
     agent, _ = agent_and_role()
     if args.action == "google":
@@ -296,7 +311,8 @@ def cmd_connect(args) -> None:
 
 def cmd_tool(args) -> None:
     """TL-1.3: run one operation by hand, outside a run, to test it. Checked like a planned step (TL-1.2)."""
-    from bta import db, tools
+    from bta import db
+    from bta.tools import executor as tools
     from bta.config import service_profiles
     db.init()
     agent, role = agent_and_role()
@@ -345,13 +361,14 @@ def cmd_eval(args) -> None:
 
 
 def cmd_metrics(args) -> None:
-    from bta import db, metrics
+    from bta import db
+    from bta.engine import metrics
     db.init()
     print(json.dumps(metrics.compute(), indent=2))
 
 
 def cmd_hash_password(args) -> None:
-    from bta.auth import hash_password
+    from bta.web.auth import hash_password
     print(hash_password(getpass.getpass("New password: ")))
 
 

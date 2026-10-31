@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from bta import llm
+from bta.engine import llm
 from bta.config import ACTION_TYPES, ActionType, Role, ServiceProfile, SiteProfile
 
 

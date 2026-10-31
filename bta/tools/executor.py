@@ -9,7 +9,8 @@ import re
 import time
 import urllib.parse
 
-from bta import business, connected
+from bta.knowledge import business
+from bta.accounts import connected
 from bta.config import Agent, Role, service_profiles
 
 SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
@@ -127,7 +128,7 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
     if service_id == "business_knowledge":
         return _business(agent, operation, args, run_id, requested_by, origin or {"source": "request"})
     if service_id == "pdf":
-        from bta import pdf
+        from bta.tools import pdf
         return pdf.run(agent, operation, args, run_id)
     if service_id == "google_drive":
         return _drive(agent, operation, args, run_id)
@@ -197,7 +198,7 @@ def _drive_file(session, ref: str) -> dict:
 
 
 def _drive(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
-    from bta import files
+    from bta.tools import files
     session = connected.google_session(agent, run_id)
     if operation == "find_files":
         return {"files": _drive_find(session, args["name"], exact=False)}

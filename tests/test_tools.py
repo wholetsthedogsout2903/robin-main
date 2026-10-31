@@ -4,7 +4,10 @@ import json
 
 import pytest
 
-from bta import connected, credentials, db, tools
+from bta import db
+from bta.accounts import connected
+from bta.accounts import credentials
+from bta.tools import executor as tools
 from bta.config import agent_and_role
 from tests.test_security import client  # noqa: F401  (the web app test client fixture)
 
@@ -95,7 +98,7 @@ def test_CA_1_3_tokens_stay_in_the_secrets_store():
 
 
 def test_CH_2_4_gmail_channel_reads_through_the_connected_account(google, make_ctx):
-    from bta import channels
+    from bta.accounts import channels
     from bta.config import VerificationChannel, site_profiles
     agent, _ = agent_and_role()
     channels.save_account(agent, "email", "gmail", "customer@example.test", {}, "test")
@@ -109,7 +112,7 @@ def test_CH_2_4_gmail_channel_reads_through_the_connected_account(google, make_c
 
 
 def test_CA_1_1_connect_google_button_sends_the_customer_to_google_and_back(client, monkeypatch):
-    from bta import connected
+    from bta.accounts import connected
     from tests.test_security import login
     started = []
     monkeypatch.setattr(connected, "start_google_consent", lambda user_id: started.append(user_id) or
@@ -122,7 +125,7 @@ def test_CA_1_1_connect_google_button_sends_the_customer_to_google_and_back(clie
     assert r.headers["location"].startswith("https://accounts.google.com/") and started == ["alice"]
     r = client.get("/connect/google/callback?state=s1&code=c1", follow_redirects=False)
     assert r.status_code == 200 and "customer@example.test is connected" in r.text
-    from bta import channels
+    from bta.accounts import channels
     from bta.config import agent_and_role
     assert channels.account(agent_and_role()[0].id, "email")["backend"] == "gmail"  # Gmail channel through it
     r = client.get("/connect/google/callback?error=access_denied", follow_redirects=False)
@@ -132,7 +135,7 @@ def test_CA_1_1_connect_google_button_sends_the_customer_to_google_and_back(clie
 
 
 def test_CA_1_1_unknown_or_expired_consent_is_refused():
-    from bta import connected
+    from bta.accounts import connected
     agent, _ = agent_and_role()
     with pytest.raises(connected.NotConnected, match="expired or wasn't started here"):
         connected.finish_google_consent(agent, "never-started", "code")
@@ -171,7 +174,7 @@ def test_DR_1_1_find_files_is_a_read_with_the_connected_account(google):
 
 
 def test_DR_1_2_DR_1_3_download_by_exact_name_copies_into_the_store_without_overwriting(google):
-    from bta import files
+    from bta.tools import files
     agent, _ = agent_and_role()
     meta = {"id": DRIVE_ID, "name": "Form A.pdf", "mimeType": "application/pdf"}
     google.append(FakeSession([FakeResponse(200, {"files": [meta]}), FakeResponse(200, {}, b"%PDF-1 one"),

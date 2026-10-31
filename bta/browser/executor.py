@@ -9,13 +9,14 @@ from browser_use.agent.views import ActionResult
 from browser_use.tools.service import Tools
 from pydantic import BaseModel, create_model
 
-from bta import llm, verification
+from bta.engine import llm
+from bta.accounts import verification
 from bta.config import SiteProfile, settings
-from bta.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, LoopDetector, classify,
+from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, LoopDetector, classify,
                             domain_allowed)
-from bta.run_context import RunContext, StopRun
-from bta.sensitive import SENSITIVE_FIELD_HINT
-from bta.verifier import scan_injections, verify
+from bta.engine.run_context import RunContext, StopRun
+from bta.safety.sensitive import SENSITIVE_FIELD_HINT
+from bta.engine.verifier import scan_injections, verify
 
 _READ_ONLY = {"extract", "wait", "done", "screenshot", "dropdown_options"}
 _PY_TYPES = {"string": str, "number": float, "boolean": bool}

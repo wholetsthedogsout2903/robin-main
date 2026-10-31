@@ -7,13 +7,17 @@ import re
 
 import pytest
 
-from bta import business, db, orchestrator, planner, tools
+from bta import db
+from bta.knowledge import business
+from bta.engine import orchestrator
+from bta.engine import planner
+from bta.tools import executor as tools
 from bta.config import agent_and_role, site_profiles
-from bta.formfill import Mapping
-from bta.planner import Plan, Replacement
-from bta.run_context import StopRun
-from bta.validator import validate
-from bta.verifier import Verdict
+from bta.browser.formfill import Mapping
+from bta.engine.planner import Plan, Replacement
+from bta.engine.run_context import StopRun
+from bta.engine.validator import validate
+from bta.engine.verifier import Verdict
 from tests.test_engine import BILLING, LEDGER, engine, run  # noqa: F401  (engine is a fixture)
 from tests.test_tools import SHEET_URL, FakeResponse, FakeSession, google  # noqa: F401  (google is a fixture)
 
@@ -26,7 +30,7 @@ def sub(**kw) -> dict:
 def errors_for(*subtasks, inputs=()) -> list[str]:
     agent, role = agent_and_role()
     p = Plan(status="ok", extracted_inputs=list(inputs), subtasks=list(subtasks))
-    from bta import credentials
+    from bta.accounts import credentials
     from sandbox.app import FAKE_CREDENTIALS
     for site, c in FAKE_CREDENTIALS.items():
         credentials.save(agent.id, site, c["username"], c["password"], c["totp_secret"], "store", "test")
@@ -228,7 +232,7 @@ def sheet_plan(**kw) -> Plan:
 
 
 def test_TE_3_8_UO_1_2_a_tool_subtask_runs_by_code_and_its_instruction_is_logged(fake_llm, google):
-    from bta.planner import Conflicts
+    from bta.engine.planner import Conflicts
     fake_llm.responses.update({"Plan": sheet_plan(), "Conflicts": Conflicts(conflicts=[])})
     google.append(FakeSession([FakeResponse(200, {"values": [["Name", "Size"], ["a", "1"], ["b"]]})]))
     r = run()
@@ -264,7 +268,7 @@ def test_TL_1_8_GA_1_9_local_services_and_per_service_narrowing():
 
 
 def test_BK_3_4_a_fact_gathering_run_proposes_its_rows_as_records(fake_llm, google):
-    from bta.planner import Conflicts
+    from bta.engine.planner import Conflicts
     fake_llm.responses.update({"Plan": sheet_plan(propose_records="place"), "Conflicts": Conflicts(conflicts=[])})
     google.append(FakeSession([FakeResponse(200, {"values": [["Name", "Address"], ["P", "1 Road"], ["Q", "2 Road"]]})]))
     r = run()
@@ -278,7 +282,7 @@ def test_UO_1_8_the_report_shows_each_subtasks_instruction(fake_llm, google, cap
     from types import SimpleNamespace
 
     from bta.cli import cmd_report
-    from bta.planner import Conflicts
+    from bta.engine.planner import Conflicts
     fake_llm.responses.update({"Plan": sheet_plan(), "Conflicts": Conflicts(conflicts=[])})
     google.append(FakeSession([FakeResponse(200, {"values": [["Name"], ["a"]]})]))
     r = run()

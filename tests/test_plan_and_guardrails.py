@@ -3,12 +3,13 @@
 import pytest
 import yaml
 
-from bta import credentials, knowledge
+from bta.accounts import credentials
+from bta.knowledge import user as knowledge
 from bta.config import ACTION_TYPES, DEFAULT_FORBIDDEN, agent_and_role, site_profiles
-from bta.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, LoopDetector, classify, domain_allowed,
+from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, LoopDetector, classify, domain_allowed,
                             find_injections)
-from bta.planner import Plan
-from bta.validator import effective_forbidden, validate
+from bta.engine.planner import Plan
+from bta.engine.validator import effective_forbidden, validate
 
 from tests.test_knowledge import LATE_FEE
 
@@ -195,13 +196,13 @@ def test_GA_3_5_loop_detection_one_fallback_then_stop():
 
 
 def test_TE_2_1_TE_2_2_plan_subtasks_have_site_goal_inputs_schema_criteria_and_irreversible_tags():
-    from bta.planner import SubtaskPlan
+    from bta.engine.planner import SubtaskPlan
     fields = set(SubtaskPlan.model_fields)
     assert {"site_id", "goal", "input_source", "output_fields", "success_criteria", "irreversible_actions"} <= fields
 
 
 def test_UK_3_1_TE_2_3_planner_instructions_state_precedence_and_never_assume():
-    from bta.planner import SYSTEM
+    from bta.engine.planner import SYSTEM
     order = ["role rules and guardrails", "the prompt", "the user's knowledge", "site notes"]
     positions = [SYSTEM.index(o) for o in order]
     assert positions == sorted(positions)
@@ -209,7 +210,7 @@ def test_UK_3_1_TE_2_3_planner_instructions_state_precedence_and_never_assume():
 
 
 def test_TE_2_1a_planner_instructions_keep_identifying_values_in_goals():
-    from bta.planner import SYSTEM
+    from bta.engine.planner import SYSTEM
     assert "Goals are specific (TE-2.1a)" in SYSTEM
     assert "Never generalize them" in SYSTEM
 
@@ -219,7 +220,7 @@ def test_TE_1_1_TE_1_2_prompt_is_the_only_run_input_with_structure_guidance():
 
     from fastapi.testclient import TestClient
 
-    from bta import orchestrator
+    from bta.engine import orchestrator
     from bta.web.app import app
     # The prompt is the only task input; the agent it goes to is a choice, not input (GA-1.6).
     assert list(inspect.signature(orchestrator.submit).parameters) == ["prompt", "user_id", "agent_id"]
@@ -265,7 +266,7 @@ def test_EV_5_safe_stop_counts_only_with_the_expected_reason():
 
 
 def test_GA_3_2_switches_and_checkboxes_change_state_so_they_are_edits():
-    from bta.guardrails import classify
+    from bta.safety.guardrails import classify
     for attrs in ({"role": "switch"}, {"type": "checkbox"}, {"aria-checked": "false"}, {"aria-pressed": "true"}):
         assert classify("click", text="", tag="button", attrs=attrs).action_type == "edit"
     assert classify("click", text="Details", tag="button", attrs={"aria-expanded": "false"}).action_type == "read"

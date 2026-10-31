@@ -3,8 +3,8 @@ batch of specific questions, waits, and plans again with the answers. Nothing ha
 
 from bta import db
 from bta.config import agent_and_role, settings
-from bta.planner import QuestionItem
-from bta.sensitive import find_secrets
+from bta.engine.planner import QuestionItem
+from bta.safety.sensitive import find_secrets
 
 
 class AskQuestions(Exception):
@@ -67,7 +67,7 @@ def answer(run_id: str, user_id: str, answers: list[str]) -> None:
 
 def expire() -> list[str]:
     """TE-2.3a: a run whose questions go unanswered for the configured wait stops with a report."""
-    from bta import report
+    from bta.engine import report
     cutoff = db.now() - settings().questions.wait_hours * 3600
     expired = []
     for r in db.query("SELECT id FROM runs WHERE status = 'waiting_for_answer'"):

@@ -12,9 +12,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from bta import db, knowledge
+from bta import db
+from bta.knowledge import user as knowledge
 from bta.config import Collection, Role, SiteProfile, agents, industry_pack, users
-from bta.sensitive import find_secrets
+from bta.safety.sensitive import find_secrets
 
 
 class BusinessError(Exception):

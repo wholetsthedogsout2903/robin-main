@@ -16,9 +16,9 @@ placeholder.
 | OQ | Placeholder | Where |
 |---|---|---|
 | OQ-1 launch tasks and sites | Two local sandbox sites ("Ledger", "Billing") and three placeholder tasks (T1–T3) | `sandbox/app.py`, `config/sites/`, `evals/cases.yaml` |
-| OQ-2 secrets store | One backend: a Fernet-encrypted local file. The key comes from `BTA_SECRETS_KEY`, or from `data/secrets.key` (0600) if that's unset | `bta/credentials.py` |
+| OQ-2 secrets store | One backend: a Fernet-encrypted local file. The key comes from `BTA_SECRETS_KEY`, or from `data/secrets.key` (0600) if that's unset | `bta/accounts/credentials.py` |
 | OQ-3 dedicated vs shared accounts | Not modelled (CR-1.7 is P1) | — |
-| OQ-4 local vs hosted | Runs locally. The browser profile is at `data/browser/<agent>`. TLS would terminate at the host | `bta/browser.py` |
+| OQ-4 local vs hosted | Runs locally. The browser profile is at `data/browser/<agent>`. TLS would terminate at the host | `bta/browser/runtime.py` |
 | OQ-5 LLM provider | Gemini `gemini-3.5-flash` on Vertex AI (the dev GCP project serves it; Claude isn't enabled there). Data-handling review still needed | `config/settings.yaml` |
 | OQ-6 internal vs customer-facing | Not assumed. The role defaults are conservative (see below) | `config/agent.yaml` |
 
@@ -177,3 +177,8 @@ along with the GA-1.3 defaults. Change this per role.
   blocked too.
 - TODO(OQ-12): applicant details (personal information) pass through the run's events, screenshots and report like
   any page text. Masking them is left until OQ-12 is answered; the user chose to focus on the workflow first.
+
+## Code layout (2026-10-31)
+- `bta/` is grouped by component (see `bta/__init__.py`): engine, browser, safety, accounts, tools, knowledge, web.
+  Shared foundation (`cli`, `config`, `db`) stays at the top. Three modules were renamed by the move:
+  `browser.py` → `browser/runtime.py`, `tools.py` → `tools/executor.py`, `knowledge.py` → `knowledge/user.py`.

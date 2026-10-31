@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 
 from bta import db
 from bta.config import Agent, Role, SiteProfile, settings
-from bta.llm import TokenMeter
-from bta.sensitive import scrub
+from bta.engine.llm import TokenMeter
+from bta.safety.sensitive import scrub
 
 # Stop reasons that a resume can't fix: the prompt has to change. Everything else is resumable (TE-5.4).
 NOT_RESUMABLE = {"missing_info", "unresolved_knowledge", "validation_failed", "suspicious_instructions"}

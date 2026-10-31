@@ -98,12 +98,12 @@ uv run pytest            # ~100 tests, named by requirement ID; uses a fake LLM,
 | Path | What |
 |---|---|
 | `config/` | `settings.yaml` (models, budgets, thresholds), `agent.yaml` (agent, role, limits), `sites/*.yaml` (site profiles), `users.yaml` |
-| `bta/orchestrator.py` | Execution flow: plan → validate → session check → execute/verify/checkpoint → report |
-| `bta/planner.py`, `bta/validator.py` | LLM planner and the deterministic plan validator |
-| `bta/login.py`, `bta/credentials.py` | Deterministic login runner, and the credential service (encrypted store, TOTP, audit) |
-| `bta/executor.py`, `bta/guardrails.py` | Browser Use wrapper (`GuardedTools`), action classification, allowlist, loop detection |
-| `bta/formfill.py`, `bta/verifier.py` | Map-then-fill, and the independent verifier |
-| `bta/knowledge.py` | Per-user versioned knowledge, and the deterministic formula engine |
+| `bta/engine/orchestrator.py` | Execution flow: plan → validate → session check → execute/verify/checkpoint → report |
+| `bta/engine/planner.py`, `bta/engine/validator.py` | LLM planner and the deterministic plan validator |
+| `bta/browser/login.py`, `bta/accounts/credentials.py` | Deterministic login runner, and the credential service (encrypted store, TOTP, audit) |
+| `bta/browser/executor.py`, `bta/safety/guardrails.py` | Browser Use wrapper (`GuardedTools`), action classification, allowlist, loop detection |
+| `bta/browser/formfill.py`, `bta/engine/verifier.py` | Map-then-fill, and the independent verifier |
+| `bta/knowledge/user.py` | Per-user versioned knowledge, and the deterministic formula engine |
 | `bta/web/` | The six screens (FastAPI + Jinja, server-rendered) |
 | `sandbox/` | Local stand-ins for the launch sites (`TODO(OQ-1)`) |
 | `evals/` | Eval set and harness |

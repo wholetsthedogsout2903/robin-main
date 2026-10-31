@@ -11,13 +11,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from bta import credentials, db, knowledge, orchestrator
+from bta import db
+from bta.accounts import credentials
+from bta.knowledge import user as knowledge
+from bta.engine import orchestrator
 from bta.config import settings, site_profiles
-from bta.formfill import Mapping
-from bta.knowledge import FormulaSpec
-from bta.planner import Conflicts, Plan
-from bta.run_context import StopRun
-from bta.verifier import Verdict
+from bta.browser.formfill import Mapping
+from bta.knowledge.user import FormulaSpec
+from bta.engine.planner import Conflicts, Plan
+from bta.engine.run_context import StopRun
+from bta.engine.verifier import Verdict
 from tests.conftest import SANDBOX_PORT
 from tests.test_knowledge import LATE_FEE
 
@@ -402,8 +405,8 @@ def test_GA_2_2_batch_limit_is_enforced_at_run_time_for_extracted_rows(engine, i
 # --- login runner (LG-1) ------------------------------------------------------------------------------------
 
 async def _login(make_ctx, site_id="ledger"):
-    from bta.browser import Runtime
-    from bta.login import ensure_session
+    from bta.browser.runtime import Runtime
+    from bta.browser.login import ensure_session
     ctx = make_ctx()
     ctx.runtime = Runtime(ctx.agent.browser_profile_ref, [ctx.profiles[site_id].allowed_domains[0]])
     await ctx.runtime.start()
@@ -428,7 +431,7 @@ def test_LG_1_1_LG_1_2_LG_1_3_LG_1_4_deterministic_totp_login_and_persistent_ses
 
 
 def test_CR_2_3_login_pages_are_never_screenshotted(sandbox, seeded_credentials, make_ctx):
-    from bta.browser import Runtime
+    from bta.browser.runtime import Runtime
 
     async def go():
         ctx = make_ctx()
@@ -507,9 +510,9 @@ def test_VF_2_2_no_code_stops_the_run_and_notifies_the_manager(sandbox, seeded_c
 
 
 def test_LG_1_6_emailed_code_stops_the_run_on_a_site_not_set_up_for_it(sandbox, seeded_credentials, make_ctx):
-    from bta.browser import Runtime
+    from bta.browser.runtime import Runtime
     from bta.config import VerificationConfig
-    from bta.login import ensure_session
+    from bta.browser.login import ensure_session
     profile = site_profiles()["billing"].model_copy(deep=True)
     profile.verification = VerificationConfig()
 
@@ -529,9 +532,9 @@ def test_LG_1_6_emailed_code_stops_the_run_on_a_site_not_set_up_for_it(sandbox, 
 
 async def _ledger_step_up(make_ctx):
     """Signs in to Ledger, then opens Statements, which asks the agent to verify itself (a mid-task challenge)."""
-    from bta import verification
-    from bta.browser import Runtime
-    from bta.login import ensure_session
+    from bta.accounts import verification
+    from bta.browser.runtime import Runtime
+    from bta.browser.login import ensure_session
     ctx = make_ctx()
     site = ctx.profiles["ledger"]
     ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ["ledger.localhost"])
@@ -580,9 +583,9 @@ def test_VF_3_2_verification_challenges_per_run_are_capped(sandbox, seeded_crede
 
 
 def test_VF_2_1_CH_1_2_validator_needs_a_usable_channel(seeded_credentials):
-    from bta import channels
+    from bta.accounts import channels
     from bta.config import agent_and_role
-    from bta.validator import validate
+    from bta.engine.validator import validate
     agent, role = agent_and_role()
     plan = charge_plan()
     profiles = dict(site_profiles())
@@ -599,7 +602,7 @@ def test_VF_2_1_CH_1_2_validator_needs_a_usable_channel(seeded_credentials):
 
 def test_GA_1_1a_site_permissions_narrow_the_role_per_site(seeded_credentials):
     from bta.config import agent_and_role
-    from bta.validator import validate
+    from bta.engine.validator import validate
     agent, role = agent_and_role()
     role = role.model_copy(deep=True)
     assert validate(charge_plan(), agent, role, site_profiles(), []) == []
@@ -614,7 +617,7 @@ def test_CH_2_4_imap_backend_reads_read_only_and_filters_by_sender_and_time(monk
     import email.message
     import imaplib
     import time as _time
-    from bta import mailbox
+    from bta.accounts import mailbox
     now = _time.time()
 
     def raw(sender, body):
@@ -674,8 +677,8 @@ class FakeLoginAgent:
 def test_LG_1_1a_agent_mode_sign_in_uses_placeholders_then_code_checks_the_result(sandbox, seeded_credentials,
                                                                                   make_ctx, monkeypatch, fake_llm):
     from sandbox.app import FAKE_CREDENTIALS
-    from bta import login
-    from bta.browser import Runtime
+    from bta.browser import login
+    from bta.browser.runtime import Runtime
     monkeypatch.setattr(login, "Agent", FakeLoginAgent)
     profile = site_profiles()["billing"].model_copy(deep=True)
     profile.login_config.mode = "agent"
@@ -702,14 +705,14 @@ def test_LG_1_1a_agent_mode_sign_in_uses_placeholders_then_code_checks_the_resul
 
 
 def test_site_profile_can_require_a_visible_browser():
-    from bta.browser import Runtime
+    from bta.browser.runtime import Runtime
     assert Runtime("probe", ["x.localhost"], headless=False).session.browser_profile.headless is False
     assert Runtime("probe", ["x.localhost"]).session.browser_profile.headless is settings().browser["headless"]
 
 
 def test_CH_2_4_gmail_message_text_and_code_extraction():
     import base64
-    from bta.mailbox import _gmail_text, extract_code
+    from bta.accounts.mailbox import _gmail_text, extract_code
     data = base64.urlsafe_b64encode(b"Your Billing sign-in code is 482913.").decode().rstrip("=")
     payload = {"mimeType": "multipart/alternative", "parts": [{"mimeType": "text/html", "body": {"data": "x"}},
                                                              {"mimeType": "text/plain", "body": {"data": data}}]}
@@ -720,7 +723,7 @@ def test_CH_2_4_gmail_message_text_and_code_extraction():
 # --- sensitive fields (GA-3.6) -------------------------------------------------------------------------------
 
 def test_GA_3_6_sensitive_field_values_never_reach_page_content_or_mapper(sandbox, make_ctx):
-    from bta.browser import Runtime
+    from bta.browser.runtime import Runtime
 
     async def go():
         ctx = make_ctx()
@@ -763,7 +766,7 @@ class FakeSession:
 
 def guarded(make_ctx, irreversible=()):
     from bta.config import site_profiles
-    from bta.executor import Guard, GuardedTools
+    from bta.browser.executor import Guard, GuardedTools
     ctx = make_ctx()
     ctx.forbidden = {"delete", "pay", "publish", "change_settings", "send"}
     ctx.allowed_domains = ["billing.localhost"]
@@ -808,7 +811,7 @@ async def test_GA_3_8_GA_3_7_controls_are_checked_before_every_action(make_ctx):
 async def test_TE_3_7_VF_1_2_executor_hands_a_challenge_to_the_verification_service(make_ctx, monkeypatch):
     from browser_use.agent.views import ActionResult
     from browser_use.tools.service import Tools
-    from bta import verification
+    from bta.accounts import verification
     ctx, guard, tools, Action = guarded(make_ctx)
 
     class Runtime:
@@ -856,7 +859,7 @@ async def test_TE_3_5_GA_2_4_TE_3_1_TE_3_2_subtask_budgets_and_isolated_agent_ru
     import yaml
 
     import bta.config as c
-    from bta import executor
+    from bta.browser import executor
     raw = yaml.safe_load((isolated / "settings.yaml").read_text())
     raw["budgets"]["subtask_max_seconds"] = 1
     (isolated / "settings.yaml").write_text(yaml.safe_dump(raw))
@@ -880,7 +883,7 @@ async def test_TE_3_5_GA_2_4_TE_3_1_TE_3_2_subtask_budgets_and_isolated_agent_ru
 
 def test_TE_3_4_SP_1_4_UK_2_2_subtask_prompt_has_site_notes_and_only_relevant_knowledge():
     from bta.config import site_profiles
-    from bta.planner import SubtaskPlan
+    from bta.engine.planner import SubtaskPlan
     s = SubtaskPlan(kind="browse", site_id="ledger", goal="Extract", success_criteria="x", knowledge=["late fee formula"])
     entries = [{"name": "overdue definition", "type": "definition", "content": "> 30 days", "site_tags": ["ledger"], "formula_spec": None},
                {"name": "late fee formula", "type": "formula", "content": "3%", "site_tags": [], "formula_spec": None},

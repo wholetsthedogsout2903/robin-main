@@ -8,7 +8,8 @@ import json
 import os
 import time
 
-from bta import credentials, db
+from bta import db
+from bta.accounts import credentials
 from bta.config import ROOT, Agent, settings
 
 GOOGLE_SCOPES = {  # CA-1.2: only what's in use

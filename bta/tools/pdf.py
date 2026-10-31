@@ -11,9 +11,9 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject,
                            StreamObject, TextStringObject)
 
-from bta import files
+from bta.tools import files
 from bta.config import Agent
-from bta.sensitive import SENSITIVE_FIELD_HINT
+from bta.safety.sensitive import SENSITIVE_FIELD_HINT
 
 _TYPES = {"/Tx": "text", "/Btn": "checkbox", "/Ch": "choice"}
 _TRUE = {"yes", "true", "on", "x", "checked", "1"}
@@ -24,7 +24,7 @@ class PdfError(Exception):
 
 
 def _tool_error(e: Exception):
-    from bta.tools import ToolError
+    from bta.tools.executor import ToolError
     return ToolError(str(e))
 
 

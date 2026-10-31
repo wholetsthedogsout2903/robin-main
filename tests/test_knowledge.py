@@ -4,9 +4,9 @@ from decimal import Decimal
 
 import pytest
 
-from bta import knowledge
+from bta.knowledge import user as knowledge
 from bta.config import agent_and_role, site_profiles
-from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
+from bta.knowledge.user import FormulaError, FormulaSpec, KnowledgeRejected
 
 LATE_FEE = FormulaSpec(
     inputs=[{"name": "net_amount", "type": "number"}, {"name": "days_overdue", "type": "number"}],
@@ -46,7 +46,7 @@ def test_UK_1_2_readable_form_and_worked_example_computed_by_engine():
 
 
 async def test_UK_1_2_plain_language_is_converted_by_llm_and_validated(fake_llm):
-    from bta.llm import TokenMeter
+    from bta.engine.llm import TokenMeter
     fake_llm.responses["FormulaSpec"] = LATE_FEE
     spec = await knowledge.build_formula("3% of net if more than 30 days overdue", TokenMeter(10_000))
     assert spec.expression == LATE_FEE.expression

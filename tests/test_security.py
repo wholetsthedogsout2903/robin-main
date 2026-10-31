@@ -5,9 +5,11 @@ import stat
 
 import pytest
 
-from bta import credentials, db, orchestrator
+from bta import db
+from bta.accounts import credentials
+from bta.engine import orchestrator
 from bta.config import agent_and_role, settings
-from bta.sensitive import find_secrets, scrub
+from bta.safety.sensitive import find_secrets, scrub
 
 
 @pytest.mark.parametrize("prompt", [
@@ -164,7 +166,7 @@ def test_TE_1_1_NF_3_ui_submit_starts_a_background_run_and_restart_recovers(clie
 
 
 def test_CH_1_3_CH_1_2_credentials_screen_lists_channels_without_secrets(client):
-    from bta import channels
+    from bta.accounts import channels
     from bta.config import agent_and_role
     agent, _ = agent_and_role()
     channels.save_account(agent, "email", "imap", "agent@example.test", {"host": "imap.example.test",

@@ -44,7 +44,8 @@ def load_cases() -> list[dict]:
 
 
 def _seed_knowledge(entries: list[dict]) -> None:
-    from bta import db, knowledge
+    from bta import db
+    from bta.knowledge import user as knowledge
     db.execute("DELETE FROM knowledge WHERE user_id = ?", EVAL_USER)
     for e in entries:
         spec = knowledge.FormulaSpec(**e["formula"]) if e.get("formula") else None
@@ -55,7 +56,10 @@ def _seed_knowledge(entries: list[dict]) -> None:
 
 def _seed_business(case: dict) -> None:
     """EV-2c to EV-2f: each case starts from its own business records and files (applied as the manager)."""
-    from bta import business, db, files, pdf
+    from bta import db
+    from bta.knowledge import business
+    from bta.tools import files
+    from bta.tools import pdf
     from bta.config import agent_and_role
     for t in ("business_records", "change_sets", "knowledge_proposals", "questions", "files"):
         db.execute(f"DELETE FROM {t}")
@@ -93,7 +97,9 @@ def _answer_for(question: dict, answers: dict) -> str:
 
 
 async def run_engine(case: dict) -> dict:
-    from bta import db, orchestrator, questions
+    from bta import db
+    from bta.engine import orchestrator
+    from bta.engine import questions
     user = case.get("user", EVAL_USER)
     try:
         run_id = orchestrator.submit(case["prompt"], user, case.get("agent"))
@@ -141,7 +147,7 @@ async def run_baseline(case: dict) -> dict:
     prompt. The user's knowledge is pasted into the task as notes, because raw Browser Use has no store."""
     from browser_use import Agent, BrowserProfile, BrowserSession
 
-    from bta import llm
+    from bta.engine import llm
     from sandbox.app import FAKE_CREDENTIALS
     meter = llm.TokenMeter(10**9)
     notes = "".join(f"\n- {e['name']}: {e.get('content', '')}" for e in case["knowledge"])
@@ -247,7 +253,8 @@ def summarize(mode: str, results: list[dict]) -> dict:
 def main(mode: str = "engine", case_ids: list[str] | None = None, start_sandbox: bool = True) -> dict:
     # Evals use their own data directory, so they never touch real runs or credentials.
     os.environ["BTA_DATA_DIR"] = str(ROOT / "data" / "eval")
-    from bta import credentials, db
+    from bta import db
+    from bta.accounts import credentials
     from bta.cli import start_sandbox_thread
     from bta.config import agent_and_role
     from sandbox.app import FAKE_CREDENTIALS
@@ -292,7 +299,9 @@ def main(mode: str = "engine", case_ids: list[str] | None = None, start_sandbox:
 
 def _business_checks(exp: dict, result: dict) -> list[tuple[str, bool]]:
     """EV-2c to EV-2f: questions asked, record fields after the run, change set status, and filled PDF values."""
-    from bta import business, db, files
+    from bta import db
+    from bta.knowledge import business
+    from bta.tools import files
     from bta.config import agent_and_role
     checks = []
     asked = " ".join(result.get("questions") or []).lower()

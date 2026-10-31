@@ -57,7 +57,8 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(c, "CONFIG_DIR", cfg)
     for fn in (c.settings, c.agents, c.site_profiles, c.service_profiles, c.industry_pack, c.users):
         fn.cache_clear()
-    from bta import db, llm
+    from bta import db
+    from bta.engine import llm
     db.init()
     yield cfg
     llm.set_client_factory(None)
@@ -67,7 +68,7 @@ def isolated(tmp_path, monkeypatch):
 
 @pytest.fixture
 def fake_llm():
-    from bta import llm
+    from bta.engine import llm
     f = FakeLLM()
     llm.set_client_factory(lambda model: f)
     return f
@@ -95,7 +96,7 @@ def sandbox(sandbox_server):
 
 @pytest.fixture
 def seeded_credentials():
-    from bta import credentials
+    from bta.accounts import credentials
     from bta.config import agent_and_role
     from sandbox.app import FAKE_CREDENTIALS
     agent, _ = agent_and_role()
@@ -109,8 +110,8 @@ def make_ctx():
     """A RunContext for a run row in the test database."""
     from bta import db
     from bta.config import agent_and_role, site_profiles
-    from bta.llm import TokenMeter
-    from bta.run_context import RunContext
+    from bta.engine.llm import TokenMeter
+    from bta.engine.run_context import RunContext
 
     def make(user_id: str = "alice", prompt: str = "test", **kw) -> RunContext:
         agent, role = agent_and_role()

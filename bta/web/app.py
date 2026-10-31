@@ -21,10 +21,19 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from bta import business, credentials, db, files, knowledge, llm, metrics, orchestrator, pdf, questions
-from bta.auth import can_view_run, check_password
+from bta import db
+from bta.knowledge import business
+from bta.accounts import credentials
+from bta.tools import files
+from bta.knowledge import user as knowledge
+from bta.engine import llm
+from bta.engine import metrics
+from bta.engine import orchestrator
+from bta.tools import pdf
+from bta.engine import questions
+from bta.web.auth import can_view_run, check_password
 from bta.config import BUILT_CHANNELS, agent_and_role, agents, config_file_text, settings, site_profiles, users
-from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
+from bta.knowledge.user import FormulaError, FormulaSpec, KnowledgeRejected
 
 
 @asynccontextmanager
@@ -348,11 +357,11 @@ def credentials_page(request: Request, message: str = ""):
             status = "from secrets store" if ref["source"] == "store" else "entered manually"
         rows.append({"site": site, "status": status, "ref": ref,
                      "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
-    from bta import channels
+    from bta.accounts import channels
     from bta.config import CHANNEL_TYPES
     connected = {a["type"]: a for a in channels.accounts(agent.id)}
     channel_rows = [{"type": t, "account": connected.get(t), "supported": t in BUILT_CHANNELS} for t in CHANNEL_TYPES]
-    from bta import connected as connected_accounts
+    from bta.accounts import connected as connected_accounts
     google = connected_accounts.account(agent.customer_id, "google")
     return render(request, "credentials.html", user, rows=rows, message=message, channel_rows=channel_rows,
                   google=google)
@@ -361,7 +370,7 @@ def credentials_page(request: Request, message: str = ""):
 @app.get("/connect/google")
 def connect_google(request: Request):
     """CA-1.1: send the customer to Google's consent screen. They never see a client id, a file, or a token."""
-    from bta import connected
+    from bta.accounts import connected
     user = require(request)
     try:
         return RedirectResponse(connected.start_google_consent(user.id), status_code=303)
@@ -372,7 +381,8 @@ def connect_google(request: Request):
 def connect_google_callback(request: Request, state: str = "", code: str = "", error: str = ""):
     """Google sends the customer back here. The pending consent is found by its state, not by the session cookie, and
     the result is shown on this page, so it's visible even if the browser didn't send the session cookie."""
-    from bta import channels, connected
+    from bta.accounts import channels
+    from bta.accounts import connected
     agent, _ = agent_and_role()
 
     def done(title: str, detail: str, status: int = 200) -> HTMLResponse:

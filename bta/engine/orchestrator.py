@@ -10,20 +10,30 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from bta import business, db, files, knowledge, llm, login, pdf, planner, questions, report, tools
-from bta.browser import Runtime
+from bta import db
+from bta.knowledge import business
+from bta.tools import files
+from bta.knowledge import user as knowledge
+from bta.engine import llm
+from bta.browser import login
+from bta.tools import pdf
+from bta.engine import planner
+from bta.engine import questions
+from bta.engine import report
+from bta.tools import executor as tools
+from bta.browser.runtime import Runtime
 from bta.config import (agent_and_role, industry_pack, service_profiles, settings, site_profile_hash,
                         site_profiles)
-from bta.executor import Guard, output_model, run_agent, safe_field_name
-from bta.formfill import fill_and_submit
-from bta.guardrails import IRREVERSIBLE_TYPES
-from bta.knowledge import FormulaError, FormulaSpec
-from bta.llm import TokenMeter
-from bta.planner import Plan, QuestionItem, SubtaskPlan
-from bta.run_context import RunContext, StopRun
-from bta.sensitive import find_secrets, scrub
-from bta.validator import effective_forbidden, resolve_knowledge, subtask_action_types, validate
-from bta.verifier import verify
+from bta.browser.executor import Guard, output_model, run_agent, safe_field_name
+from bta.browser.formfill import fill_and_submit
+from bta.safety.guardrails import IRREVERSIBLE_TYPES
+from bta.knowledge.user import FormulaError, FormulaSpec
+from bta.engine.llm import TokenMeter
+from bta.engine.planner import Plan, QuestionItem, SubtaskPlan
+from bta.engine.run_context import RunContext, StopRun
+from bta.safety.sensitive import find_secrets, scrub
+from bta.engine.validator import effective_forbidden, resolve_knowledge, subtask_action_types, validate
+from bta.engine.verifier import verify
 
 READ_ONLY_FORBIDDEN = {"edit", "submit", "create_draft", "send", "delete", "pay", "publish", "change_settings"}
 

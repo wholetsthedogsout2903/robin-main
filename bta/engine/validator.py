@@ -2,10 +2,13 @@
 
 import re
 
-from bta import business, credentials, tools, verification
+from bta.knowledge import business
+from bta.accounts import credentials
+from bta.tools import executor as tools
+from bta.accounts import verification
 from bta.config import Agent, Role, SiteProfile, service_profiles
-from bta.guardrails import IRREVERSIBLE_TYPES
-from bta.planner import Plan, SubtaskPlan
+from bta.safety.guardrails import IRREVERSIBLE_TYPES
+from bta.engine.planner import Plan, SubtaskPlan
 
 
 def effective_forbidden(role: Role, plan: Plan) -> set[str]:

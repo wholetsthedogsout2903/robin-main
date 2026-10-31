@@ -9,9 +9,12 @@ import json
 
 import pytest
 
-from bta import business, db, orchestrator, questions
+from bta import db
+from bta.knowledge import business
+from bta.engine import orchestrator
+from bta.engine import questions
 from bta.config import agent_and_role
-from bta.planner import Conflicts, Plan
+from bta.engine.planner import Conflicts, Plan
 
 CUSTOMER = "default"
 KEEPER = "knowledge-1"
@@ -149,7 +152,7 @@ def test_BK_5_3_another_users_request_waits_for_review(llm):
 
 
 def test_BK_5_5_facts_read_from_a_source_wait_for_review_even_for_the_manager(llm, monkeypatch):
-    from bta import tools
+    from bta.tools import executor as tools
     real = tools.run
 
     def fake_run(agent, service, op, args, run_id, *a, **kw):
@@ -320,7 +323,7 @@ def test_BK_2_1_BK_2_7_the_planner_sees_names_and_external_ids_of_readable_colle
 
 def test_BK_2_4_BK_4_4_a_subtask_gets_only_its_records_with_masked_fields():
     from bta.config import site_profiles
-    from bta.planner import SubtaskPlan
+    from bta.engine.planner import SubtaskPlan
     seed(change("add", "account", provider="Q", reference="r", number="12345678"),
          change("add", "account", provider="Q", reference="s", number="87654321"))
     records = business.latest(CUSTOMER)

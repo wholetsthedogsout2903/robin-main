@@ -9,9 +9,10 @@ Challenges are found and answered in the page and in its frames, since sites oft
 import asyncio
 import time
 
-from bta import channels, db
+from bta import db
+from bta.accounts import channels
 from bta.config import BUILT_CHANNELS, SiteProfile, settings
-from bta.run_context import RunContext, StopRun
+from bta.engine.run_context import RunContext, StopRun
 
 FIELD_WAIT_SECONDS = 15
 CLEAR_WAIT_SECONDS = 15

@@ -9,9 +9,12 @@ import pytest
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, StreamObject
 
-from bta import db, files, orchestrator, tools
+from bta import db
+from bta.tools import files
+from bta.engine import orchestrator
+from bta.tools import executor as tools
 from bta.config import agent_and_role
-from bta.planner import Conflicts, Plan
+from bta.engine.planner import Conflicts, Plan
 
 
 def make_pdf(path, text: str = "") -> str:

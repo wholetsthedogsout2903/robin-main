@@ -11,9 +11,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from bta import db, llm
+from bta import db
+from bta.engine import llm
 from bta.config import Role, SiteProfile
-from bta.sensitive import find_secrets
+from bta.safety.sensitive import find_secrets
 
 KnowledgeType = Literal["formula", "procedure", "default", "definition"]
 

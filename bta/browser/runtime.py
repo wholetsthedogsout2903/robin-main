@@ -10,11 +10,11 @@ import hashlib
 import json
 from pathlib import Path
 
-from bta import llm  # noqa: F401  (sets Browser Use telemetry env vars before import)
+from bta.engine import llm  # noqa: F401  (sets Browser Use telemetry env vars before import)
 from browser_use import BrowserProfile, BrowserSession
 
 from bta.config import settings
-from bta.sensitive import SENSITIVE_FIELD_HINT
+from bta.safety.sensitive import SENSITIVE_FIELD_HINT
 
 # JS regex mirroring sensitive.SENSITIVE_FIELD_HINT.
 _SENSITIVE_JS = SENSITIVE_FIELD_HINT.pattern.replace("\\b", "\\\\b").replace("'", "\\'")
