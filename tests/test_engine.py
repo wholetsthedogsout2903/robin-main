@@ -633,7 +633,7 @@ class FakeLoginAgent:
 
     async def run(self, max_steps):
         page = await self.session.get_current_page()
-        await page.goto(re.search(r"Go to (\S+)", FakeLoginAgent.seen["task"]).group(1))
+        await page.goto(re.search(r"Go to (\S+?)\.?\s", FakeLoginAgent.seen["task"]).group(1))
         await asyncio.sleep(0.5)
         for selector, key in (("#email", "site_username"), ("#password", "site_password")):
             await (await page.get_elements_by_css_selector(selector))[0].fill(self.values[key])

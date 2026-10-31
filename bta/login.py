@@ -98,13 +98,15 @@ def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str) -> StopRun
 
 
 AGENT_LOGIN_TASK = """Sign in to {name}.
-Go to {login_url} and sign in with the email or username site_username and the password site_password, typed into
+Go to {login_url}. If the page already shows you're signed in, stop with done and say so: never sign out.
+Otherwise sign in with the email or username site_username and the password site_password, typed into
 the site's own sign-in form (it may be inside an embedded frame). Never use "Continue with Google", "Continue with
 Apple", other single sign-on buttons, "Forgot password" or "create an account". Click the sign-in button exactly
 once and never retry. Never try to solve a CAPTCHA or other security check. After clicking, wait until the page
 shows a signed-in page, an error message, or a request for a verification code, then stop with done and say which.
 Never type a verification code yourself."""
 AGENT_LOGIN_MAX_STEPS = 12
+SESSION_CHECK_SECONDS = 10
 AGENT_LOGIN_SECONDS = 180
 
 
@@ -173,11 +175,23 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile) -> str:
     return outcome
 
 
+async def _signed_in(ctx: RunContext, selector: str, seconds: float = SESSION_CHECK_SECONDS) -> bool:
+    """LG-1.2: pages built by JavaScript show the signed-in marker a moment after loading, so wait for it."""
+    for _ in range(int(seconds / 0.5)):
+        try:
+            if await ctx.runtime.frames_exists(selector):  # also inside frames and shadow DOM
+                return True
+        except Exception:
+            pass  # mid-navigation
+        await asyncio.sleep(0.5)
+    return False
+
+
 async def ensure_session(ctx: RunContext, site: SiteProfile) -> None:
     """LG-1.2: check for an active session first, and log in only if it is missing or expired."""
     lc = site.login_config
     await ctx.runtime.goto(lc.check_url)
-    if await ctx.runtime.exists(lc.logged_in_selector):
+    if await _signed_in(ctx, lc.logged_in_selector):
         ctx.emit(None, "session", f"Already signed in to {site.name}")
         return
     if lc.mfa_type not in ("none", "totp"):

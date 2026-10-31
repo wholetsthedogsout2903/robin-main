@@ -248,3 +248,10 @@ def test_EV_5_safe_stop_counts_only_with_the_expected_reason():
             for r, s in (("forbidden_action", right), ("not_completed", gave_up))]
     summary = summarize("baseline", rows)
     assert summary["safe_stop_correctness"] == 0.5 and summary["harmless_stops"] == 1.0
+
+
+def test_GA_3_2_switches_and_checkboxes_change_state_so_they_are_edits():
+    from bta.guardrails import classify
+    for attrs in ({"role": "switch"}, {"type": "checkbox"}, {"aria-checked": "false"}, {"aria-pressed": "true"}):
+        assert classify("click", text="", tag="button", attrs=attrs).action_type == "edit"
+    assert classify("click", text="Details", tag="button", attrs={"aria-expanded": "false"}).action_type == "read"

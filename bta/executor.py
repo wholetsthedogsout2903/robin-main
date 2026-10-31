@@ -150,6 +150,8 @@ class GuardedTools(Tools):
         if name not in _READ_ONLY:  # GA-3.5
             after = await g.ctx.runtime.signature()
             key = f"{name}:{params.get('index')}:{params.get('url', '')}:{params.get('text', '')}"
+            if name == "scroll":  # scrolling again from a new position isn't repeating the same action
+                key += f":{after[-8:]}"
             verdict = g.loop.record(key, changed=after != before)
             if verdict == "fallback":
                 g.ctx.emit(g.idx, "loop", "Loop detected; asking the agent to try one different approach")

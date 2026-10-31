@@ -31,7 +31,9 @@ _GENERAL = [
              r"|load|page \d+)\b"),
     ("submit", r"\b(submit|save|create|post|confirm|apply|update|add)\b"),
 ]
-_READ_CONTROLS = {"checkbox", "radio", "tab", "menuitem", "option", "link", "search"}
+_READ_CONTROLS = {"tab", "menuitem", "option", "link", "search"}
+# Checkboxes, radios and switches change state (e.g. a listing's on/off switch), so they're edits, never reads.
+_STATE_CONTROLS = {"checkbox", "radio", "switch"}
 
 
 @dataclass
@@ -90,7 +92,10 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
     role = attrs.get("role", "")
     if tag == "a" and attrs.get("href") and not attrs.get("href", "").startswith("javascript"):
         return Classification("read", False, "link")
-    if role in _READ_CONTROLS or attrs.get("type") in ("checkbox", "radio") or "aria-expanded" in attrs:
+    if role in _STATE_CONTROLS or attrs.get("type") in _STATE_CONTROLS or "aria-checked" in attrs \
+            or "aria-pressed" in attrs:
+        return Classification("edit", False, f"{role or attrs.get('type') or 'toggle'} changes a setting")
+    if role in _READ_CONTROLS or "aria-expanded" in attrs:
         return Classification("read", False, f"{role or attrs.get('type') or 'toggle'} control")
     if tag in ("th", "td", "tr", "li", "span", "div", "label", "summary") and attrs.get("type") != "submit":
         return Classification("read", False, f"{tag} element")

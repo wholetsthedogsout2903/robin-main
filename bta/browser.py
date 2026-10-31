@@ -106,19 +106,40 @@ CLICK_SUBMIT_JS = """(index) => {
   return 'ok';
 }"""
 
-CLICK_IN_FRAME_JS = """(selector, text) => {
-  const visible = e => e.offsetParent !== null;
-  let el = selector ? [...document.querySelectorAll(selector)].find(visible) : null;
+# Searches the document and its open shadow roots (web components such as navigation bars hide their links there).
+DEEP_JS = """
+  const deep = (sel) => { const out = []; const walk = (r) => { out.push(...r.querySelectorAll(sel));
+    for (const e of r.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const visible = e => !!(e.offsetParent || e.getClientRects().length);"""
+
+CLICK_IN_FRAME_JS = """(selector, text) => {""" + DEEP_JS + """
+  let el = selector ? deep(selector).find(visible) : null;
   if (!el && text) {
     const want = text.trim().toLowerCase();
-    const cands = [...document.querySelectorAll('a, button, [role=button], [role=option], [role=radio], li, label, [tabindex], div, span')]
+    const cands = deep('a, button, [role=button], [role=option], [role=radio], li, label, [tabindex], div, span')
       .filter(e => visible(e) && (e.innerText || '').trim().split('\\n')[0].trim().toLowerCase() === want);
-    el = cands.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length)[0];
+    // Prefer real controls (links, buttons, options), then the shortest text; a matching wrapper such as an <li>
+    // is clicked through its own link when it has one.
+    const rank = e => /^(A|BUTTON)$/.test(e.tagName) || /^(button|option|radio|link)$/.test(e.getAttribute('role') || '') ? 0 : 1;
+    el = cands.sort((a, b) => rank(a) - rank(b) || (a.innerText || '').length - (b.innerText || '').length)[0];
+    if (el && rank(el) === 1) el = el.querySelector('a, button, [role=button]') || el;
   }
   if (!el) return false;
   el.scrollIntoView({block: 'center'});
   el.click();
   return true;
+}"""
+
+FRAME_TEXT_JS = """() => {""" + DEEP_JS + """
+  const parts = [document.body ? document.body.innerText : ''];
+  const walk = (r) => { for (const e of r.querySelectorAll('*')) if (e.shadowRoot) {
+    parts.push(e.shadowRoot.textContent || ''); walk(e.shadowRoot); } };
+  walk(document);
+  return parts.join('\\n');
+}"""
+
+FRAME_EXISTS_JS = """(s) => {""" + DEEP_JS + """
+  return deep(s).some(visible);
 }"""
 
 HAS_PASSWORD_FIELD_JS = "() => !!document.querySelector('input[type=password]:not([data-bta-redacted])')"
@@ -199,9 +220,11 @@ class Runtime:
         await self.eval(REDACT_JS)
 
     async def signature(self) -> str:
-        """For loop detection (GA-3.5): changes when the URL, the text, or any field value changes."""
+        """For loop detection (GA-3.5): changes when the URL, the text, any field value, or the scroll position
+        changes (scrolling through content that's already loaded is progress, not a loop)."""
         try:
             t = await self.page_text()
+            t["scroll"] = await self.eval("() => Math.round(window.scrollY)")
         except Exception:
             return ""
         return hashlib.sha1(json.dumps(t, sort_keys=True).encode()).hexdigest()
@@ -236,12 +259,10 @@ class Runtime:
 
     async def frames_text(self) -> str:
         """Visible text of the page and its frames. For matching markers in code, never sent to an LLM as-is."""
-        return "\n".join(t for t in await self.frames_eval("() => document.body ? document.body.innerText : ''")
-                         if isinstance(t, str))
+        return "\n".join(t for t in await self.frames_eval(FRAME_TEXT_JS) if isinstance(t, str))
 
     async def frames_exists(self, selector: str) -> bool:
-        return any(r is True for r in await self.frames_eval(
-            "(s) => { const e = document.querySelector(s); return !!(e && e.offsetParent !== null); }", selector))
+        return any(r is True for r in await self.frames_eval(FRAME_EXISTS_JS, selector))
 
     async def frames_click(self, selector: str = "", text: str = "") -> bool:
         """Click the first visible element matching `selector`, or whose first line of text is `text`."""
