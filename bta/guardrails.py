@@ -60,6 +60,16 @@ def _match_marker(markers, text: str, url: str | None):
     return None
 
 
+_SEARCH_HINT = re.compile(r"\b(search|filter|find)\b", re.I)
+
+
+def _is_search_field(attrs: dict) -> bool:
+    """Typing into a search or filter box finds things; it doesn't change anything (GA-3.2)."""
+    if attrs.get("type") == "search" or attrs.get("role") == "searchbox":
+        return True
+    return bool(_SEARCH_HINT.search(" ".join(str(attrs.get(k, "")) for k in ("placeholder", "aria-label", "name", "id"))))
+
+
 def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = None, url: str | None = None,
              site: SiteProfile | None = None) -> Classification:
     """GA-3.2: classify an action before it runs, using site markers first and then the general classifier.
@@ -69,6 +79,8 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
     attrs = attrs or {}
     if kind not in ("click", "type", "select", "navigate"):
         return Classification("read", False, f"{kind} is read-only")
+    if kind == "type" and _is_search_field(attrs):
+        return Classification("read", False, "search or filter box")
     if kind in ("type", "select"):
         return Classification("edit", False, "changes a form field")
 
@@ -84,7 +96,14 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
                                   f"site marker '{m.text or m.url}'")
     if kind == "navigate":
         return Classification("read", False, "navigation")
+    c = _general(text, tag, attrs, label)
+    if site and site.changes_need_markers and c.action_type != "read":  # GA-3.3a
+        return Classification(None, False, f"'{label[:40] or tag}' would change something and isn't a known control "
+                                           f"on {site.name}")
+    return c
 
+
+def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
     for action_type, pattern in _GENERAL:
         if re.search(pattern, label, re.I):
             return Classification(action_type, action_type in IRREVERSIBLE_TYPES - {"submit"},

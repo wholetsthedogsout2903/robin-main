@@ -144,6 +144,7 @@ class SiteProfile(BaseModel):
     irreversible_markers: list[Marker] = []
     action_markers: list[Marker] = []
     headless: bool | None = None  # false for sites that block headless Chromium; None uses settings.yaml
+    changes_need_markers: bool = False  # GA-3.3a: a changing click must match a site marker
     verification: VerificationConfig = VerificationConfig()
 
 

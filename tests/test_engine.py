@@ -164,6 +164,29 @@ def test_TE_4_4_required_field_without_value_stops_and_never_guesses(engine):
     assert created(engine.sandbox) == []
 
 
+def test_TE_4_1_hidden_forms_are_never_the_target(engine):
+    engine.sandbox.STATE["scenario"] = {"hidden_widget": True}
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert len(created(engine.sandbox)) == 1
+
+
+def test_TE_4_3_GA_3_2_with_several_buttons_the_sites_irreversible_marker_picks_the_submit(engine):
+    engine.sandbox.STATE["scenario"] = {"cancel_button": True}
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert len(created(engine.sandbox)) == 1
+
+
+def test_TE_4_4_a_form_with_nothing_filled_is_never_submitted(engine):
+    engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "15.00", "OPS-114", "10/20/2026")])
+    engine.llm.responses["Mapping"] = lambda t: Mapping(values=[])
+    r = run()
+    assert r["stop_reason"] == "invalid_mapping" and created(engine.sandbox) == []
+
+
 def test_TE_4_5_values_are_read_back_before_submit(engine):
     engine.llm.responses["Plan"] = charge_plan(rows=[("Acme Corp", "INV-1002", "fifteen", "OPS-114", "10/20/2026")])
     r = run()  # a number field silently drops "fifteen"; read-back catches it, retries once, then stops

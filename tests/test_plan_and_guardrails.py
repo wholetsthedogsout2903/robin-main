@@ -201,6 +201,12 @@ def test_UK_3_1_TE_2_3_planner_instructions_state_precedence_and_never_assume():
     assert "Never fill gaps with assumptions" in SYSTEM
 
 
+def test_TE_2_1a_planner_instructions_keep_identifying_values_in_goals():
+    from bta.planner import SYSTEM
+    assert "Goals are specific (TE-2.1a)" in SYSTEM
+    assert "Never generalize them" in SYSTEM
+
+
 def test_TE_1_1_TE_1_2_prompt_is_the_only_run_input_with_structure_guidance():
     import inspect
 
@@ -255,3 +261,21 @@ def test_GA_3_2_switches_and_checkboxes_change_state_so_they_are_edits():
     for attrs in ({"role": "switch"}, {"type": "checkbox"}, {"aria-checked": "false"}, {"aria-pressed": "true"}):
         assert classify("click", text="", tag="button", attrs=attrs).action_type == "edit"
     assert classify("click", text="Details", tag="button", attrs={"aria-expanded": "false"}).action_type == "read"
+
+
+def test_GA_3_2_typing_into_a_search_box_is_a_read():
+    assert classify("type", attrs={"type": "search"}).action_type == "read"
+    assert classify("type", attrs={"placeholder": "Search"}).action_type == "read"
+    assert classify("type", attrs={"role": "searchbox"}).action_type == "read"
+    assert classify("type", attrs={"type": "text", "name": "amount"}).action_type == "edit"
+
+
+def test_GA_3_3a_changes_need_markers_allows_only_named_controls():
+    from bta.config import Marker
+    site = site_profiles()["billing"].model_copy(update={
+        "changes_need_markers": True, "action_markers": [Marker(text="Add item", action_type="submit")]})
+    assert classify("click", text="Add item", tag="button", site=site).action_type == "submit"
+    assert classify("click", text="Update", tag="button", site=site).action_type is None
+    assert classify("click", text="Next", tag="button", site=site).action_type == "read"
+    assert classify("click", text="Update", tag="button", site=site_profiles()["billing"]).action_type == "submit"
+

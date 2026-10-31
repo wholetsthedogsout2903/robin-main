@@ -63,10 +63,13 @@ def page(title: str, body: str, nav: str = "") -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><html><head><title>{title}</title>
 <style>body{{font-family:sans-serif;margin:2em}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:4px 8px}}
 label{{display:block;margin-top:8px}} .login-error{{color:#b00}}</style></head>
-<body>{nav}<h1>{title}</h1>{body}{INVISIBLE_CAPTCHA if STATE["scenario"].get("invisible_captcha") else ""}</body></html>""")
+<body>{nav}<h1>{title}</h1>{body}{INVISIBLE_CAPTCHA if STATE["scenario"].get("invisible_captcha") else ""}{HIDDEN_WIDGET if STATE["scenario"].get("hidden_widget") else ""}</body></html>""")
 
 
 # Some real sites load an invisible reCAPTCHA on every page, signed in or not. It isn't a blocker on its own.
+# A collapsed help widget: a hidden form with its own submit button, on every page.
+HIDDEN_WIDGET = ('<form style="display:none"><input name="question"><button type="submit">Send support request</button>'
+                 '</form>')
 INVISIBLE_CAPTCHA = '<div class="g-recaptcha" data-sitekey="x" data-size="invisible" style="display:none"></div>'
 
 
@@ -351,7 +354,7 @@ def charge_form(error: str = "") -> HTMLResponse:
 <label for="project_code">Project code</label><input id="project_code" name="project_code" required>
 <label for="charge_date">Charge date</label><input id="charge_date" name="charge_date" placeholder="MM/DD/YYYY" required>
 <label for="notes">Notes</label><textarea id="notes" name="notes"></textarea>
-<p><button type="submit">{label}</button></p></form>""", billing_nav())
+<p><button type="submit">{label}</button>{"<button>Cancel</button>" if STATE["scenario"].get("cancel_button") else ""}</p></form>""", billing_nav())
 
 
 @app.get("/charges/new", response_class=HTMLResponse)

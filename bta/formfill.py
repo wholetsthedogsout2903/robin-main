@@ -71,6 +71,8 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
                                                     f"'{f['label']}'")
         values[v.selector] = _normalize_number(v.value) if f["type"] == "number" else v.value
 
+    if not values:  # TE-4.4: a form with nothing filled is never submitted
+        raise StopRun("invalid_mapping", f"row {row_no + 1}: none of the row's values matched a field on this form")
     missing = [f["label"] or f["name"] for f in fields if f["required"] and f["selector"] not in values]
     if missing:  # TE-4.4: never guessed
         raise StopRun("required_field_missing", f"row {row_no + 1}: no value for required field(s): "
@@ -96,6 +98,10 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
         return values
 
     buttons = form["submit_buttons"]
+    if len(buttons) > 1:  # e.g. Cancel next to the real one: the site's irreversible marker names it
+        marked = [b for b in buttons if any(m.text and m.text.lower() in b["text"].lower()
+                                            for m in site.irreversible_markers)]
+        buttons = marked if len(marked) == 1 else buttons
     if len(buttons) != 1:
         raise StopRun("unexpected_page", f"expected one submit button, found {len(buttons)}")
     button = buttons[0]

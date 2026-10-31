@@ -18,6 +18,7 @@ tools capability get a **service profile** with the same rules (SP-1.6, P1 (inte
 | Site notes | Quirks for the agent, e.g., "date format MM/DD/YYYY" or "Save button is at the bottom" |
 | Irreversible action markers | Buttons and URLs that count as irreversible on this site |
 | Action markers | Buttons and URLs mapped to an action type, including read-only navigation the general classifier can't place |
+| Changes need markers | When on, a click the general classifier would treat as a change (edit, submit, or anything not a read) is allowed only if it matches one of the site's markers; otherwise it's unclassifiable (GA-3.3a). For sites where the role allows some changes and everything else must stay untouched |
 | Manual entry allowed | Whether users may enter credentials manually for this site |
 | Automation status | Whether the terms of service have been reviewed and automation is allowed |
 

@@ -76,6 +76,10 @@ Rules, in precedence order (UK-3.1): (1) role rules and guardrails, (2) the prom
 - kind "browse": navigate and/or extract with a browser agent. Use it for reading data.
 - kind "form": fill one form per input row on a site, using map-then-fill, then submit if submit is true.
   The goal describes which form. Each row of input_source is one form.
+- Goals are specific (TE-2.1a). A browser agent sees only the goal, not the prompt or the input rows, so the
+  goal must name every value that identifies what to open or act on: which record, account, address, unit, item,
+  date range. Copy those values exactly from the prompt. Never generalize them ("the unit", "the record", "the
+  address and unit"). Values that only get typed into a form's fields (amounts, memos) stay out of the goal.
 - input_source: "prompt:<table name>" or "subtask:<0-based index of an earlier subtask>".
 - output_fields: the fields each output row must have (for form subtasks, e.g. the created record's id).
   When a later form subtask fills fields from an earlier subtask's rows, the earlier subtask must extract every

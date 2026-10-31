@@ -29,6 +29,15 @@ const labelOf = (el) => {
 const isSensitive = (el) => el.type === 'password' || /^cc-/.test(el.autocomplete || '') ||
   SENS.test([labelOf(el), el.name, el.id, el.autocomplete].join(' '));
 const selectorOf = (el) => el.id ? '#' + CSS.escape(el.id) : (el.name ? `${el.tagName.toLowerCase()}[name="${el.name}"]` : null);
+// TE-4.1: only what the user can see. Hidden forms (a collapsed help or chat widget) are never the target.
+const visible = (el) => !!(el.offsetParent || el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden';
+const formRoot = () => {
+  const forms = [...document.querySelectorAll('form')]
+    .filter(f => [...f.querySelectorAll('input:not([type=hidden]), select, textarea')].some(visible));
+  return {forms, root: forms.length === 1 ? forms[0] : document};
+};
+const submitButtons = (root) => [...root.querySelectorAll('button, input[type=submit]')]
+  .filter(b => (b.type || 'submit') === 'submit' && visible(b));
 """ % _SENSITIVE_JS
 
 # GA-3.6: before the agent reads the page, re-type sensitive inputs as password fields. Browser Use already
@@ -54,19 +63,17 @@ PAGE_TEXT_JS = "() => {" + _FIELD_HELPERS + """
 
 # TE-4.1: every form field's label, name, type, required flag, and options.
 FORM_FIELDS_JS = "() => {" + _FIELD_HELPERS + """
-  const forms = [...document.querySelectorAll('form')].filter(f => f.querySelector('input:not([type=hidden]), select, textarea'));
-  const root = forms.length === 1 ? forms[0] : document;
+  const {forms, root} = formRoot();
   const fields = [];
   for (const el of root.querySelectorAll('input, select, textarea')) {
-    if (['hidden', 'submit', 'button', 'reset', 'image'].includes(el.type)) continue;
+    if (['hidden', 'submit', 'button', 'reset', 'image'].includes(el.type) || !visible(el)) continue;
     const sel = selectorOf(el); if (!sel) continue;
     const f = {selector: sel, label: labelOf(el), name: el.name || '', type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(),
                required: el.required || el.getAttribute('aria-required') === 'true', sensitive: isSensitive(el)};
     if (el.tagName === 'SELECT') f.options = [...el.options].filter(o => o.value !== '').map(o => o.text.trim());
     fields.push(f);
   }
-  const buttons = [...root.querySelectorAll('button, input[type=submit]')]
-    .filter(b => (b.type || 'submit') === 'submit')
+  const buttons = submitButtons(root)
     .map((b, i) => ({index: i, text: (b.innerText || b.value || '').trim(), id: b.id || '', name: b.name || ''}));
   return JSON.stringify({form_count: forms.length, fields, submit_buttons: buttons});
 }"""
@@ -97,10 +104,8 @@ READ_BACK_JS = """(selector) => {
   return el.value;
 }"""
 
-CLICK_SUBMIT_JS = """(index) => {
-  const forms = [...document.querySelectorAll('form')].filter(f => f.querySelector('input:not([type=hidden]), select, textarea'));
-  const root = forms.length === 1 ? forms[0] : document;
-  const b = [...root.querySelectorAll('button, input[type=submit]')].filter(b => (b.type || 'submit') === 'submit')[index];
+CLICK_SUBMIT_JS = "(index) => {" + _FIELD_HELPERS + """
+  const b = submitButtons(formRoot().root)[index];
   if (!b) return 'missing';
   b.click();
   return 'ok';
