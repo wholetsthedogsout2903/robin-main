@@ -3,7 +3,7 @@
 This repo implements the MVP described in the `0*.md` spec documents. **Build the absolute minimal product that satisfies every P0 requirement, and nothing more.**
 
 ## Read order
-Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09 and 10, and finally 04, 06, and 07.
+Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09, 10 and 11, and finally 04, 06, and 07.
 
 ## Scope rules
 1. **Build P0 only.** Don't build P1 items or anything listed as out of scope, including stubs, placeholder UI, feature flags, or "future-ready" abstractions for them.
@@ -20,7 +20,8 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 | Area | Minimal approach |
 |---|---|
 | Deployment | A single service and a single process. No microservices, queues, or workers unless a requirement can't be met without them |
-| Storage | SQLite for runs, subtasks, events, and knowledge entries; local disk for screenshots |
+| Storage | SQLite for runs, subtasks, events, knowledge entries, business records and proposals; local disk for screenshots |
+| Business knowledge | Collection schemas as YAML in the repo (`config/knowledge/`); records in SQLite; import from CSV or YAML through the admin CLI; the Business tab can come after the CLI |
 | Roles, site profiles, limits | YAML files in the repo. Git history provides the audit log and versioning (GA-1.5, SP-1.3). The Admin screen can be read-only views of these files, plus the kill switch |
 | Agent count | A single agent and a single role (GA-1.6 is P1). The data model carries customer_id and capabilities (doc 01) so more can be added later without changing what existing records mean |
 | Customers | One customer. Records carry customer_id; there's no sign-up or customer switching |
@@ -42,6 +43,7 @@ Follow the phases in 07-evaluation-and-rollout:
 4. Phase 4: the UI.
 5. Phase 6: verification and the email channel (doc 09).
 6. Phase 7: the connected Google account and Google Sheets (doc 10).
+7. Phase 8: business knowledge (doc 11), before the utility split's later steps.
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 

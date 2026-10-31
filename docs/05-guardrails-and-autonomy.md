@@ -18,6 +18,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.6 | Multiple roles are supported (MVP can ship with one) | P1 |
 | GA-1.7 | **Delegation:** an agent with the delegate capability can launch other agents. A delegated agent's effective permissions are the intersection of its own role and the delegating agent's; delegation depth is limited (default 1: workers can't delegate); every delegated run is a child of the parent run in one combined log and report | P1 (interface) |
 | GA-1.9 | Tool operations follow the action rules: each operation in a service profile has an action type (reading a range is `read`, writing cells is `edit`), and the role's allowed services and per-service permissions apply like sites | P0 |
+| GA-1.10 | The role lists the business knowledge collections the agent may read (doc 11). Reading them is `read`; agents never edit business knowledge, they only propose changes (BK-3.1) | P0 |
 | GA-1.8 | Channel actions follow the action rules: reading inbound messages is `read`, sending a message is `send` (forbidden by default) | P0 |
 
 ## Limits

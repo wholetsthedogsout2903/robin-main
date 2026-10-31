@@ -36,20 +36,21 @@ executing them itself. A browser agent is an agent with the browser capability (
 | **Verifier (LLM)** | Independently checks whether each subtask's goal was met |
 | **Guardrail layer** | Allowlist, action rules, loop detection, budgets, redaction |
 | **Knowledge store** | Per-user, versioned knowledge entries (see doc 08) |
+| **Business knowledge store** | The customer's typed, versioned records (properties, units, utility accounts, rules) and the proposals runs make against them (doc 11) |
 | **Run store** | Run state, checkpoints, logs, screenshots, outputs |
 | **Notifier** | Sends run reports and stop notices to the manager |
 | **Browser runtime** | Chromium with a persistent profile per agent; visible (headed) where a site profile requires it |
 
 ## Execution flow
 1. **Submit:** the user submits a prompt. This is the run's only input.
-2. **Plan:** the planner produces subtasks; inputs are extracted from the prompt into structured data; the user's relevant knowledge entries are resolved and captured for the run.
+2. **Plan:** the planner produces subtasks; inputs are extracted from the prompt into structured data; the user's relevant knowledge entries and the business records the task refers to are resolved and captured for the run.
 3. **Validate:** the plan validator checks the plan. If it fails, the run stops before touching any site.
 4. **Session check:** each site in the plan is checked for an active session; the login runner logs in where needed.
 5. **Execute:** for each subtask, the system executes, verifies, saves a checkpoint, and passes output forward.
    **Verification challenges** (at sign-in or mid-task) are handed to the Verification service; the subtask continues
    once the challenge is answered, or the run stops with a report.
 6. **Stop conditions:** any blocker stops the run safely and saves a checkpoint (see doc 05).
-7. **Report:** an outcome report goes to the run's user and the agent's manager.
+7. **Report:** an outcome report goes to the run's user and the agent's manager, with any proposed corrections to business knowledge.
 
 ## Model configuration
 - Pinned model versions for the planner, executor, form mapper, and verifier.
@@ -69,7 +70,10 @@ Every record belongs to one **Customer**. The current build has a single custome
 - **ChannelAccount:** agent_id, type (email; sms, slack and others are P1 (interface)), address, direction (receive, send), secret_path, status, updated_at. Reference only, never the secret.
 - **VerificationEvent:** run_id, site_id, trigger (sign-in or mid-task), channel_type, outcome, timestamps. Never the code.
 - **KnowledgeEntry:** id, user_id, name, type, site_tags, content, formula_spec, version, updated_at, last_used_at
+- **KnowledgeCollection:** id, schema (fields, types, links), version. Changed only by reviewed config (doc 11)
+- **BusinessRecord:** id, customer_id, collection, fields, links, external_ids (per system), source, verified_by, verified_at, version, status (active, retired), updated_at, last_used_at
+- **KnowledgeProposal:** id, customer_id, run_id, record_id (or new), field, observed_value, seen_at (page or range), status (open, accepted, rejected), decided_by
 - **SavedPrompt:** id, name, prompt_text (P1)
-- **Run:** id, agent_id, parent_run_id (P1, delegation), prompt, extracted_inputs, knowledge_snapshot (entry ids and versions), plan, validation_result, status, stop_reason, cost, started_at, ended_at
-- **Subtask:** run_id, index, target_kind (site or tool; agent is P1 (interface)), site_id or service_id, goal, status, knowledge_entries_used, output, verification, checkpoint
+- **Run:** id, agent_id, parent_run_id (P1, delegation), prompt, extracted_inputs, knowledge_snapshot (entry and business record ids and versions), plan, validation_result, status, stop_reason, cost, started_at, ended_at
+- **Subtask:** run_id, index, target_kind (site or tool; agent is P1 (interface)), site_id or service_id, goal, status, knowledge_entries_used, records_used, output, verification, checkpoint
 - **Event:** run_id, subtask_index, timestamp, type, detail, screenshot_ref

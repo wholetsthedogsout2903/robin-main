@@ -6,6 +6,9 @@
 
 User knowledge is what the agent knows about how a specific user works: their formulas, preferences, defaults, and terminology. Like credentials, it's set up ahead of time and isn't a run input. The prompt remains the only run input; knowledge fills in the "how this person usually does it" details so the prompt can stay short.
 
+Facts about the business itself (its properties, units, accounts, shared rules) are not user knowledge: they belong
+to the customer and live in business knowledge (doc 11).
+
 ## How it differs from site profiles
 | | Site profile (doc 04) | User knowledge |
 |---|---|---|
@@ -43,7 +46,7 @@ User knowledge is what the agent knows about how a specific user works: their fo
 | UK-1.5 | Entries are scanned for passwords, tokens, and other secrets; matches are rejected with a pointer to the Credentials screen | P0 |
 | UK-1.6 | Entries unused for 90+ days are flagged as possibly stale | P1 |
 | UK-1.7 | After a run, the agent may *suggest* new or updated entries (e.g., "you used Net instead of Gross again"). Suggestions are saved only when the user accepts them, outside the run | P1 |
-| UK-1.8 | Team-shared knowledge entries, managed by the agent's manager | P1 |
+| UK-1.8 | Team-shared knowledge entries, managed by the agent's manager | Superseded by doc 11 (business knowledge) |
 
 ### Using knowledge in runs
 | ID | Requirement | Priority |
@@ -58,7 +61,7 @@ User knowledge is what the agent knows about how a specific user works: their fo
 ### Precedence and safety
 | ID | Requirement | Priority |
 |---|---|---|
-| UK-3.1 | Precedence order: role rules and guardrails, then the prompt, then user knowledge, then site profile notes | P0 |
+| UK-3.1 | Precedence order: role rules and guardrails, then the prompt, then business knowledge (doc 11), then user knowledge, then site profile notes | P0 |
 | UK-3.2 | When the prompt contradicts a knowledge entry, the prompt wins, and the conflict is noted in the outcome report | P0 |
 | UK-3.3 | Knowledge can never grant a forbidden action, add a site outside the role, or change limits. Entries that try (e.g., "always submit without checking") are ignored and flagged | P0 |
 | UK-3.4 | Knowledge is treated as the user's instructions, not as trusted system configuration; the plan validator still checks everything derived from it | P0 |

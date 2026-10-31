@@ -22,7 +22,7 @@
 | TE-2.5 | A failed validation stops the run before any site is touched, with a specific reason | P0 |
 | TE-2.6 | The final plan is recorded in the run log | P0 |
 | TE-2.8 | A coordinator's plan assigns subtasks to other agents by capability; each assignment is validated against the delegation rules (GA-1.7) | P1 (interface) |
-| TE-2.7 | Planning resolves user knowledge per doc 08. Calculation steps use the user's stored formulas, and each subtask receives only its relevant entries | P0 |
+| TE-2.7 | Planning resolves user knowledge per doc 08 and business knowledge per doc 11. Calculation steps use stored formulas (the user's, or the customer's rule records), and each subtask receives only its relevant entries and records | P0 |
 
 ## Execution
 | ID | Requirement | Priority |
@@ -30,7 +30,7 @@
 | TE-3.1 | Each subtask runs as a separate, short run of the executor for its target's capability, with only its own context. Browser subtasks use Browser Use | P0 |
 | TE-3.2 | The page is represented primarily by the accessibility tree or simplified DOM, with screenshots as a fallback | P0 |
 | TE-3.3 | Available actions are limited to: navigate, click, type, select, scroll, switch tab, extract, wait, finish | P0 |
-| TE-3.4 | Site profile notes (including navigation notes: where things are, e.g. "the property list is under Dashboard → Properties"), plus the user's knowledge entries relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
+| TE-3.4 | Site profile notes (including navigation notes: where things are, e.g. "the property list is under Dashboard → Properties"), plus the user's knowledge entries and the business records relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
 | TE-3.8 | A tool subtask names one operation from the service's profile and its arguments. The tool executor runs it by code with the customer's connected account, and its result is the subtask's structured output (doc 10) | P0 |
 | TE-3.7 | A verification challenge during a subtask (e.g. "Verify it's you" after a click) pauses the executor and goes to the Verification service (doc 09). The executor never answers it itself | P0 |
 | TE-3.5 | Each subtask has a step budget (default 25) and a time budget (default 5 minutes) | P0 |

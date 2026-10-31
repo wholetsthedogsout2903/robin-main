@@ -7,7 +7,13 @@
 > it, and choosing it stops the run cleanly with a report (see CLAUDE.md).
 
 **Product:** Limited Employee Platform. First agent: Browser Task Agent MVP
-**Status:** Draft v3.1, October 30, 2026 (v3.0 and v2.0: October 30 and 20, 2026)
+**Status:** Draft v3.2, October 30, 2026 (v3.1, v3.0 and v2.0: October 30, 30 and 20, 2026)
+
+## What changed in v3.2
+- **Business knowledge (doc 11).** Facts about the customer's business that tasks refer to again and again
+  (properties, units, utility accounts, split rules) are kept as structured, versioned records the manager
+  maintains: the company binder a new employee is handed. Runs read them and propose corrections; they never edit
+  them. User knowledge (doc 08) stays for how one person works.
 
 ## What changed in v3.1
 - **Connected accounts (doc 10).** A customer connects their own Google account once, through Google's consent
@@ -39,6 +45,7 @@
 | 08-user-knowledge.md | Per-user formulas, procedures, defaults, and definitions |
 | 09-channels-and-verification.md | Agent identity, communication channels, and verification challenges |
 | 10-connected-accounts-and-tools.md | Customer-authorized accounts (OAuth) and the tools capability |
+| 11-business-knowledge.md | The customer's shared business facts: properties, units, accounts, rules |
 
 ## Product summary
 A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on
@@ -56,7 +63,7 @@ The agent is a **limited employee** with:
 - its own credentials,
 - a fixed set of actions it may take independently and actions it may never take,
 - its own identity and channels (an email address now; SMS, Slack and others later),
-- a named manager who receives reports and failure notices,
+- a named manager who receives reports and failure notices, and keeps the company facts it works from up to date,
 - a full activity log.
 
 Agents differ only in capabilities: **browser** (websites through Browser Use), **tools** (API or function calls),
@@ -84,6 +91,8 @@ With no human in the loop, safety comes from three places:
   (Gmail, read-only) and the tools capability (doc 10)
 - The tools capability for Google Sheets (read first; writing is added when the utility task's last step needs it)
 - User knowledge (formulas, site procedures, defaults, definitions) maintained by each user and applied to their runs
+- Business knowledge (properties, units, utility accounts, rules) maintained by the manager, read by runs, with
+  corrections proposed by runs and accepted by the manager (doc 11)
 - Autonomous execution with stop-and-report on blockers
 - Run logs and outcome reports
 

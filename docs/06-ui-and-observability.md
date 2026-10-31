@@ -9,14 +9,14 @@
 2. **Credentials and channels:** per-site credential status (from secrets, entered manually, missing, or login failing), the masked manual-entry form for permitted sites, and the agent's channels with their status (connected, missing, failing). Values are never displayed.
 3. **Live run:** a read-only view of the browser viewport, a plain-language step feed, subtask progress, and a Stop button.
 4. **Run history:** runs with status and stop reason; a detail view with the plan, log, screenshots, outputs, and report; Resume for stopped runs.
-5. **Knowledge:** the user's entries grouped by type and site, a formula builder with plain-language preview and a test option, version history, and accepted suggestions (P1).
+5. **Knowledge:** two tabs. *Mine:* the user's entries grouped by type and site, a formula builder with plain-language preview and a test option, version history, and accepted suggestions (P1). *Business:* the customer's records by collection with their links and versions, the import preview, and open proposals from runs for the manager to accept or reject (doc 11). Only the manager and admins can edit.
 6. **Admin:** agents and their capabilities, roles, action rules and site permissions, site profiles, manual-entry permissions, limits, and the kill switch.
 
 ## Logging and reports
 | ID | Requirement | Priority |
 |---|---|---|
 | UO-1.1 | The live step feed describes each action in plain language | P0 |
-| UO-1.2 | Each run log has the prompt, extracted inputs, knowledge entries and versions used, plan, validation result, every action, verification results, screenshots, outputs, and timings | P0 |
+| UO-1.2 | Each run log has the prompt, extracted inputs, knowledge entries, business records and versions used, plan, validation result, every action, verification results, screenshots, outputs, and timings | P0 |
 | UO-1.3 | Each run ends with an outcome report: what was done, what wasn't, why, and which irreversible actions were taken | P0 |
 | UO-1.4 | Reports and stop notices go to the user and the agent's manager in-app | P0 |
 | UO-1.5 | Reports and notices are also sent through the agent's or manager's channels (email, Slack) | P1 (interface) |

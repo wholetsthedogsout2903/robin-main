@@ -50,6 +50,13 @@ def spreadsheet_id(ref: str) -> str:
     raise ToolError("that doesn't look like a Google Sheets URL or id")
 
 
+def _google_reason(r) -> str:
+    try:
+        return r.json().get("error", {}).get("message", "")
+    except Exception:
+        return ""
+
+
 def _get(session, url: str, params: dict | None = None) -> dict:
     for attempt in (1, 2):  # TL-1.6: a read may be retried once
         r = session.get(url, params=params, timeout=20)
@@ -59,6 +66,9 @@ def _get(session, url: str, params: dict | None = None) -> dict:
         if r.status_code == 401:
             raise connected.NotConnected("Google rejected the connected account's token")
         if r.status_code in (403, 404):
+            reason = _google_reason(r)
+            if "has not been used in project" in reason or "is disabled" in reason:
+                raise ToolError("the Google Sheets API isn't enabled for autotab-lite's OAuth client project")
             raise ToolError(f"Google Sheets returned HTTP {r.status_code}: the sheet doesn't exist or isn't shared "
                             "with the connected account")
         if not r.ok:
