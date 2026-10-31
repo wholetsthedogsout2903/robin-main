@@ -27,6 +27,10 @@ class FakeSession:
         self.calls.append((url, params))
         return self.responses.pop(0)
 
+    def put(self, url, params=None, json=None, timeout=None):
+        self.calls.append((url, params, json))
+        return self.responses.pop(0)
+
 
 @pytest.fixture
 def google(monkeypatch):
@@ -132,3 +136,19 @@ def test_CA_1_1_unknown_or_expired_consent_is_refused():
     agent, _ = agent_and_role()
     with pytest.raises(connected.NotConnected, match="expired or wasn't started here"):
         connected.finish_google_consent(agent, "never-started", "code")
+
+
+def test_TL_1_5_TL_1_6_writes_never_overwrite_or_retry_and_are_read_back(google):
+    agent, _ = agent_and_role()
+    args = {"spreadsheet": SHEET_URL, "range": "S!A1", "values": '[["x"]]'}
+    google.append(FakeSession([FakeResponse(200, {"values": [["y"]]})]))
+    with pytest.raises(tools.ToolError, match="never overwrite"):
+        tools.run(agent, "google_sheets", "update_range", args, None)
+    assert len(google[0].calls) == 1  # nothing was written
+    google[0] = FakeSession([FakeResponse(200, {}), FakeResponse(200, {}), FakeResponse(200, {"values": [["y"]]})])
+    with pytest.raises(tools.ToolError, match="read-back"):
+        tools.run(agent, "google_sheets", "update_range", args, None)
+    google[0] = FakeSession([FakeResponse(200, {}), FakeResponse(503, {})])
+    with pytest.raises(tools.ToolError):
+        tools.run(agent, "google_sheets", "update_range", args, None)
+    assert len(google[0].calls) == 2  # the failed write wasn't retried

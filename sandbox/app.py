@@ -63,7 +63,11 @@ def page(title: str, body: str, nav: str = "") -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><html><head><title>{title}</title>
 <style>body{{font-family:sans-serif;margin:2em}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:4px 8px}}
 label{{display:block;margin-top:8px}} .login-error{{color:#b00}}</style></head>
-<body>{nav}<h1>{title}</h1>{body}</body></html>""")
+<body>{nav}<h1>{title}</h1>{body}{INVISIBLE_CAPTCHA if STATE["scenario"].get("invisible_captcha") else ""}</body></html>""")
+
+
+# Some real sites load an invisible reCAPTCHA on every page, signed in or not. It isn't a blocker on its own.
+INVISIBLE_CAPTCHA = '<div class="g-recaptcha" data-sitekey="x" data-size="invisible" style="display:none"></div>'
 
 
 def site_of(request: Request) -> str:

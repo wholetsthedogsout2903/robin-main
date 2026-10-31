@@ -437,6 +437,13 @@ def test_LG_1_6_blockers_stop_the_run_without_bypass(sandbox, seeded_credentials
     assert db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
 
 
+def test_LG_1_6_invisible_captcha_on_a_signed_in_page_isnt_a_blocker(sandbox, seeded_credentials, make_ctx):
+    sandbox.STATE["scenario"] = {"invisible_captcha": True}
+    for site in ("ledger", "billing"):  # through a TOTP step and an emailed-code step
+        ctx, err, _ = asyncio.run(_login(make_ctx, site))
+        assert err is None, err
+
+
 def _emailed_codes(sandbox) -> list[str]:
     return [re.search(r"\d{6}", m["body"]).group(0) for m in sandbox.STATE["mailbox"]]
 
@@ -673,7 +680,6 @@ def test_LG_1_1a_agent_mode_sign_in_uses_placeholders_then_code_checks_the_resul
 
 def test_site_profile_can_require_a_visible_browser():
     from bta.browser import Runtime
-    assert site_profiles()["apartments"].headless is False
     assert Runtime("probe", ["x.localhost"], headless=False).session.browser_profile.headless is False
     assert Runtime("probe", ["x.localhost"]).session.browser_profile.headless is settings().browser["headless"]
 

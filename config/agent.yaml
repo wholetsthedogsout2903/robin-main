@@ -14,11 +14,12 @@ agent:
 role:
   id: ops-basic
   name: Ops basic
-  allowed_sites: [ledger, billing, apartments]
+  allowed_sites: [ledger, billing, apartments, dte]
   allowed_services: [google_sheets]  # GA-1.9: tools capability (doc 10)
-  # GA-1.1a: per-site narrowing. Apartments.com is read-only for this agent.
+  # GA-1.1a: per-site narrowing. Apartments.com and DTE are read-only for this agent.
   site_permissions:
     apartments: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}
+    dte: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
   # GA-1.2 action types. GA-1.3: delete, pay, publish and change_settings are forbidden by default,
   # and any type left out here is treated as forbidden.
   action_rules:

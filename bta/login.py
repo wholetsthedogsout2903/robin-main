@@ -35,6 +35,10 @@ EMAILED_CODE_TEXT = r"sent a code to your email|check your email for (a|the|your
 # A rejected password, recognised by its wording when the profile's error_selector doesn't match the page.
 INVALID_TEXT = r"(incorrect|invalid|wrong) (email|username|user name|password|e-mail)( or password| and password)?"
 BLOCKER_SELECTOR = "iframe[src*=captcha], .g-recaptcha, .h-captcha, #captcha, [data-sitekey]"
+VISIBLE_JS = """(sel) => [...document.querySelectorAll(sel)].some(e => {
+  if (e.getAttribute('data-size') === 'invisible') return false;
+  const r = e.getBoundingClientRect(); return r.width > 30 && r.height > 30 && getComputedStyle(e).visibility !== 'hidden';
+})"""
 
 
 async def _type_secret(ctx: RunContext, selector: str, value: str) -> None:
@@ -52,7 +56,7 @@ async def _click(ctx: RunContext, selector: str) -> None:
 
 async def _blocker(ctx: RunContext, site: SiteProfile) -> str | None:
     try:
-        if await ctx.runtime.exists(BLOCKER_SELECTOR):
+        if await ctx.runtime.eval(VISIBLE_JS, BLOCKER_SELECTOR):  # invisible reCAPTCHA isn't a blocker
             return "captcha"
         text = (await ctx.runtime.page_text())["text"]
     except Exception:
@@ -69,11 +73,16 @@ async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds
     """Poll until we see the logged-in indicator, a TOTP field, a verification challenge, a login error, or a
     blocker. A challenge the profile describes is checked first, so its wording ("text message") isn't a blocker."""
     lc = site.login_config
-    checks = {"ok": lc.logged_in_selector, "totp": lc.totp_selector, "invalid": lc.error_selector}
+    checks = { "totp": lc.totp_selector, "invalid": lc.error_selector}
     for _ in range(int(seconds / 0.5)):
         await asyncio.sleep(0.5)
         if "challenge" in want and await verification.present(ctx, site):  # VF-1.1
             return "challenge"
+        try:  # signed in wins: some sites load an invisible reCAPTCHA on every page, signed in or not
+            if "ok" in want and await ctx.runtime.exists(lc.logged_in_selector):
+                return "ok"
+        except Exception:
+            continue  # page is mid-navigation
         kind = await _blocker(ctx, site)
         if kind:
             return kind

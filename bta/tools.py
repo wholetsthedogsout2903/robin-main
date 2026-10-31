@@ -3,6 +3,7 @@
 No model is in the call path. Results are structured data and are treated as untrusted (TL-1.4).
 """
 
+import json
 import re
 import time
 import urllib.parse
@@ -67,6 +68,9 @@ def _get(session, url: str, params: dict | None = None) -> dict:
             raise connected.NotConnected("Google rejected the connected account's token")
         if r.status_code in (403, 404):
             reason = _google_reason(r)
+            if "insufficient authentication scopes" in reason.lower():
+                raise connected.NotConnected("the connected Google account hasn't granted this access yet; connect "
+                                             "Google again and approve it (CA-1.6)")
             if "has not been used in project" in reason or "is disabled" in reason:
                 raise ToolError("the Google Sheets API isn't enabled for autotab-lite's OAuth client project")
             raise ToolError(f"Google Sheets returned HTTP {r.status_code}: the sheet doesn't exist or isn't shared "
@@ -75,6 +79,34 @@ def _get(session, url: str, params: dict | None = None) -> dict:
             raise ToolError(f"Google Sheets returned HTTP {r.status_code}")
         return r.json()
     raise ToolError("Google Sheets kept returning errors")
+
+
+def _put(session, url: str, params: dict, body: dict) -> dict:
+    """A write is never retried (TL-1.6): a repeat could write twice."""
+    r = session.put(url, params=params, json=body, timeout=20)
+    if r.status_code == 401:
+        raise connected.NotConnected("Google rejected the connected account's token")
+    if not r.ok:
+        reason = _google_reason(r)
+        if "insufficient authentication scopes" in reason.lower():
+            raise connected.NotConnected("the connected Google account hasn't granted write access to Sheets; "
+                                         "connect Google again and approve it (CA-1.6)")
+        raise ToolError(f"Google Sheets returned HTTP {r.status_code}: {reason[:200]}")
+    return r.json()
+
+
+def _values_arg(raw) -> list[list]:
+    rows = json.loads(raw) if isinstance(raw, str) else raw
+    if not (isinstance(rows, list) and rows and all(isinstance(r, list) for r in rows)):
+        raise ToolError("values must be a list of rows, e.g. [[\"Total\", 120.5]]")
+    return rows
+
+
+def _same(written, read_back) -> bool:
+    try:
+        return float(written) == float(read_back)
+    except (TypeError, ValueError):
+        return str(written).strip() == str(read_back).strip()
 
 
 def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str | None) -> dict:
@@ -94,4 +126,24 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
         data = _get(session, f"{SHEETS}/{sid}/values/{urllib.parse.quote(args['range'], safe='')}",
                     {"valueRenderOption": "FORMATTED_VALUE"})
         return {"range": data.get("range"), "values": data.get("values", [])}
+    if operation == "update_range":
+        return _update_range(session, sid, args["range"], _values_arg(args["values"]))
     raise ToolError(f"'{operation}' is not an operation of Google Sheets")
+
+
+def _update_range(session, sid: str, rng: str, rows: list[list]) -> dict:
+    """TL-1.5: writes only into empty cells, then reads back what was written. Formulas (text starting "=") are
+    entered as the sheet's own formulas, so the sheet computes them; the read-back compares the formula text."""
+    url = f"{SHEETS}/{sid}/values/{urllib.parse.quote(rng, safe='')}"
+    current = _get(session, url, {"valueRenderOption": "FORMULA"}).get("values", [])
+    if any(str(c).strip() for row in current for c in row):
+        raise ToolError(f"{rng} isn't empty; writes never overwrite existing cells")
+    data = _put(session, url, {"valueInputOption": "USER_ENTERED"}, {"range": rng, "values": rows})
+    back = _get(session, url, {"valueRenderOption": "FORMULA"}).get("values", [])
+    for i, row in enumerate(rows):
+        for j, want in enumerate(row):
+            got = back[i][j] if i < len(back) and j < len(back[i]) else ""
+            if str(want) != "" and not _same(want, got):
+                raise ToolError(f"read-back of {rng} doesn't match what was written (row {i + 1}, column {j + 1})")
+    shown = _get(session, url, {"valueRenderOption": "FORMATTED_VALUE"}).get("values", [])
+    return {"range": data.get("updatedRange", rng), "cells_written": data.get("updatedCells"), "values": shown}

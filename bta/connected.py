@@ -14,6 +14,8 @@ from bta.config import ROOT, Agent, settings
 GOOGLE_SCOPES = {  # CA-1.2: only what's in use
     "gmail": "https://www.googleapis.com/auth/gmail.readonly",
     "sheets": "https://www.googleapis.com/auth/spreadsheets.readonly",
+    # TL-1.5 / CA-1.6: for write operations. Sheets has no narrower write scope for existing files.
+    "sheets_write": "https://www.googleapis.com/auth/spreadsheets",
 }
 
 
@@ -92,7 +94,8 @@ def save_google(agent: Agent, token: dict, entered_by: str) -> dict:
 def _session_from(token: dict):
     from google.auth.transport.requests import AuthorizedSession
     from google.oauth2.credentials import Credentials
-    return AuthorizedSession(Credentials.from_authorized_user_info(token, list(GOOGLE_SCOPES.values())))
+    # The token's own granted scopes: a scope added since the customer connected (CA-1.6) isn't requested on refresh
+    return AuthorizedSession(Credentials.from_authorized_user_info(token))
 
 
 def _google_address(token: dict) -> str:

@@ -48,6 +48,14 @@ Follow the phases in 07-evaluation-and-rollout:
 Don't start UI work until the Phase 2 eval results beat the baseline.
 
 ## Engineering rules
+- **This is a general platform, not one customer's workflow.** Code, tests and comments in `bta/`, `sandbox/` and
+  `tests/` never depend on a specific customer, real site or task (Apartments.com, DTE, a utility split). Those live
+  only in config: site and service profiles, roles, and business knowledge (doc 11).
+  - When a real site reveals a problem, fix the general behavior (e.g. "an invisible captcha isn't a blocker"), and
+    test it on the sandbox sites with neutral fake data.
+  - Real sites and customer workflows are checked by live runs and eval cases, not by unit tests.
+  - Unit tests check platform guarantees (a write never overwrites, a secret never reaches a prompt), with opaque
+    values. They don't model a customer's data: no fake units, bills or formulas.
 - Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
 - Each P0 requirement gets at least one test. Each eval case in EV-1, EV-2, EV-2a, and EV-2b is runnable from the CLI.
 - Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.
