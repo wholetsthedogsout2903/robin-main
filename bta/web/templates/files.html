@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Files{% endblock %}
+{% block body %}
+<h1>Files</h1>
+<p class="muted">The file store (FS-1). Add files with <code>bta files add</code>. "Place fields" makes a fillable copy of a
+flat PDF; the original is never changed.</p>
+<table><tr><th>Name</th><th>Origin</th><th>Run</th><th>Added</th><th></th></tr>
+{% for f in files %}<tr><td><a href="/files/{{ f.id }}">{{ f.name }}</a></td>
+<td>{{ f.origin.kind if f.origin else '' }}{% if f.origin and f.origin.get('from') %} (from {{ f.origin['from'] }}){% endif %}</td>
+<td>{% if f.run_id %}<a href="/runs/{{ f.run_id }}">{{ f.run_id }}</a>{% endif %}</td><td>{{ f.created_at }}</td>
+<td>{% if user.role in ('manager', 'admin') %}<a href="/files/{{ f.id }}/fields">Place fields</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No files yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

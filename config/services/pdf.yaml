@@ -2,12 +2,14 @@
 # change their input file; add_fields and fill_fields write a new file (PDF-1.1). Bump `version` on every change.
 id: pdf
 name: PDF
-version: 2   # v2: notes say how to refer to a new file and to field names. v1: first
+version: 3   # v3: copy_fields (a template's fields onto a new copy). v2: notes say how to refer to a new file and to field names. v1: first
 provider: local
 automation_status: approved        # pypdf, BSD license; runs in-process
 notes: |
   Files are referred to by their name in the file store. Positions are [x1, y1, x2, y2] in points (1/72 inch) from
-  the page's bottom-left corner; a US Letter page is 612 x 792. In a plan, add_fields and fill_fields output one row
+  the page's bottom-left corner; a US Letter page is 612 x 792. A flat PDF gets its fields from a template: a stored
+  copy of the same document whose fields a person placed in the field editor; copy_fields puts them on the new copy,
+  so prefer it to guessing positions with add_fields. In a plan, add_fields, copy_fields and fill_fields output one row
   with the new file's name ("file"); a later subtask uses it as {{subtask:<i>.file}}. The planner is told each stored
   PDF's field names; fill_fields stops if a name doesn't exist, so use the names given rather than asking.
 operations:
@@ -24,6 +26,11 @@ operations:
       fields: >-
         JSON list: [{"name": "...", "type": "text" | "checkbox", "page": 1, "position": [x1, y1, x2, y2],
         "label": "optional tooltip"}]
+  copy_fields:
+    action_type: edit
+    args:
+      file: "file name in the file store (a flat copy of the document)"
+      fields_from: "file name of the template: the same document with its fields placed"
   fill_fields:
     action_type: edit
     args:

@@ -57,9 +57,18 @@ def add(customer_id: str, source: str, name: str | None, added_by: str) -> dict:
     return _save(customer_id, name, src.read_bytes(), {"kind": "added", "by": added_by}, None, None)
 
 
-def save_output(customer_id: str, name: str, data: bytes, run_id: str | None, subtask: int | None) -> dict:
+def add_edited(customer_id: str, name: str, data: bytes, source: dict, by: str) -> dict:
+    """PDF-1.7: a copy a person made in the field editor, under a new name. Its source is never changed."""
+    name = name.strip()
+    if find(customer_id, name):
+        raise FileError(f"the store already has a file named '{name}'; save it under another name")
+    return _save(customer_id, name, data, {"kind": "fields placed", "by": by, "from": source["name"]}, None, None)
+
+
+def save_output(customer_id: str, name: str, data: bytes, run_id: str | None, subtask: int | None,
+                origin: dict | None = None) -> dict:
     """FS-1.2: a file a run produced, recording the run and subtask."""
-    return _save(customer_id, _unique(customer_id, name), data, {"kind": "run output"}, run_id, subtask)
+    return _save(customer_id, _unique(customer_id, name), data, origin or {"kind": "run output"}, run_id, subtask)
 
 
 def get(file_id: str) -> dict | None:

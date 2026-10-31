@@ -9,8 +9,8 @@ inbox for a verification code. For these, the **customer connects an account onc
 screen (OAuth), and the agent works with that grant. Nobody types the account's password into this product, and the
 customer can revoke the grant at any time from the provider.
 
-The first provider is **Google**: the Gmail API (read-only) for the email channel, and the Google Sheets API for the
-tools capability.
+The first provider is **Google**: the Gmail API (read-only) for the email channel, and the Google Sheets and Google
+Drive APIs for the tools capability.
 
 Some services need no account at all: **local services** run in-process on the customer's own data. The first two are
 **PDF** (form fields and text, on files in the customer's file store) and **business knowledge** (doc 11).
@@ -19,7 +19,7 @@ Some services need no account at all: **local services** run in-process on the c
 | ID | Requirement | Priority |
 |---|---|---|
 | CA-1.1 | A customer connects a provider account through the provider's OAuth consent screen, as a setup step (admin CLI now; Credentials and channels screen later). Never through a prompt | P0 |
-| CA-1.2 | Only the scopes in use are requested: `gmail.readonly` for the email channel, and Sheets scopes for the Sheets operations in use (read-only until a write operation is enabled) | P0 |
+| CA-1.2 | Only the scopes in use are requested: `gmail.readonly` for the email channel, Sheets scopes for the Sheets operations in use (read-only until a write operation is enabled), and `drive.readonly` for the Drive operations | P0 |
 | CA-1.3 | Tokens are kept in the secrets store, keyed by customer and provider, encrypted, never displayed; every use is audit-logged without the value (as CR-2) | P0 |
 | CA-1.4 | A connected account has a status (connected, failing, revoked) and a check that confirms access and shows the account's address, without reading content (as CH-1.5) | P0 |
 | CA-1.5 | When a token stops working (revoked, expired), the run stops with a report, the manager is notified, and the status becomes failing. The agent never asks for the password | P0 |
@@ -45,6 +45,23 @@ Some services need no account at all: **local services** run in-process on the c
 | `list_sheets` | read | spreadsheet | P0 |
 | `append_rows` / `update_range` | edit | spreadsheet, range, rows | P0 when step 5 of the utility task writes to the sheet |
 
+## Google Drive operations
+Drive is a source of documents: the agent finds a file and copies it into the file store, where the PDF operations
+work on it. Nothing on Drive is changed. `drive.readonly` is a restricted scope: Google must verify the app before
+customers can grant it (OQ-10).
+
+| Operation | Action type | Arguments | Result |
+|---|---|---|---|
+| `find_files` | read | name (all or part) | PDFs and Google Docs whose names contain it, newest first: id, name, type, modified time |
+| `download` | read | file (exact name, link, or id) | The file's name in the file store |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| DR-1.1 | Drive operations use the connected Google account with `drive.readonly` only. A missing scope stops the run with a report asking for a new consent (CA-1.6) | P0 |
+| DR-1.2 | `download` takes an exact name, a link or an id. A name that matches no file, or more than one, stops the subtask (as FS-1.3). Only PDFs and Google Docs; a Google Doc is exported as a PDF (FS-1.4) | P0 |
+| DR-1.3 | A downloaded file is a new file in the store, recording the run, subtask and Drive file id. A name already in the store gets a new name; nothing is overwritten (FS-1.2) | P0 |
+| DR-1.4 | Uploading or changing files on Drive | P1 |
+
 ## PDF operations
 PDFs are processed by **pypdf** (BSD license, pure Python, no service to buy or run). PyMuPDF does more but is AGPL,
 which would need a commercial license (procurement) for a customer-facing product.
@@ -54,6 +71,7 @@ which would need a commercial license (procurement) for a customer-facing produc
 | `list_fields` | read | file | Each form field: name, type (text, checkbox, choice), value, page, position |
 | `extract_text` | read | file, pages (optional) | Text per page, for code to read values from (e.g. a bill's amounts) |
 | `add_fields` | edit | file, fields (name, type, page, position as `[x1, y1, x2, y2]` in points from the bottom left, optional label) | A new file with the fields added |
+| `copy_fields` | edit | file, fields_from (a template: the same document with its fields placed) | A new file with the template's fields |
 | `fill_fields` | edit | file, values (field name → value) | A new file with the values filled |
 
 | ID | Requirement | Priority |
@@ -64,12 +82,14 @@ which would need a commercial license (procurement) for a customer-facing produc
 | PDF-1.4 | PDF content (text, field names, existing values) is untrusted data (GA-3.4) | P0 |
 | PDF-1.5 | Fields whose names look like passwords, card numbers or government IDs are sensitive (GA-3.6): their values never go to a model and are masked in logs | P0 |
 | PDF-1.6 | Signatures, flattening, encrypted PDFs, and downloading PDFs from sites | P1 |
+| PDF-1.7 | **Field editor.** A manager or admin places fields on a stored PDF by drawing boxes on its pages and naming them (text or checkbox), like an e-signature tool. Saving writes a new file under a new name (the template); the source never changes. The same checks as `add_fields` apply (PDF-1.3) | P0 |
+| PDF-1.8 | `copy_fields` puts a template's fields, at the same pages and positions, on another copy of the same document. A different page count, or a template with no fields, stops the subtask. A flat document is filled by copying its template's fields, then `fill_fields` | P0 |
 
 ## File store
 | ID | Requirement | Priority |
 |---|---|---|
 | FS-1.1 | Each customer has a file store. Files are added as a setup step (admin CLI first), never through a prompt; a prompt refers to a file by name | P0 |
-| FS-1.2 | Files are never overwritten or deleted by a run. Files a run produces record the run and subtask, and are listed and downloadable from the run detail | P0 |
+| FS-1.2 | Files are never overwritten or deleted by a run. Files a run produces record the run and subtask, and are listed and downloadable from the run detail and the Files screen | P0 |
 | FS-1.3 | A name that matches no file, or more than one, stops the run with a report (or a question, TE-2.3a) | P0 |
 | FS-1.4 | Only PDFs up to 20 MB in the build | P0 |
 

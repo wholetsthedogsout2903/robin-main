@@ -41,6 +41,10 @@ def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
         if operation == "add_fields":
             data = add_fields(reader, _json_arg(args["fields"], list))
             return _saved(agent, f, data, "with fields", run_id, list_fields(PdfReader(io.BytesIO(data))))
+        if operation == "copy_fields":  # PDF-1.8: a template's fields onto another copy of the same document
+            template = PdfReader(io.BytesIO(files.read(files.resolve(agent.customer_id, args["fields_from"]))))
+            data = add_fields(reader, template_fields(template, len(reader.pages)))
+            return _saved(agent, f, data, "with fields", run_id, list_fields(PdfReader(io.BytesIO(data))))
         if operation == "fill_fields":
             values = _json_arg(args["values"], dict)
             data = fill_fields(reader, {k: str(v) for k, v in values.items()})
@@ -119,6 +123,21 @@ def extract_text(reader: PdfReader, pages: str) -> list[dict]:
     if any(not 1 <= p <= count for p in wanted):
         raise PdfError(f"the file has {count} page(s)")
     return [{"page": p, "text": reader.pages[p - 1].extract_text() or ""} for p in wanted]
+
+
+def template_fields(template: PdfReader, pages: int) -> list[dict]:
+    """PDF-1.8: the template's fields as add_fields specs. Its pages must match the target's."""
+    if len(template.pages) != pages:
+        raise PdfError(f"the template has {len(template.pages)} page(s) and the file has {pages}; they must be the "
+                       "same document")
+    specs = []
+    for fld in list_fields(template):
+        if fld["type"] not in ("text", "checkbox") or "position" not in fld:
+            raise PdfError(f"the template's field '{fld['name']}' can't be copied (only text and checkbox fields)")
+        specs.append({"name": fld["name"], "type": fld["type"], "page": fld["page"], "position": fld["position"]})
+    if not specs:
+        raise PdfError("the template has no fields")
+    return specs
 
 
 def _ensure_acroform(writer: PdfWriter) -> DictionaryObject:

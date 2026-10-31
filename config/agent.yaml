@@ -23,7 +23,7 @@ roles:
 - id: ops-basic
   name: Ops basic
   allowed_sites: [ledger, billing, apartments, dte]
-  allowed_services: [google_sheets, pdf]  # GA-1.9: tools capability (doc 10)
+  allowed_services: [google_sheets, google_drive, pdf]  # GA-1.9: tools capability (doc 10)
   # GA-1.10 / BK-2.7: business knowledge it may read. It never edits it (BK-3.1): no business_knowledge service.
   knowledge_collections: [property, unit, utility_account, rule, note, system]
   # GA-1.1a: per-site narrowing. DTE is read-only; Apartments.com allows one-time bills only.

@@ -13,6 +13,8 @@ from bta import business, connected
 from bta.config import Agent, Role, service_profiles
 
 SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
+DRIVE = "https://www.googleapis.com/drive/v3/files"
+_GOOGLE_DOC = "application/vnd.google-apps.document"
 
 
 class ToolError(Exception):
@@ -59,7 +61,7 @@ def _google_reason(r) -> str:
         return ""
 
 
-def _get(session, url: str, params: dict | None = None) -> dict:
+def _get(session, url: str, params: dict | None = None, what: str = "Google Sheets", raw: bool = False):
     for attempt in (1, 2, 3):  # TL-1.6: temporary errors on a read are retried twice, with backoff
         r = session.get(url, params=params, timeout=20)
         if r.status_code in (429, 500, 502, 503) and attempt < 3:
@@ -73,13 +75,13 @@ def _get(session, url: str, params: dict | None = None) -> dict:
                 raise connected.NotConnected("the connected Google account hasn't granted this access yet; connect "
                                              "Google again and approve it (CA-1.6)")
             if "has not been used in project" in reason or "is disabled" in reason:
-                raise ToolError("the Google Sheets API isn't enabled for autotab-lite's OAuth client project")
-            raise ToolError(f"Google Sheets returned HTTP {r.status_code}: the sheet doesn't exist or isn't shared "
+                raise ToolError(f"the {what} API isn't enabled for autotab-lite's OAuth client project")
+            raise ToolError(f"{what} returned HTTP {r.status_code}: the file doesn't exist or isn't shared "
                             "with the connected account")
         if not r.ok:
-            raise ToolError(f"Google Sheets returned HTTP {r.status_code}")
-        return r.json()
-    raise ToolError("Google Sheets kept returning errors")
+            raise ToolError(f"{what} returned HTTP {r.status_code}")
+        return r.content if raw else r.json()
+    raise ToolError(f"{what} kept returning errors")
 
 
 def _put(session, url: str, params: dict, body: dict) -> dict:
@@ -127,6 +129,8 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
     if service_id == "pdf":
         from bta import pdf
         return pdf.run(agent, operation, args, run_id)
+    if service_id == "google_drive":
+        return _drive(agent, operation, args, run_id)
     if service_id != "google_sheets":
         raise ToolError(f"service '{service_id}' isn't supported")  # P1 (interface)
     session = connected.google_session(agent, run_id)
@@ -163,6 +167,57 @@ def _update_range(session, sid: str, rng: str, rows: list[list]) -> dict:
         raise ToolError(f"read-back of {rng} doesn't match what was written")
     shown = _get(session, url, {"valueRenderOption": "FORMATTED_VALUE"}).get("values", [])
     return {"range": data.get("updatedRange", rng), "cells_written": data.get("updatedCells"), "values": shown}
+
+
+# --- Google Drive (doc 10): find a file and copy it into the file store. Read-only on Drive ------------------------
+
+def _drive_query(name: str, exact: bool) -> str:
+    escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+    return (f"name {'=' if exact else 'contains'} '{escaped}' and trashed = false and "
+            f"(mimeType = 'application/pdf' or mimeType = '{_GOOGLE_DOC}')")  # FS-1.4: PDFs (Docs export as PDF)
+
+
+def _drive_find(session, name: str, exact: bool) -> list[dict]:
+    data = _get(session, DRIVE, {"q": _drive_query(name, exact), "fields": "files(id,name,mimeType,modifiedTime)",
+                                 "orderBy": "modifiedTime desc", "pageSize": 20}, "Google Drive")
+    return data.get("files", [])
+
+
+def _drive_file(session, ref: str) -> dict:
+    """DR-1.2: a Drive URL or id, or a name that matches exactly one file (as FS-1.3)."""
+    m = re.search(r"/d/([A-Za-z0-9_-]{20,})", ref) or re.search(r"[?&]id=([A-Za-z0-9_-]{20,})", ref)
+    if m or re.fullmatch(r"[A-Za-z0-9_-]{25,}", ref.strip()):
+        fid = m.group(1) if m else ref.strip()
+        return _get(session, f"{DRIVE}/{fid}", {"fields": "id,name,mimeType,modifiedTime"}, "Google Drive")
+    found = _drive_find(session, ref.strip(), exact=True)
+    if len(found) != 1:
+        raise ToolError(f"no PDF or Google Doc named '{ref}' in Google Drive" if not found
+                        else f"{len(found)} files in Google Drive are named '{ref}'; give its link instead")
+    return found[0]
+
+
+def _drive(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
+    from bta import files
+    session = connected.google_session(agent, run_id)
+    if operation == "find_files":
+        return {"files": _drive_find(session, args["name"], exact=False)}
+    if operation == "download":
+        f = _drive_file(session, args["file"])
+        if f.get("mimeType") == _GOOGLE_DOC:  # a Google Doc is exported as a PDF
+            data = _get(session, f"{DRIVE}/{f['id']}/export", {"mimeType": "application/pdf"}, "Google Drive", raw=True)
+            name = f["name"] + ".pdf"
+        elif f.get("mimeType") == "application/pdf":
+            data = _get(session, f"{DRIVE}/{f['id']}", {"alt": "media"}, "Google Drive", raw=True)
+            name = f["name"] if f["name"].lower().endswith(".pdf") else f["name"] + ".pdf"
+        else:
+            raise ToolError(f"'{f['name']}' isn't a PDF or a Google Doc (FS-1.4)")
+        try:  # DR-1.3: a new file in the store, never over an existing one (FS-1.2)
+            out = files.save_output(agent.customer_id, name, data, run_id, None,
+                                    {"kind": "downloaded", "from": "google_drive", "drive_id": f["id"]})
+        except files.FileError as e:
+            raise ToolError(str(e))
+        return {"file": out["name"], "from": f"Google Drive: {f['name']}", "modified": f.get("modifiedTime")}
+    raise ToolError(f"'{operation}' is not an operation of Google Drive")
 
 
 # --- business knowledge (doc 11), a local service -----------------------------------------------------------------

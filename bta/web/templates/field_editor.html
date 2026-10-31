@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Place fields{% endblock %}
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+.pg{position:relative;display:inline-block;border:1px solid #ccc;margin:8px 0;cursor:crosshair}
+.pg canvas{display:block} .box{position:absolute;border:2px solid #06c;background:rgba(0,102,204,.12);font-size:11px;
+overflow:hidden;white-space:nowrap} .box.old{border-color:#999;background:rgba(0,0,0,.06);pointer-events:none}
+.box button{position:absolute;right:0;top:0;padding:0 3px;font-size:10px} .bar{position:sticky;top:0;background:#fff;
+padding:.5em 0;border-bottom:1px solid #ddd;z-index:5}
+</style>
+{% endblock %}
+{% block body %}
+<h1>Place fields: {{ f.name }}</h1>
+<div class="bar">
+  Drag on a page to draw a field. New field type:
+  <select id="ftype"><option value="text">text</option><option value="checkbox">checkbox</option></select>
+  &nbsp; Save as <input id="outname" size="40" value="{{ suggested }}">
+  <button id="save">Save copy with fields</button> <span id="msg"></span>
+  <div class="muted">Grey boxes are fields already in the file. Fields: <span id="list">none yet</span></div>
+</div>
+<div id="pages"></div>
+<script>
+const FILE_URL = "/files/{{ f.id }}", SAVE_URL = "/files/{{ f.id }}/fields";
+const EXISTING = {{ existing | tojson }};
+const fields = [];   // {name, type, page, position: [x1, y1, x2, y2] in PDF points}
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+function place(el, r) { Object.assign(el.style, {left: r[0] + "px", top: r[1] + "px", width: (r[2] - r[0]) + "px",
+                                                 height: (r[3] - r[1]) + "px"}); }
+function showList() {
+  document.getElementById("list").textContent = fields.length ?
+    fields.map(f => `${f.name} (${f.type}, p${f.page})`).join(", ") : "none yet";
+}
+
+async function load() {
+  const doc = await pdfjsLib.getDocument(FILE_URL).promise;
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n), vp = page.getViewport({scale: 1.5});
+    const wrap = document.createElement("div"); wrap.className = "pg";
+    const canvas = document.createElement("canvas"); canvas.width = vp.width; canvas.height = vp.height;
+    wrap.appendChild(canvas); document.getElementById("pages").appendChild(wrap);
+    document.getElementById("pages").appendChild(document.createElement("br"));
+    await page.render({canvasContext: canvas.getContext("2d"), viewport: vp}).promise;
+    for (const e of EXISTING.filter(e => e.page === n && e.position)) {
+      const b = document.createElement("div"); b.className = "box old"; b.textContent = e.name;
+      const r = vp.convertToViewportRectangle(e.position);
+      place(b, [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])]);
+      wrap.appendChild(b);
+    }
+    let start = null, box = null;
+    const at = ev => { const b = wrap.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+    wrap.addEventListener("mousedown", ev => {
+      if (ev.target.tagName === "BUTTON") return;
+      start = at(ev); box = document.createElement("div"); box.className = "box"; wrap.appendChild(box);
+      place(box, [...start, ...start]); ev.preventDefault();
+    });
+    wrap.addEventListener("mousemove", ev => {
+      if (!start) return; const p = at(ev);
+      place(box, [Math.min(start[0], p[0]), Math.min(start[1], p[1]), Math.max(start[0], p[0]), Math.max(start[1], p[1])]);
+    });
+    wrap.addEventListener("mouseup", ev => {
+      if (!start) return; const p = at(ev), s = start; start = null;
+      const r = [Math.min(s[0], p[0]), Math.min(s[1], p[1]), Math.max(s[0], p[0]), Math.max(s[1], p[1])];
+      const name = (r[2] - r[0] > 4 && r[3] - r[1] > 4) ? (prompt("Field name (e.g. Tenant name, Start date)") || "").trim() : "";
+      if (!name || fields.concat(EXISTING).some(f => f.name === name)) {
+        if (name) alert(`There's already a field named "${name}".`);
+        box.remove(); return;
+      }
+      const a = vp.convertToPdfPoint(r[0], r[3]), b = vp.convertToPdfPoint(r[2], r[1]);
+      const pos = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]
+        .map(v => Math.round(v * 10) / 10);
+      const field = {name, type: document.getElementById("ftype").value, page: n, position: pos};
+      fields.push(field);
+      box.textContent = `${name} (${field.type})`;
+      const x = document.createElement("button"); x.textContent = "×"; x.title = "Remove";
+      x.onclick = () => { fields.splice(fields.indexOf(field), 1); box.remove(); showList(); };
+      box.appendChild(x); showList();
+    });
+  }
+}
+
+document.getElementById("save").onclick = async () => {
+  const msg = document.getElementById("msg");
+  const r = await fetch(SAVE_URL, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({name: document.getElementById("outname").value, fields})});
+  const out = await r.json();
+  if (r.ok) { msg.className = "ok"; msg.innerHTML = ""; msg.append("Saved as ");
+              const a = document.createElement("a"); a.href = "/files/" + out.id; a.textContent = out.name; msg.append(a); }
+  else { msg.className = "error"; msg.textContent = out.error || "Couldn't save"; }
+};
+load().catch(e => { document.getElementById("msg").textContent = "Couldn't open the PDF: " + e; });
+</script>
+{% endblock %}

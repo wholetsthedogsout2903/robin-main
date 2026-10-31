@@ -161,3 +161,19 @@ along with the GA-1.3 defaults. Change this per role.
 - The Business tab shipped with the CLI: records, open proposals, and change sets with apply, reject and undo.
 - GA-3.2: a link to a real address whose label matches only the general "submit" words (add, create, save…) is a
   read, since following it only opens a page. Delete, pay, publish and send words on a link still classify as those.
+
+## Lease workflow (2026-10-31): Drive, field editor, copy_fields
+- The lease is a flat PDF on Google Drive. Rather than let the planner guess field positions, a person places them
+  once in the field editor (PDF-1.7), saving a template; each run downloads a fresh copy (DR-1.x), copies the
+  template's fields onto it (PDF-1.8), and fills them.
+- Drive is read-only (`drive.readonly`); `drive.file` would only see files the app created or was handed, which
+  doesn't cover "the lease in Drive".
+- The field editor renders pages with pdf.js (cdnjs, 3.11.174) in the browser; positions are converted to PDF points
+  by pdf.js's own viewport, so rotated or offset pages place correctly. Managers and admins only, like adding files.
+- The field editor's save is a setup step (as FS-1.1), not a run: its file records who placed the fields and from
+  which file, with no run id.
+- Apartments.com: the Applications tab is read-only by the profile's GA-3.3a rule (approve and decline aren't named
+  controls). Markers for "approve" weren't added: markers match by substring, so a row reading "Approved" would be
+  blocked too.
+- TODO(OQ-12): applicant details (personal information) pass through the run's events, screenshots and report like
+  any page text. Masking them is left until OQ-12 is answered; the user chose to focus on the workflow first.

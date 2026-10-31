@@ -16,6 +16,8 @@ GOOGLE_SCOPES = {  # CA-1.2: only what's in use
     "sheets": "https://www.googleapis.com/auth/spreadsheets.readonly",
     # TL-1.5 / CA-1.6: for write operations. Sheets has no narrower write scope for existing files.
     "sheets_write": "https://www.googleapis.com/auth/spreadsheets",
+    # DR-1.1: find and download files. Restricted scope: needs Google's verification before customers (OQ-10).
+    "drive_read": "https://www.googleapis.com/auth/drive.readonly",
 }
 
 

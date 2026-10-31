@@ -13,7 +13,7 @@ label{display:block;margin-top:.6em}
 </style></head><body>
 {% if user %}<nav>
 <a href="/">New task</a><a href="/runs">Run history</a><a href="/credentials">Credentials</a>
-<a href="/knowledge">Knowledge</a>{% if user.role == 'admin' %}<a href="/admin">Admin</a>{% endif %}
+<a href="/knowledge">Knowledge</a><a href="/files">Files</a>{% if user.role == 'admin' %}<a href="/admin">Admin</a>{% endif %}
 <a href="/notifications">Notifications{% if unread %} ({{ unread }}){% endif %}</a>
 <span class="muted">{{ user.name }} · {{ user.role }}</span>
 <form method="post" action="/logout"><button>Sign out</button></form>

@@ -121,3 +121,46 @@ def test_FS_1_2_TE_3_8_a_run_adds_then_fills_and_the_files_record_it(store, fake
     assert r["report"]["files"] == [f["name"] for f in made]
     final = files.resolve(store.customer_id, made[1]["name"])
     assert PdfReader(io.BytesIO(files.read(final))).get_fields()["Amount"]["/V"] == "1.00"
+
+
+def test_PDF_1_8_copy_fields_puts_a_templates_fields_on_a_flat_copy(store, tmp_path):
+    template = op(store, "add_fields", file="form.pdf", fields=FIELDS)["file"]
+    files.add(store.customer_id, make_pdf(tmp_path / "copy.pdf", "Form A"), None, "admin")
+    out = op(store, "copy_fields", file="copy.pdf", fields_from=template)
+    assert [(f["name"], f["page"], f["position"]) for f in out["fields"]] == \
+        [(f["name"], f["page"], f["position"]) for f in FIELDS]
+    w = PdfWriter()
+    w.add_blank_page(612, 792)
+    w.add_blank_page(612, 792)
+    w.write(str(tmp_path / "two.pdf"))
+    files.add(store.customer_id, str(tmp_path / "two.pdf"), None, "admin")
+    with pytest.raises(tools.ToolError, match="same document"):
+        op(store, "copy_fields", file="two.pdf", fields_from=template)
+    with pytest.raises(tools.ToolError, match="no fields"):
+        op(store, "copy_fields", file="copy.pdf", fields_from="form.pdf")
+
+
+def test_PDF_1_7_the_field_editor_saves_a_new_copy_and_only_managers_use_it(store):
+    from tests.test_security import client as _client, login  # noqa: F401
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    source = files.resolve(store.customer_id, "form.pdf")
+    before = files.read(source)
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        assert c.get(f"/files/{source['id']}/fields").status_code == 403
+        login(c, "mgr", "dev-mgr")
+        assert "form.pdf" in c.get("/files").text
+        assert "pdf.min.js" in c.get(f"/files/{source['id']}/fields").text
+        r = c.post(f"/files/{source['id']}/fields", json={"name": "form (template).pdf", "fields": FIELDS})
+        assert r.status_code == 200 and r.json()["name"] == "form (template).pdf"
+        again = c.post(f"/files/{source['id']}/fields", json={"name": "form (template).pdf", "fields": FIELDS})
+        assert again.status_code == 400 and "already has a file" in again.json()["error"]
+        outside = c.post(f"/files/{source['id']}/fields",
+                         json={"name": "x.pdf", "fields": [{**FIELDS[0], "position": [500, 700, 700, 720]}]})
+        assert outside.status_code == 400 and "outside the page" in outside.json()["error"]
+    made = files.resolve(store.customer_id, "form (template).pdf")
+    assert made["origin"] == {"kind": "fields placed", "by": "mgr", "from": "form.pdf"}
+    assert [f["name"] for f in op(store, "list_fields", file=made["name"])["fields"]] == ["Amount", "Agree"]
+    assert files.read(source) == before  # PDF-1.1

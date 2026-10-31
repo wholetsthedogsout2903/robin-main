@@ -1,0 +1,21 @@
+# SP-1.6 / TL-1.1: service profile for the tools capability (doc 10). Read-only on Drive: a downloaded file becomes a
+# new file in the customer's file store (DR-1.3). Bump `version` on every change (SP-1.3).
+id: google_drive
+name: Google Drive
+version: 1   # v1: find_files, download
+provider: google                   # uses the customer's connected Google account (doc 10)
+automation_status: approved        # Google's API, used as documented
+notes: |
+  Only PDFs and Google Docs are found and downloaded; a Google Doc is saved as a PDF. download takes the file's
+  exact name, its link, or its id, and copies it into the file store under its Drive name (a new name if the store
+  already has one). In a plan, download outputs one row with the stored file's name ("file"); a later subtask uses it
+  as {{subtask:<i>.file}}.
+operations:
+  find_files:
+    action_type: read
+    scope: drive_read
+    args: {name: "all or part of the file's name"}
+  download:
+    action_type: read              # nothing on Drive changes; the copy is a new file in the store (FS-1.2)
+    scope: drive_read
+    args: {file: "the file's exact name in Drive, its link, or its id"}

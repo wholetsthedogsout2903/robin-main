@@ -12,8 +12,8 @@ SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0
 
 
 class FakeResponse:
-    def __init__(self, status, body):
-        self.status_code, self._body, self.ok = status, body, 200 <= status < 300
+    def __init__(self, status, body, content=b""):
+        self.status_code, self._body, self.ok, self.content = status, body, 200 <= status < 300, content
 
     def json(self):
         return self._body
@@ -152,3 +152,56 @@ def test_TL_1_5_TL_1_6_writes_never_overwrite_or_retry_and_are_read_back(google)
     with pytest.raises(tools.ToolError):
         tools.run(agent, "google_sheets", "update_range", args, None)
     assert len(google[0].calls) == 2  # the failed write wasn't retried
+
+
+# --- Google Drive (DR-1.x) ------------------------------------------------------------------------------------------
+
+DRIVE_ID = "1DrIvEfIlEiDaBcDeFgHiJkLmNoPqRsT"
+
+
+def test_DR_1_1_find_files_is_a_read_with_the_connected_account(google):
+    agent, role = agent_and_role()
+    assert tools.check(role, "google_drive", "find_files", {"name": "Form"}) == []
+    google.append(FakeSession([FakeResponse(200, {"files": [{"id": DRIVE_ID, "name": "Form A.pdf",
+                                                             "mimeType": "application/pdf"}]})]))
+    out = tools.run(agent, "google_drive", "find_files", {"name": "Form's"}, None)
+    assert out["files"][0]["name"] == "Form A.pdf"
+    q = google[0].calls[0][1]["q"]
+    assert "name contains 'Form\\'s'" in q and "trashed = false" in q  # the name is escaped, never query syntax
+
+
+def test_DR_1_2_DR_1_3_download_by_exact_name_copies_into_the_store_without_overwriting(google):
+    from bta import files
+    agent, _ = agent_and_role()
+    meta = {"id": DRIVE_ID, "name": "Form A.pdf", "mimeType": "application/pdf"}
+    google.append(FakeSession([FakeResponse(200, {"files": [meta]}), FakeResponse(200, {}, b"%PDF-1 one"),
+                               FakeResponse(200, {"files": [meta]}), FakeResponse(200, {}, b"%PDF-1 two")]))
+    first = tools.run(agent, "google_drive", "download", {"file": "Form A.pdf"}, "run1")
+    second = tools.run(agent, "google_drive", "download", {"file": "Form A.pdf"}, "run2")
+    assert first["file"] == "Form A.pdf" and second["file"] == "Form A (2).pdf"
+    assert google[0].calls[1][1] == {"alt": "media"}
+    stored = files.resolve(agent.customer_id, "Form A.pdf")
+    assert files.read(stored) == b"%PDF-1 one" and stored["run_id"] == "run1"
+    assert stored["origin"]["drive_id"] == DRIVE_ID
+
+
+def test_DR_1_2_a_name_must_match_one_file_and_a_google_doc_is_exported_as_pdf(google):
+    agent, _ = agent_and_role()
+    two = [{"id": DRIVE_ID, "name": "Form", "mimeType": "application/pdf"}] * 2
+    doc = {"id": DRIVE_ID, "name": "Form B", "mimeType": "application/vnd.google-apps.document"}
+    google.append(FakeSession([FakeResponse(200, {"files": []}), FakeResponse(200, {"files": two}),
+                               FakeResponse(200, doc), FakeResponse(200, {}, b"%PDF-1 doc")]))
+    with pytest.raises(tools.ToolError, match="no PDF or Google Doc named"):
+        tools.run(agent, "google_drive", "download", {"file": "Nope"}, None)
+    with pytest.raises(tools.ToolError, match="2 files in Google Drive"):
+        tools.run(agent, "google_drive", "download", {"file": "Form"}, None)
+    out = tools.run(agent, "google_drive", "download",
+                    {"file": f"https://docs.google.com/document/d/{DRIVE_ID}/edit"}, None)
+    assert out["file"] == "Form B.pdf" and google[0].calls[-1][0].endswith(f"{DRIVE_ID}/export")
+
+
+def test_DR_1_1_CA_1_6_a_missing_drive_scope_asks_for_a_new_consent(google):
+    agent, _ = agent_and_role()
+    google.append(FakeSession([FakeResponse(403, {"error": {"message": "Request had insufficient authentication scopes."}})]))
+    with pytest.raises(connected.NotConnected, match="connect Google again"):
+        tools.run(agent, "google_drive", "find_files", {"name": "x"}, None)

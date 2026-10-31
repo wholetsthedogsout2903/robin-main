@@ -21,7 +21,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from bta import business, credentials, db, files, knowledge, llm, metrics, orchestrator, questions
+from bta import business, credentials, db, files, knowledge, llm, metrics, orchestrator, pdf, questions
 from bta.auth import can_view_run, check_password
 from bta.config import BUILT_CHANNELS, agent_and_role, agents, config_file_text, settings, site_profiles, users
 from bta.knowledge import FormulaError, FormulaSpec, KnowledgeRejected
@@ -235,6 +235,50 @@ def download_file(request: Request, file_id: str):
     if f["run_id"]:
         _run_or_404(f["run_id"], user)
     return FileResponse(f["path"], media_type="application/pdf", filename=f["name"])
+
+
+@app.get("/files", response_class=HTMLResponse)
+def file_list(request: Request):
+    """FS-1.2 / PDF-1.7: the customer's stored files, each with the field editor."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    return render(request, "files.html", user, files=list(reversed(files.listing(agent.customer_id))))
+
+
+def _stored_pdf(file_id: str) -> dict:
+    f = files.get(file_id)
+    if f is None or f["customer_id"] != agent_and_role()[0].customer_id:
+        raise HTTPException(status_code=404)
+    return f
+
+
+@app.get("/files/{file_id}/fields", response_class=HTMLResponse)
+def field_editor(request: Request, file_id: str):
+    """PDF-1.7: place fields on a flat PDF by drawing boxes on its pages, like an e-signature tool."""
+    user = require(request, "manager", "admin")
+    f = _stored_pdf(file_id)
+    existing = pdf.list_fields(pdf.PdfReader(io.BytesIO(files.read(f))))
+    stem = f["name"][:-4] if f["name"].lower().endswith(".pdf") else f["name"]
+    return render(request, "field_editor.html", user, f=f, existing=existing, suggested=f"{stem} (template).pdf")
+
+
+@app.post("/files/{file_id}/fields")
+async def save_fields(request: Request, file_id: str):
+    """PDF-1.7: the placed fields are written to a new file; the source is never changed (PDF-1.1)."""
+    user = require(request, "manager", "admin")
+    f = _stored_pdf(file_id)
+    body = await request.json()
+    name = str(body.get("name") or "").strip()
+    try:
+        if not name.lower().endswith(".pdf"):
+            raise files.FileError("the new file's name must end in .pdf")
+        if not body.get("fields"):
+            raise files.FileError("draw at least one field first")
+        data = pdf.add_fields(pdf.PdfReader(io.BytesIO(files.read(f))), body["fields"])
+        out = files.add_edited(f["customer_id"], name, data, f, user.id)
+    except (pdf.PdfError, files.FileError) as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return JSONResponse({"id": out["id"], "name": out["name"]})
 
 
 @app.post("/runs/{run_id}/resume")
