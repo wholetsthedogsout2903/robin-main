@@ -268,7 +268,9 @@ def field_editor(request: Request, file_id: str):
     f = _stored_pdf(file_id)
     existing = pdf.list_fields(pdf.PdfReader(io.BytesIO(files.read(f))))
     stem = f["name"][:-4] if f["name"].lower().endswith(".pdf") else f["name"]
-    return render(request, "field_editor.html", user, f=f, existing=existing, suggested=f"{stem} (template).pdf")
+    is_template = (f["origin"] or {}).get("kind") == "fields placed"  # a template is edited in place by default
+    return render(request, "field_editor.html", user, f=f, existing=existing,
+                  suggested=f["name"] if is_template else f"{stem} (template).pdf")
 
 
 @app.post("/files/{file_id}/fields")
@@ -283,7 +285,7 @@ async def save_fields(request: Request, file_id: str):
             raise files.FileError("the new file's name must end in .pdf")
         if not body.get("fields"):
             raise files.FileError("draw at least one field first")
-        data = pdf.add_fields(pdf.PdfReader(io.BytesIO(files.read(f))), body["fields"])
+        data = pdf.replace_fields(pdf.PdfReader(io.BytesIO(files.read(f))), body["fields"])
         out = files.add_edited(f["customer_id"], name, data, f, user.id)
     except (pdf.PdfError, files.FileError) as e:
         return JSONResponse({"error": str(e)}, status_code=400)

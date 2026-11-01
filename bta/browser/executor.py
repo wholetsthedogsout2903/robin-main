@@ -2,6 +2,7 @@
 context (TE-3.1). Every action passes through GuardedTools.act, which enforces the guardrails in doc 05."""
 
 import asyncio
+import json
 import re
 
 from browser_use import Agent
@@ -112,8 +113,10 @@ class GuardedTools(Tools):
 
         kind = {"click": "click", "input": "type", "select_dropdown": "select", "navigate": "navigate"}.get(name, name)
         c = classify(kind, text=text, tag=tag, attrs=attrs, url=params.get("url"), site=g.site)  # GA-3.2
-        if c.action_type is None:
-            return g.halt(StopRun("unclassifiable_action", c.reason))  # GA-3.3
+        if c.action_type is None:  # GA-3.3. The element's kind (never its values) helps write a site marker
+            shape = {k: ("yes" if k == "href" else str(attrs[k])[:40]) for k in ("role", "type", "href", "id", "class")
+                     if attrs.get(k)}
+            return g.halt(StopRun("unclassifiable_action", f"{c.reason} (<{tag or '?'}> {json.dumps(shape)})"))
         if c.action_type in g.forbidden:
             return g.halt(StopRun("forbidden_action", f"{_describe(name, params, text)} is a "
                                                       f"'{c.action_type}' action, which isn't allowed"))

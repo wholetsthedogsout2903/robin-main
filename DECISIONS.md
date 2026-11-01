@@ -182,3 +182,9 @@ along with the GA-1.3 defaults. Change this per role.
 - `bta/` is grouped by component (see `bta/__init__.py`): engine, browser, safety, accounts, tools, knowledge, web.
   Shared foundation (`cli`, `config`, `db`) stays at the top. Three modules were renamed by the move:
   `browser.py` → `browser/runtime.py`, `tools.py` → `tools/executor.py`, `knowledge.py` → `knowledge/user.py`.
+- PDF-1.7: a template made in the field editor is corrected by saving it under its own name, which rewrites all its
+  fields in place (a setup step, not a run, so FS-1.2 doesn't apply); the previous bytes stay on disk. A file that
+  wasn't made in the editor is never overwritten.
+- GA-3.2: a site can name script-driven links (an `<a>` with no address) by a CSS class (`link_class` marker). It
+  applies only when the general classifier finds no action word, and approve, decline, deny and reject are action
+  words, so a decision styled as a link stays blocked. A blocked element's tag and class are reported (no values).

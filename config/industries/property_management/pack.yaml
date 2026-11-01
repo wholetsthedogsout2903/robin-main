@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 1
+version: 2   # v2: glossary says where a named document lives. v1: first
 
 collections:
   property:
@@ -68,6 +68,7 @@ glossary:
   one-time charge: A single charge (bill) added to a lease, separate from recurring rent.
   recurring rent: The rent charged on a schedule by the rent portal.
   billing period: The service dates a utility bill covers, which rarely match a calendar month.
+  document: A file the business keeps, like a lease or an application form. "The <name>" of a document means the System record with purpose "documents" and that name; get it from that record's site_or_service using its location as {{record:<record name>.location}}, not by asking.
   utility account: An account with a utility provider, covering a building or a unit, identified by its account number.
 
 rule_templates:

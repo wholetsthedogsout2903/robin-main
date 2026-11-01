@@ -58,10 +58,21 @@ def add(customer_id: str, source: str, name: str | None, added_by: str) -> dict:
 
 
 def add_edited(customer_id: str, name: str, data: bytes, source: dict, by: str) -> dict:
-    """PDF-1.7: a copy a person made in the field editor, under a new name. Its source is never changed."""
+    """PDF-1.7: a copy a person made in the field editor. A new name makes a new file, and its source is never
+    changed. Saving a template made in the editor under its own name updates it in place: a setup step, not a run
+    (FS-1.2). The previous version's bytes stay on disk."""
     name = name.strip()
-    if find(customer_id, name):
+    found = find(customer_id, name)
+    if found and not (found[0]["id"] == source["id"] and (source["origin"] or {}).get("kind") == "fields placed"):
         raise FileError(f"the store already has a file named '{name}'; save it under another name")
+    if found:
+        _check(name, len(data))
+        path = _dir(customer_id) / f"{db.new_id()}.pdf"
+        path.write_bytes(data)
+        db.execute("UPDATE files SET sha256 = ?, path = ?, size = ?, origin = ?, created_at = ? WHERE id = ?",
+                   hashlib.sha256(data).hexdigest(), str(path), len(data),
+                   {**source["origin"], "by": by, "previous": source["path"]}, db.now(), source["id"])
+        return get(source["id"])
     return _save(customer_id, name, data, {"kind": "fields placed", "by": by, "from": source["name"]}, None, None)
 
 

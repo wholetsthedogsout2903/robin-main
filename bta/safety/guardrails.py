@@ -23,7 +23,7 @@ IRREVERSIBLE_TYPES = {"submit", "send", "delete", "pay", "publish"}
 _GENERAL = [
     ("delete", r"\b(delete|remove|erase|destroy|trash|void|cancel (account|subscription))\b"),
     ("pay", r"\b(pay|payment|purchase|checkout|buy|place order)\b"),
-    ("publish", r"\b(publish|go live|make public)\b"),
+    ("publish", r"\b(publish|go live|make public|approve|decline|deny|reject)\b"),  # decisions others see
     ("change_settings", r"\b(settings|preferences|configure|save changes to account)\b"),
     ("send", r"\b(send|email|e-mail|invite|share)\b"),
     ("create_draft", r"\bsave( as)? draft\b"),
@@ -52,7 +52,7 @@ def domain_allowed(url: str, domains: list[str]) -> bool:
 
 
 def _match_marker(markers, text: str, url: str | None):
-    for m in markers:
+    for m in markers:  # link_class markers are matched separately, after the general classifier
         if m.text and m.text.lower() in text.lower():
             return m
         if m.url and url and m.url in url:
@@ -97,6 +97,12 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
     if kind == "navigate":
         return Classification("read", False, "navigation")
     c = _general(text, tag, attrs, label)
+    if site and c.action_type is None and tag == "a":  # a script-driven link: the site may name its kind by class
+        classes = str(attrs.get("class", "")).split()
+        m = next((m for m in site.action_markers if m.link_class and m.link_class in classes), None)
+        if m:  # only when no action word matched, so an "Approve" link with the same class stays blocked
+            return Classification(m.action_type, m.action_type in IRREVERSIBLE_TYPES, f"site marker link class "
+                                                                                     f"'{m.link_class}'")
     if site and site.changes_need_markers and c.action_type != "read":  # GA-3.3a
         return Classification(None, False, f"'{label[:40] or tag}' would change something and isn't a known control "
                                            f"on {site.name}")

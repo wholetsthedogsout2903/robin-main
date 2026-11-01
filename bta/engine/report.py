@@ -45,7 +45,7 @@ def build(run_id: str) -> dict:
     flags = run["flags"] or {}
     done, not_done = [], []
     for s in subs:
-        label = f"Subtask {s['idx'] + 1} ({s['site_id'] or 'calculation'}): {s['goal']}"
+        label = f"Subtask {s['idx'] + 1} ({s['site_id'] or s.get('service_id') or 'calculation'}): {s['goal']}"
         if s["status"] == "completed":
             done.append(f"{label} — {len(s['output'] or [])} row(s)")
         else:

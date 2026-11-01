@@ -167,3 +167,21 @@ def test_PDF_1_7_the_field_editor_saves_a_new_copy_and_only_managers_use_it(stor
     assert made["origin"] == {"kind": "fields placed", "by": "mgr", "from": "form.pdf"}
     assert [f["name"] for f in op(store, "list_fields", file=made["name"])["fields"]] == ["Amount", "Agree"]
     assert files.read(source) == before  # PDF-1.1
+
+
+def test_PDF_1_7_a_template_is_corrected_in_place_but_its_source_never_is(store):
+    from tests.test_security import login
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    source = files.resolve(store.customer_id, "form.pdf")
+    with TestClient(web.app) as c:
+        login(c, "mgr", "dev-mgr")
+        t_id = c.post(f"/files/{source['id']}/fields", json={"name": "t.pdf", "fields": FIELDS}).json()["id"]
+        assert 'value="t.pdf"' in c.get(f"/files/{t_id}/fields").text  # a template saves over itself by default
+        fixed = [{**FIELDS[0], "name": "Total"}]  # one renamed, one removed
+        assert c.post(f"/files/{t_id}/fields", json={"name": "t.pdf", "fields": fixed}).json()["id"] == t_id
+        flat = c.post(f"/files/{source['id']}/fields", json={"name": "form.pdf", "fields": FIELDS})
+        assert flat.status_code == 400 and "already has a file" in flat.json()["error"]
+    assert [f["name"] for f in op(store, "list_fields", file="t.pdf")["fields"]] == ["Total"]
+    assert len(files.find(store.customer_id, "t.pdf")) == 1 and op(store, "list_fields", file="form.pdf")["fields"] == []

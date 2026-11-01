@@ -168,6 +168,21 @@ def test_GA_3_2_a_link_with_a_submit_word_only_opens_a_page():
     assert classify("click", text="Delete", tag="a", attrs={"href": "/charges/C-1/delete"}).action_type == "delete"
 
 
+def test_GA_3_2_a_link_class_marker_names_script_links_but_never_overrides_an_action_word():
+    from bta.config import Marker
+    billing = site_profiles()["billing"]
+    site = billing.model_copy(update={"changes_need_markers": True, "action_markers": [
+        *billing.action_markers, Marker(link_class="row-link", action_type="read")]})
+    script_link = {"class": "link row-link"}
+    assert classify("click", text="Item 7", tag="a", attrs=script_link).action_type is None  # no marker: unknown
+    assert classify("click", text="Item 7", tag="a", attrs=script_link, site=site).action_type == "read"
+    assert classify("click", text="Approve", tag="a", attrs=script_link, site=site).action_type != "read"  # blocked
+    assert classify("click", text="Approve", tag="a", attrs=script_link,
+                    site=site.model_copy(update={"changes_need_markers": False})).action_type == "publish"
+    assert classify("click", text="Item 7", tag="button", attrs=script_link, site=site).action_type is None
+    assert classify("click", text="Item 7", tag="a", attrs={"class": "row-linkish"}, site=site).action_type is None
+
+
 def test_GA_3_3_unclassifiable_action_is_treated_as_forbidden():
     c = classify("click", text="Proceed", tag="button", attrs={"type": "submit"}, site=site_profiles()["billing"])
     assert c.action_type is None

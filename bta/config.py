@@ -139,6 +139,7 @@ class VerificationConfig(BaseModel):
 class Marker(BaseModel):
     text: str | None = None
     url: str | None = None
+    link_class: str | None = None  # GA-3.2: an <a> without an address, by a class it carries (a script-driven link)
     action_type: ActionType
 
 

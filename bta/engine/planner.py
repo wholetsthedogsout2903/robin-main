@@ -111,6 +111,9 @@ Business knowledge (doc 11):
 - Resolve every business record the task refers to by its exact name from the index, and list them in
   record_refs. A subtask lists the records it needs in records (BK-2.4). The browser agent then sees those records'
   fields. Tool arguments can use a record's field as {{{{record:<exact name>.<field>}}}}.
+- You see record names, not their field values, but the values are there: when a value the task needs is a field
+  of a record in the index (a file's location, an account number), use the record (records, or
+  {{{{record:<exact name>.<field>}}}} in a tool argument). Don't ask for it; code fills it in, or stops if it's empty.
 - A rule record holds a formula: a calculate subtask can name it in formula, like a user knowledge formula.
 
 Subtasks:

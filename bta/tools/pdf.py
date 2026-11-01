@@ -230,6 +230,24 @@ def add_fields(reader: PdfReader, fields: list[dict]) -> bytes:
     return out.getvalue()
 
 
+def replace_fields(reader: PdfReader, fields: list[dict]) -> bytes:
+    """PDF-1.7: the field editor's save. Every form field is removed, then `fields` are added (PDF-1.3 checks).
+    Only text and checkbox fields can be edited, so a file with other kinds is refused rather than losing them."""
+    other = [f["name"] for f in list_fields(reader) if f["type"] not in ("text", "checkbox")]
+    if other:
+        raise PdfError(f"the file has fields the editor can't keep: {', '.join(other)}")
+    writer = PdfWriter(clone_from=reader)
+    for page in writer.pages:
+        if "/Annots" in page:
+            kept = ArrayObject([a for a in page["/Annots"].get_object() if a.get_object().get("/Subtype") != "/Widget"])
+            page[NameObject("/Annots")] = kept
+    if "/AcroForm" in writer._root_object:
+        writer._root_object["/AcroForm"].get_object()[NameObject("/Fields")] = ArrayObject()
+    out = io.BytesIO()
+    writer.write(out)
+    return add_fields(PdfReader(io.BytesIO(out.getvalue())), fields)
+
+
 def fill_fields(reader: PdfReader, values: dict[str, str]) -> bytes:
     """PDF-1.2: only existing fields; a choice value must be one of its options; values are read back."""
     current = {f["name"]: f for f in list_fields(reader)}
