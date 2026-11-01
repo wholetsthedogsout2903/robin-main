@@ -55,7 +55,7 @@ def _base_client(model: str) -> BaseChatModel:
         return _client_factory(model)
     m = settings().models
     return ChatGoogle(model=model, vertexai=True, project=m.project, location=m.location, temperature=0,
-                      thinking_level=m.thinking_level)
+                      thinking_level=m.thinking_level, max_output_tokens=m.max_output_tokens)
 
 
 @dataclass

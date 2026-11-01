@@ -130,6 +130,17 @@ def by_id(records: list[dict]) -> dict[str, dict]:
 
 # --- what a run sees (BK-2.1, BK-2.4, BK-4.3) -------------------------------------------------------------------
 
+def _with_template_examples(spec):
+    """A formula copied from one of the pack's rule templates gets the template's examples when it has none."""
+    if spec.example_inputs:
+        return spec
+    for t in industry_pack().rule_templates:
+        f = knowledge.FormulaSpec(**t.formula)
+        if f.expression == spec.expression and [i.name for i in f.inputs] == [i.name for i in spec.inputs]:
+            return spec.model_copy(update={"example_inputs": f.example_inputs})
+    return spec
+
+
 def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -> list[str]:
     """BK-4.3: business knowledge is data, not permission. Text that tries to grant actions, add sites or change
     limits makes the record ignored by the run, and flagged. The same check as user knowledge (UK-3.3)."""
@@ -138,7 +149,8 @@ def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -
 
 
 def planner_index(records: list[dict], collections: list[str]) -> dict:
-    """BK-2.1: the readable collections' schemas, record names and external identifiers. Not every field."""
+    """BK-2.1: the readable collections' schemas, record names and external identifiers, and the signature of each
+    formula. Not every field."""
     pack = industry_pack()
     index = by_id(records)
     return {
@@ -147,8 +159,20 @@ def planner_index(records: list[dict], collections: list[str]) -> dict:
                                                           for f, d in c.fields.items()}}
                         for k, c in pack.collections.items() if k in collections},
         "records": [{"collection": r["collection"], "name": name(r, index),
-                     **({"external_ids": r["external_ids"]} if r["external_ids"] else {})} for r in records],
+                     **({"external_ids": r["external_ids"]} if r["external_ids"] else {}),
+                     **_formula_signatures(r, pack)} for r in records],
     }
+
+
+def _formula_signatures(record: dict, pack) -> dict:
+    """A formula field's inputs and output (its signature, not data), so a calculate subtask can map them (TE-2.7)."""
+    c = pack.collections.get(record["collection"])
+    out = {}
+    for f, d in (c.fields.items() if c else []):
+        spec = record["fields"].get(f) if d.type == "formula" else None
+        if isinstance(spec, dict):
+            out[f"{f}_signature"] = {"inputs": [i["name"] for i in spec.get("inputs", [])], "output": spec.get("output")}
+    return out
 
 
 def rows(records: list[dict], index: dict[str, dict]) -> list[dict]:
@@ -170,6 +194,8 @@ def touch_used(records: list[dict]) -> None:
 
 # --- checking a record (BK-1.2, BK-1.5, BK-1.6) -----------------------------------------------------------------
 
+_PLACEHOLDER = re.compile(r"(unknown|not known( yet)?|n/?a|none|tbd|to be determined|\?+|-+|null)\.?", re.I)
+
 def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> tuple[dict, list[Issue]]:
     """Normalizes values and reports every problem. `fields` is the record's full set of values."""
     c = collection(coll_name)
@@ -183,6 +209,8 @@ def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> t
         v = fields.get(k)
         if isinstance(v, str):
             v = v.strip()
+            if _PLACEHOLDER.fullmatch(v):  # BK-1.2: a stand-in for a value nobody gave is no value
+                v = ""
         if v in (None, ""):
             if fd.default is not None:
                 out[k] = fd.default
@@ -214,7 +242,10 @@ def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> t
                                     f"{collection(fd.to).label.lower()}", options=[name(r, index) for r in found]))
         elif fd.type == "formula":
             try:
-                spec = knowledge.FormulaSpec(**(json.loads(v) if isinstance(v, str) else v))
+                spec = _with_template_examples(knowledge.FormulaSpec(**(json.loads(v) if isinstance(v, str) else v)))
+                if not spec.example_inputs:
+                    raise knowledge.FormulaError("it needs example_inputs, one realistic value per input, so it can "
+                                                 "be tested")
                 knowledge.worked_example(spec)  # BK-1.6: tested before saving
                 out[k] = spec.model_dump()
             except Exception as e:

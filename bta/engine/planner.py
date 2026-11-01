@@ -23,11 +23,11 @@ class InputTable(BaseModel):
 
 
 class FormulaArg(BaseModel):
-    """Where a formula input comes from: a field of each input row, the sum of that field over all rows, or one value
-    from a one-row source ("subtask:<i>.<field>" or "prompt:<table>.<column>")."""
+    """Where a formula input comes from: a field of each input row, the sum of that field over all rows, the number
+    of rows, or one value from a one-row source ("subtask:<i>.<field>" or "prompt:<table>.<column>")."""
     formula_input: str
     row_field: str | None = None
-    aggregate: Literal["sum"] | None = None   # with row_field: the total over every input row
+    aggregate: Literal["sum", "count"] | None = None   # sum: a row_field's total over every row; count: the rows
     value_from: str | None = None
 
 
@@ -126,8 +126,11 @@ Subtasks:
   fields that identify that record (TE-2.10); each row then finds its own record.
 - kind "calculate": site_id null; applies a stored formula (a user knowledge formula or a rule record) to each
   input row in deterministic code. Never do arithmetic anywhere else. Map every formula input in formula_args to a
-  row_field, to a row_field with aggregate "sum" (the total over all rows), or to value_from ("subtask:<i>.<field>"
-  or "prompt:<table>.<column>", a source with exactly one row).
+  row_field, to a row_field with aggregate "sum" (the total over all rows), to aggregate "count" (the number of
+  input rows, no row_field), or to value_from ("subtask:<i>.<field>"
+  or "prompt:<table>.<column>", a source with exactly one row). A later subtask sees only the calculate subtask's
+  output rows: to pass on another one-row value it needs (a due date, a period), add it as an extra formula_arg
+  with value_from; it's copied into every output row.
 - kind "tool": site_id null; exactly one operation of one service (TE-3.8), named by service_id and operation,
   with every argument in args. Use only the operations listed for the services.
 - Granularity (TE-2.9): one target per subtask, at most one kind of irreversible action per subtask, browse is

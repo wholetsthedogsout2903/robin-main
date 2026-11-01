@@ -124,6 +124,9 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
     if role in _STATE_CONTROLS or attrs.get("type") in _STATE_CONTROLS or "aria-checked" in attrs \
             or "aria-pressed" in attrs:
         return Classification("edit", False, f"{role or attrs.get('type') or 'toggle'} changes a setting")
+    if "dropdown-toggle" in str(attrs.get("class", "")).split() or "dropdown" in (attrs.get("data-toggle"),
+                                                                              attrs.get("data-bs-toggle")):
+        return Classification("read", False, "opens a menu")  # Bootstrap's menu toggle
     if role in _READ_CONTROLS or "aria-expanded" in attrs:
         return Classification("read", False, f"{role or attrs.get('type') or 'toggle'} control")
     if tag in ("th", "td", "tr", "li", "span", "div", "label", "summary") and attrs.get("type") != "submit":

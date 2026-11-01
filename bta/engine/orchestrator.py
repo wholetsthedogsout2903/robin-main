@@ -83,7 +83,7 @@ def request_resume(run_id: str, user_id: str) -> None:
     if db.is_killed(run["agent_id"]):
         raise PromptRejected("An admin has stopped all runs for this agent (kill switch).")
     _ensure_idle(run["agent_id"])
-    db.update("runs", {"id": run_id}, status="queued", stop_requested=0)
+    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, token_base=run["tokens"] or 0)  # GA-2.3
 
 
 def request_answer(run_id: str, user_id: str, answers: list[str]) -> None:
@@ -162,7 +162,9 @@ def request_retry(run_id: str, user_id: str, n: int) -> None:
             db.update("subtasks", {"run_id": run_id, "idx": k}, status="pending")
     _refresh_versions(run, plan)
     db.add_event(run_id, n, "retry", f"Retrying from subtask {n + 1} (subtasks {', '.join(str(k + 1) for k in sorted(reset))})")
-    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, stop_reason=None, stop_detail=None)
+    # GA-2.3: a person's retry or re-plan is a new attempt with its own token budget; the run's total keeps counting
+    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, stop_reason=None, stop_detail=None,
+              token_base=run["tokens"] or 0)
 
 
 async def request_replan(run_id: str, user_id: str, n: int) -> None:
@@ -176,7 +178,7 @@ async def request_replan(run_id: str, user_id: str, n: int) -> None:
     if started or _irreversible_done(run, n):
         raise PromptRejected(f"Subtask {n + 1} already did some of its rows; retry it so those aren't repeated.")
     agent, role = agent_and_role(run["agent_id"])
-    meter = TokenMeter(role.limits.max_tokens_per_run, run["tokens"] or 0)
+    meter = TokenMeter(role.limits.max_tokens_per_run + (run["tokens"] or 0), run["tokens"] or 0)  # a new attempt
     outputs = {s["idx"]: s["output"] or [] for s in db.subtasks(run_id) if s["idx"] < n}
     stop = f"{report.REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}"
     new = await planner.replan(run["prompt"], plan, n, outputs, stop, role, site_profiles(), service_profiles(), meter)
@@ -214,7 +216,9 @@ async def request_replan(run_id: str, user_id: str, n: int) -> None:
         _insert_subtask(run_id, i, s, snapshot, records)
     db.add_event(run_id, n, "replan", f"Subtask {n + 1} re-planned into {len(new)} subtask(s):\n"
                  + _plan_summary(new_plan))
-    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, stop_reason=None, stop_detail=None)
+    # GA-2.3: a person's retry or re-plan is a new attempt with its own token budget; the run's total keeps counting
+    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, stop_reason=None, stop_detail=None,
+              token_base=run["tokens"] or 0)
 
 
 def _refresh_versions(run: dict, plan: Plan) -> None:
@@ -236,7 +240,8 @@ async def execute(run_id: str) -> dict:
     run = db.get_run(run_id)
     agent, role = agent_and_role(run["agent_id"])
     ctx = RunContext(run_id=run_id, user_id=run["user_id"], agent=agent, role=role, profiles=site_profiles(),
-                     meter=TokenMeter(role.limits.max_tokens_per_run, run["tokens"] or 0), flags=run["flags"] or {})
+                     meter=TokenMeter(role.limits.max_tokens_per_run + (run["token_base"] or 0), run["tokens"] or 0),
+                     flags=run["flags"] or {})
     resuming = run["plan"] is not None
     db.update("runs", {"id": run_id}, status="running", stop_reason=None, stop_detail=None,
               started_at=run["started_at"] or db.now())
@@ -593,7 +598,8 @@ def _arg_value(ref: str, plan: Plan, ctx: RunContext) -> str:
 def _calculate(ctx: RunContext, idx: int, s: SubtaskPlan, rows: list[dict], entries: list[dict],
                recs: list[tuple[dict, str]]) -> list[dict]:
     """TE-2.7 / UK-2.3: the stored structured formula (a user's, or a rule record's, BK-2.5), applied in code to each
-    row. Inputs come from the row, the sum of a row field over all rows, or one value from a one-row source."""
+    row. Inputs come from the row, the sum of a row field over all rows, the number of rows, or one value from a
+    one-row source."""
     entry = next((e for e in entries if e["name"].lower() == (s.formula or "").lower()), None)
     if entry:
         spec, label = FormulaSpec(**entry["formula_spec"]), f"{entry['name']} v{entry['version']}"
@@ -605,12 +611,17 @@ def _calculate(ctx: RunContext, idx: int, s: SubtaskPlan, rows: list[dict], entr
     for a in s.formula_args:
         if a.value_from:
             fixed[a.formula_input] = _arg_value(a.value_from, plan, ctx)
+        elif a.aggregate == "count":
+            fixed[a.formula_input] = Decimal(len(rows))
         elif a.aggregate == "sum":
             try:
                 fixed[a.formula_input] = sum(Decimal(str(r.get(a.row_field)).replace(",", "").replace("$", ""))
                                              for r in rows)
             except Exception:
                 raise StopRun("calculation_failed", f"'{a.row_field}' isn't a number in every row")
+    # Arguments that aren't formula inputs (a due date, a period) are carried into every output row for later subtasks
+    carried = {a.formula_input: fixed[a.formula_input] for a in s.formula_args
+               if a.formula_input not in {x.name for x in spec.inputs} and a.formula_input in fixed}
     out = []
     for i, r in enumerate(rows):
         values = {a.formula_input: fixed.get(a.formula_input, r.get(a.row_field)) for a in s.formula_args}
@@ -618,7 +629,8 @@ def _calculate(ctx: RunContext, idx: int, s: SubtaskPlan, rows: list[dict], entr
             value = knowledge.evaluate(spec, values)
         except FormulaError as e:
             raise StopRun("calculation_failed", f"row {i + 1}: {e}")
-        out.append({**r, spec.output: str(value) if isinstance(value, Decimal) else value})
+        out.append({**r, **{k: str(v) for k, v in carried.items()},
+                    spec.output: str(value) if isinstance(value, Decimal) else value})
         ctx.emit(idx, "calculation", f"Row {i + 1}: {label} → {spec.output} = {value}")
     return out
 

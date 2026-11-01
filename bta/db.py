@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS files (
 
 # Columns added after a table was first created. init() adds any that an existing database is missing.
 ADDED_COLUMNS = {
-    "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT"},
+    "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT", "token_base": "INTEGER DEFAULT 0"},
     "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
 }
 

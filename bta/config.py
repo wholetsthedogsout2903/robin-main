@@ -30,6 +30,7 @@ class Models(BaseModel):
     verifier: str
     formula_builder: str
     thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
+    max_output_tokens: int = 32768  # per call; thinking counts toward it
 
 
 # CH-1.2: channel types. Only email is built; the others are P1 (interface) and stop a run that needs them.
@@ -152,7 +153,7 @@ class SiteProfile(BaseModel):
     automation_status: str
     tos_review: str = ""
     manual_entry_allowed: bool = False
-    login_config: LoginConfig
+    login_config: LoginConfig | None = None  # SP-1.1: none for a public site; nothing to sign in to
     notes: str = ""
     irreversible_markers: list[Marker] = []
     action_markers: list[Marker] = []

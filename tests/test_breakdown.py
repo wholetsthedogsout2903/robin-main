@@ -173,6 +173,19 @@ def test_TE_5_7_retry_reruns_the_failed_subtask_not_the_earlier_ones(engine):
     assert any(e["type"] == "versions" for e in db.events(r["id"]))  # TE-5.7: the versions it used are logged
 
 
+def test_GA_2_3_TE_5_7_a_retry_after_the_token_ceiling_gets_its_own_budget(engine):
+    engine.llm.responses["Plan"] = two_step_plan()
+    engine.llm.responses["Verdict"] = [Verdict(passed=True, evidence="ok"), Verdict(passed=False, evidence="no"),
+                                       Verdict(passed=False, evidence="no"), Verdict(passed=True, evidence="ok")]
+    r = run()
+    db.update("runs", {"id": r["id"]}, tokens=10**9)  # the failed attempt used the whole budget
+    orchestrator.request_retry(r["id"], "alice", 1)
+    asyncio.run(orchestrator.execute(r["id"]))
+    r = db.get_run(r["id"])
+    assert r["status"] == "completed", r["stop_detail"]
+    assert r["tokens"] >= 10**9  # the run's total keeps counting
+
+
 def test_TE_5_9_rerunning_a_completed_read_only_subtask_resets_what_used_it(engine):
     engine.llm.responses["Plan"] = two_step_plan()
     r = run()

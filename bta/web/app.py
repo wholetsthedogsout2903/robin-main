@@ -350,6 +350,8 @@ def credentials_page(request: Request, message: str = ""):
     agent, _ = agent_and_role()
     rows = []
     for site in site_profiles().values():
+        if site.login_config is None:  # SP-1.1: a public site has nothing to sign in with
+            continue
         ref = credentials.ref(agent.id, site.id)
         if ref is None:
             status = "missing"

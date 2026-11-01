@@ -188,3 +188,16 @@ along with the GA-1.3 defaults. Change this per role.
 - GA-3.2: a site can name script-driven links (an `<a>` with no address) by a CSS class (`link_class` marker). It
   applies only when the general classifier finds no action word, and approve, decline, deny and reject are action
   words, so a decision styled as a link stays blocked. A blocked element's tag and class are reported (no values).
+
+## Water bill split (2026-10-31): public sites, retries, calculation fixes
+- SP-1.1: a site profile without `login_config` is public: no sign-in, no credentials, not on the Credentials page.
+- GA-2.3: a person's retry, resume or re-plan is a new attempt with its own token budget (`token_base`); the run's
+  total keeps counting and is reported. Without it, a run that hit the ceiling could never be retried.
+- GA-3.2: a menu toggle (Bootstrap `dropdown-toggle`, `data-toggle="dropdown"`) is a read unless its label has an
+  action word.
+- TE-2.7: formula inputs can be the number of input rows (`aggregate: count`). Extra formula_args that aren't formula
+  inputs are copied into every output row, so a later subtask gets them (a bill's due date).
+- BK-2.1: the planner sees each formula's signature (inputs, output), not its values. BK-1.2: placeholders ("unknown",
+  "n/a", "TBD") don't count as values for required fields. BK-1.6: a formula copied from a pack template gets the
+  template's examples.
+- Model calls' output limit is a setting (`models.max_output_tokens`, 32768); Browser Use's default cut plans short.

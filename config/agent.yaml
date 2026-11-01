@@ -22,7 +22,7 @@ agents:
 roles:
 - id: ops-basic
   name: Ops basic
-  allowed_sites: [ledger, billing, apartments, dte]
+  allowed_sites: [ledger, billing, apartments, dte, bsaonline]
   allowed_services: [google_sheets, google_drive, pdf]  # GA-1.9: tools capability (doc 10)
   # GA-1.10 / BK-2.7: business knowledge it may read. It never edits it (BK-3.1): no business_knowledge service.
   knowledge_collections: [property, unit, utility_account, rule, note, system]
@@ -31,6 +31,7 @@ roles:
     # Bills on leases only: the profile's changes_need_markers (GA-3.3a) limits edit and submit to its named controls
     apartments: {create_draft: forbidden, send: forbidden}
     dte: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
+    bsaonline: {create_draft: forbidden, submit: forbidden, send: forbidden}  # read bills; typing only to search
   # GA-1.2 action types. GA-1.3: delete, pay, publish and change_settings are forbidden by default,
   # and any type left out here is treated as forbidden.
   action_rules:

@@ -10,7 +10,7 @@ tools capability get a **service profile** with the same rules (SP-1.6).
 ## Profile contents
 | Field | Description |
 |---|---|
-| Login config | Sign-in mode (code or agent, LG-1.1a), login URL, field locators (code mode), session check URL, logged-in indicator, MFA type |
+| Login config | Sign-in mode (code or agent, LG-1.1a), login URL, field locators (code mode), session check URL, logged-in indicator, MFA type. Left out for a public site: the agent doesn't sign in and needs no credentials |
 | Browser | Whether the site needs a visible (headed) browser, e.g. because it blocks headless Chromium |
 | Verification config | Challenge markers (text or elements that mean "verify it's you"), allowed channels in order of preference, and per channel how to recognise the code (sender, pattern) and where to enter it (doc 09) |
 | Navigation notes | Where things live on the site, so the agent goes there instead of exploring |

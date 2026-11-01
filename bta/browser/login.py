@@ -202,6 +202,9 @@ async def _signed_in(ctx: RunContext, selector: str, seconds: float = SESSION_CH
 async def ensure_session(ctx: RunContext, site: SiteProfile) -> None:
     """LG-1.2: check for an active session first, and log in only if it is missing or expired."""
     lc = site.login_config
+    if lc is None:  # SP-1.1: a public site
+        ctx.emit(None, "session", f"{site.name} is public; no sign-in needed")
+        return
     await ctx.runtime.goto(lc.check_url)
     if await _signed_in(ctx, lc.logged_in_selector):
         ctx.emit(None, "session", f"Already signed in to {site.name}")

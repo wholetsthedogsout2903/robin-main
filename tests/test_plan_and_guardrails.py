@@ -12,6 +12,7 @@ from bta.engine.planner import Plan
 from bta.engine.validator import effective_forbidden, validate
 
 from tests.test_knowledge import LATE_FEE
+from tests.test_security import client  # noqa: F401  (the web app test client fixture)
 
 
 def plan(**overrides) -> Plan:
@@ -168,6 +169,12 @@ def test_GA_3_2_a_link_with_a_submit_word_only_opens_a_page():
     assert classify("click", text="Delete", tag="a", attrs={"href": "/charges/C-1/delete"}).action_type == "delete"
 
 
+def test_GA_3_2_a_menu_toggle_only_opens_a_menu():
+    assert classify("click", text="Services", tag="a", attrs={"href": "#", "class": "nav dropdown-toggle"}).action_type == "read"
+    assert classify("click", text="More", tag="button", attrs={"data-bs-toggle": "dropdown"}).action_type == "read"
+    assert classify("click", text="Delete", tag="a", attrs={"href": "#", "class": "dropdown-toggle"}).action_type == "delete"
+
+
 def test_GA_3_2_a_link_class_marker_names_script_links_but_never_overrides_an_action_word():
     from bta.config import Marker
     billing = site_profiles()["billing"]
@@ -303,3 +310,24 @@ def test_GA_3_3a_changes_need_markers_allows_only_named_controls():
     assert classify("click", text="Next", tag="button", site=site).action_type == "read"
     assert classify("click", text="Update", tag="button", site=site_profiles()["billing"]).action_type == "submit"
 
+
+
+def test_SP_1_1_a_public_site_has_no_sign_in_and_no_credentials(client):
+    import asyncio
+
+    from bta.browser.login import ensure_session
+    from tests.test_security import login
+    site = site_profiles()["billing"].model_copy(update={"login_config": None, "name": "Public"})
+    events = []
+
+    class Ctx:  # no browser: a public site never opens a sign-in page
+        runtime = None
+
+        def emit(self, idx, kind, text):
+            events.append((kind, text))
+    asyncio.run(ensure_session(Ctx(), site))
+    assert events == [("session", "Public is public; no sign-in needed")]
+    public = [s.name for s in site_profiles().values() if s.login_config is None]
+    login(client, "alice", "dev-alice")
+    page = client.get("/credentials").text
+    assert public and not any(name in page for name in public)

@@ -14,7 +14,7 @@ from bta.knowledge import business
 from bta.engine import orchestrator
 from bta.engine import questions
 from bta.config import agent_and_role
-from bta.engine.planner import Conflicts, Plan
+from bta.engine.planner import Conflicts, FormulaArg, Plan
 
 CUSTOMER = "default"
 KEEPER = "knowledge-1"
@@ -99,6 +99,14 @@ def test_BK_1_5_secrets_are_rejected_and_account_numbers_masked():
     assert "12345678" not in json.dumps(business.rows([rec], {}))
 
 
+def test_BK_1_2_a_placeholder_is_not_a_value_for_a_required_field():
+    for stand_in in ("Unknown", "n/a", "TBD", "?"):
+        _, issues = business.check_changes(CUSTOMER, [change("add", "place", name=stand_in, address="one")])
+        assert [i.kind for i in issues] == ["missing"], stand_in
+    _, issues = business.check_changes(CUSTOMER, [change("add", "place", name="Unknown Road", address="one")])
+    assert issues == []
+
+
 def test_BK_1_6_rule_formulas_are_tested_before_saving():
     good = {"inputs": [{"name": "a", "type": "number"}], "expression": "a * 2", "output": "b",
             "example_inputs": [{"name": "a", "value": "3"}]}
@@ -107,6 +115,17 @@ def test_BK_1_6_rule_formulas_are_tested_before_saving():
     assert issues and issues[0].field == "formula"
     [rule] = seed(change("add", "rule", name="r", formula=json.dumps(good)))
     assert business.get(rule)["fields"]["formula"]["expression"] == "a * 2"
+    untested = {k: v for k, v in good.items() if k != "example_inputs"}
+    _, issues = business.check_changes(CUSTOMER, [change("add", "rule", name="u", formula=json.dumps(untested))])
+    assert issues and "example_inputs" in issues[0].message
+
+
+def test_BK_1_6_a_formula_copied_from_a_rule_template_uses_its_examples():
+    from bta.config import industry_pack
+    template = dict(industry_pack().rule_templates[0].formula)
+    template.pop("example_inputs")
+    [rule] = seed(change("add", "rule", name="t", formula=json.dumps(template)))
+    assert business.get(rule)["fields"]["formula"]["example_inputs"]
 
 
 def test_BK_5_4_undo_restores_previous_versions_and_never_overwrites_later_changes():
@@ -295,10 +314,38 @@ def test_BK_2_5_TE_2_7_calculations_bind_to_records_and_rule_records(llm):
     assert r["status"] == "completed", r["stop_detail"]
     out = db.subtasks(r["id"])[0]["output"]
     assert [(o["record"], o["share"]) for o in out] == [("P / a", "2.50"), ("P / b", "7.50")]
+    rules = [x for x in business.planner_index(business.latest(CUSTOMER), ["rule"])["records"] if x["name"] == "weighted"]
+    assert rules[0]["formula_signature"] == {"inputs": ["amount", "size", "total"], "output": "share"}
     assert all(o["record_id"] for o in out)
     # BK-2.3 / BK-2.6: the records and versions in use are captured and reported.
     assert {x["name"] for x in r["records_snapshot"]} == {"P / a", "P / b", "weighted"}
     assert {x["name"] for x in r["report"]["records_used"]} == {"P / a", "P / b", "weighted"}
+
+
+def test_TE_2_7_a_formula_input_can_be_the_number_of_rows(llm):
+    seed_items()
+    even = {"inputs": [{"name": "amount", "type": "number"}, {"name": "n", "type": "number"}],
+            "expression": "amount / n", "output": "share", "rounding_places": 2,
+            "example_inputs": [{"name": "amount", "value": "9"}, {"name": "n", "value": "3"}]}
+    seed(change("add", "rule", name="even", formula=json.dumps(even)))
+    plan = split_plan(record_refs=["P / a", "P / b", "even"])
+    plan.subtasks[0].formula = "even"
+    plan.subtasks[0].formula_args = [FormulaArg(formula_input="amount", value_from="prompt:bill.amount"),
+                                     FormulaArg(formula_input="n", aggregate="count")]
+    llm.responses["Plan"] = plan
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert [o["share"] for o in db.subtasks(r["id"])[0]["output"]] == ["5.00", "5.00"]
+
+
+def test_TE_2_7_values_passed_through_a_calculation_reach_its_output_rows(llm):
+    seed_items()
+    plan = split_plan(extracted_inputs=[{"name": "bill", "columns": ["amount", "due"], "rows": [["10", "12/01/2026"]]}])
+    plan.subtasks[0].formula_args.append(FormulaArg(formula_input="due", value_from="prompt:bill.due"))
+    llm.responses["Plan"] = plan
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert [o["due"] for o in db.subtasks(r["id"])[0]["output"]] == ["12/01/2026", "12/01/2026"]
 
 
 def test_BK_2_2_a_reference_matching_no_record_or_several_becomes_a_question(llm):

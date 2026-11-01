@@ -125,7 +125,8 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                 errors.append(f"{label}: '{s.formula}' is not a stored formula or rule")
             else:
                 mapped = {a.formula_input for a in s.formula_args
-                          if a.row_field or (a.value_from and _value_source_ok(a.value_from, i, tables))}
+                          if a.row_field or a.aggregate == "count"
+                          or (a.value_from and _value_source_ok(a.value_from, i, tables))}
                 missing = [n for n in inputs if n not in mapped]
                 if missing:
                     errors.append(f"{label}: formula inputs not mapped to row fields: {', '.join(missing)}")
@@ -143,7 +144,7 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     errors.append(f"{label}: site '{s.site_id}' is not allowed for this agent's role")
                 if not p.approved:
                     errors.append(f"{label}: automation on '{s.site_id}' is not approved")  # SP-1.2
-                if not credentials.exists(agent.id, p.id):
+                if p.login_config is not None and not credentials.exists(agent.id, p.id):  # public: none needed
                     errors.append(f"{label}: no credentials stored for '{s.site_id}'")  # CR-1.6
                 if p.verification.channels and not verification.any_usable(agent.id, p):  # VF-2.1, VF-2.5
                     offered = ", ".join(c.type for c in p.verification.channels)
