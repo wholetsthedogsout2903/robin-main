@@ -2,7 +2,7 @@
 # it; the task agent's role doesn't, so task runs never edit records (BK-3.1). Bump `version` on every change.
 id: business_knowledge
 name: Business knowledge
-version: 1
+version: 2   # v2: an update can clear an optional field with null. v1: first
 provider: local
 automation_status: approved
 notes: |
@@ -19,5 +19,5 @@ operations:
       changes: >-
         JSON list of changes: [{"op": "add" | "update" | "retire", "collection": "...", "record": "existing record's
         name (update and retire only)", "fields": {"field": "value as text"}, "external_ids": {"system": "id"}}].
-        Links name the linked record. A formula field is the structured formula as JSON text. With an input_source,
+        Links name the linked record; in an update, null clears an optional field. A formula field is the structured formula as JSON text. With an input_source,
         write "from input rows" and the rows are turned into changes.

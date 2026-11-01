@@ -48,6 +48,8 @@ records and calculations can bind to fields without a model reading free text.
 | **Rule** | name, description, formula_spec (as doc 08 formulas), effective_from | applies to Properties, Units, Utility accounts | P0 |
 | **Note** | title, text: a fact that fits no collection ("the Elm St basement meter is shared with the laundry") | optional links to any record | P0 |
 | **System** | purpose (rent portal, utility, bookkeeping sheet, documents), site or service id, location (a sheet URL, a file name): which system plays which part, so "add them to the portal" resolves | optional links to Properties | P0 |
+| **Charge format** | name, service, amount, due date, memo: how the customer posts a bill-back to the rent portal ("due date = the bill's due date; memo = Water {period}") | optional link to a Property (empty: every property) | P0 |
+| **Playbook** | name, when (the situation it applies to), steps: how the customer does a recurring job ("catching up on unposted water bills: compare the rent portal's last posted water bill with the provider's bill history") | optional link to a Property (empty: every property) | P0 |
 | **Contact** | name, role (vendor, utility, maintenance), channel address | optional links | P1 (interface) |
 | **Tenant / lease** | tenant name, unit, start and end dates | belongs to Unit | P1 (interface): decided with step 5 of the utility split |
 
@@ -88,6 +90,8 @@ code, not by a model's guess.
 | ID | Requirement | Priority |
 |---|---|---|
 | BK-2.1 | The planner receives an index of the collections the agent's role may read (record names and external identifiers, not every field) and resolves the records the task refers to ("the Maple St units", "this month's DTE bills") | P0 |
+| BK-2.1a | A collection's schema can mark descriptive fields planner-visible (a charge format's memo, a playbook's steps). The planner reads those fields' values for the records in its index, so the customer's conventions shape the plan. Account numbers are never planner-visible. Planner-visible text is planning context only (BK-4.3) | P0 |
+| BK-2.1b | When a playbook's "when" matches the task, the planner follows its steps, splitting them into subtasks under the usual rules (TE-2.4, TE-2.10). The prompt overrides a playbook where they conflict, and the conflict is reported (as BK-4.1) | P0 |
 | BK-2.2 | A reference that matches no record, or more than one, stops the run with a report. It never guesses (as UK-2.4) | P0 |
 | BK-2.3 | Records in use are captured at plan time (ids and versions) and stay fixed for the whole run, including resumes (as UK-2.5) | P0 |
 | BK-2.4 | Each subtask receives only the records and fields it needs. A browser subtask on DTE gets the DTE account numbers it must open, not the whole binder | P0 |

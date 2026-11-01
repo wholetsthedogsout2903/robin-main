@@ -107,6 +107,16 @@ def test_BK_1_2_a_placeholder_is_not_a_value_for_a_required_field():
     assert issues == []
 
 
+def test_BK_1_2_an_update_can_clear_an_optional_field_but_not_a_required_one():
+    seed(change("add", "place", name="P", address="one"))
+    clear = business.Change(op="update", collection="place", record="P", fields={"address": None})
+    [rid] = seed(clear)
+    assert business.get(rid)["fields"] == {"name": "P"}
+    _, issues = business.check_changes(CUSTOMER, [business.Change(op="update", collection="place", record="P",
+                                                                  fields={"name": None})])
+    assert [i.kind for i in issues] == ["missing"]
+
+
 def test_BK_2_1a_the_planner_reads_visible_fields_but_never_account_numbers(monkeypatch):
     from bta.config import FieldDef
     pack = business.industry_pack()

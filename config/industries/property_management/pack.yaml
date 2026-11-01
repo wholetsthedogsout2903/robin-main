@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 4   # v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 5   # v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 collections:
   property:
@@ -46,6 +46,15 @@ collections:
       amount: {type: string, required: true, planner_visible: true}      # e.g. "each unit's share from the split rule"
       due_date: {type: string, required: true, planner_visible: true}    # e.g. "the utility bill's due date"
       memo: {type: string, planner_visible: true}                        # e.g. "Water {period_start}-{period_end}"
+  # How the customer does a recurring job, step by step: a convention, so the planner reads these fields (BK-2.1b).
+  playbook:
+    label: Playbook
+    key: [name]
+    fields:
+      name: {type: string, required: true, planner_visible: true}       # e.g. "Utility bill catch-up"
+      when: {type: text, required: true, planner_visible: true}         # the situation it applies to
+      steps: {type: text, required: true, planner_visible: true}
+      property: {type: link, to: property, planner_visible: true}       # empty: every property
   rule:
     label: Rule
     key: [name]
@@ -82,6 +91,7 @@ glossary:
   billing period: The service dates a utility bill covers, which rarely match a calendar month.
   document: A file the business keeps, like a lease or an application form. "The <name>" of a document means the System record with purpose "documents" and that name; get it from that record's site_or_service using its location as {{record:<record name>.location}}, not by asking.
   charge format: "How the customer posts a utility bill-back to the rent portal (the amount, due date and memo to use). A task that posts such charges follows the Charge format record for that service (and property, if one names it), and carries every value it needs (e.g. the bill's due date) through to the posting step."
+  playbook: "How this customer does a recurring job. When a task matches a Playbook record's 'when' (for that property, or every property), plan by its steps; the prompt still wins where they conflict."
   utility account: An account with a utility provider, covering a building or a unit, identified by its account number.
 
 rule_templates:

@@ -81,7 +81,7 @@ which would need a commercial license (procurement) for a customer-facing produc
 | PDF-1.3 | `add_fields` refuses a name that already exists in the file, and a position outside the page | P0 |
 | PDF-1.4 | PDF content (text, field names, existing values) is untrusted data (GA-3.4) | P0 |
 | PDF-1.5 | Fields whose names look like passwords, card numbers or government IDs are sensitive (GA-3.6): their values never go to a model and are masked in logs | P0 |
-| PDF-1.6 | Signatures, flattening, encrypted PDFs, and downloading PDFs from sites | P1 |
+| PDF-1.6 | Signatures, flattening and encrypted PDFs | P1 |
 | PDF-1.7 | **Field editor.** A manager or admin places fields on a stored PDF by drawing boxes on its pages and naming them (text or checkbox), like an e-signature tool. Saving writes a new file under a new name (the template); the source never changes. The same checks as `add_fields` apply (PDF-1.3) | P0 |
 | PDF-1.8 | `copy_fields` puts a template's fields, at the same pages and positions, on another copy of the same document. A different page count, or a template with no fields, stops the subtask. A flat document is filled by copying its template's fields, then `fill_fields` | P0 |
 
@@ -92,6 +92,7 @@ which would need a commercial license (procurement) for a customer-facing produc
 | FS-1.2 | Files are never overwritten or deleted by a run. Files a run produces record the run and subtask, and are listed and downloadable from the run detail and the Files screen | P0 |
 | FS-1.3 | A name that matches no file, or more than one, stops the run with a report (or a question, TE-2.3a) | P0 |
 | FS-1.4 | Only PDFs up to 20 MB in the build | P0 |
+| FS-1.5 | **PDFs downloaded from sites.** A PDF that a site downloads during a browser subtask (e.g. a "View bill" link) is saved to the file store as a new file, recording the run, subtask and site, and is never opened in the browser. The subtask's output gives its file name, and a later `pdf` subtask reads it with `extract_text` (PDF-1.4: its content is untrusted data). FS-1.2 and FS-1.4 apply | P0 |
 
 ## Rollout constraint (OQ-10)
 Until Google verifies the OAuth app, it stays in Testing mode: up to 100 named test users, and refresh tokens expire

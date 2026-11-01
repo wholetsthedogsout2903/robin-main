@@ -27,7 +27,7 @@ class Change(BaseModel):
     op: Literal["add", "update", "retire"]
     collection: str
     record: str | None = None            # the existing record's name, id or external id (update, retire)
-    fields: dict[str, str] = {}
+    fields: dict[str, str | None] = {}   # null clears an optional field (update)
     external_ids: dict[str, str] = {}
 
 
@@ -307,6 +307,7 @@ def check_changes(customer_id: str, changes: list[Change]) -> tuple[list[dict], 
                           "external_ids": existing["external_ids"] or {}, "name": name(existing, by_id(records))})
             continue
         merged = {**(existing["fields"] if existing else {}), **ch.fields}
+        merged = {k: v for k, v in merged.items() if v is not None}  # a required field cleared is reported missing
         fields, problems = check_fields(i, ch.collection, merged, records)
         issues += problems
         if problems:
