@@ -92,3 +92,90 @@ milestone (phase 6) is **verification + the email channel**; many customers are 
    first code email, then run "list the properties under management".
 4. Apartments.com terms review (approved for the demo only), then the full engine eval (EV-4).
 5. Still open: OQ-1, OQ-2, OQ-4, OQ-5, OQ-8 to OQ-10.
+
+## 2026-11-01: What the real workflows taught us
+
+Workflows run against real sites: lease fill from Drive and the applications tab, the McDougall water split
+(BS&A), Detroit water bills (DWSD, two logins), posting a bill to Apartments.com, and the 1959 Lawrence
+unbilled-water catch-up. Lessons at the platform level, not per workflow.
+
+1. **Navigation is knowledge, and should be learned, not coded.** Most failed runs came down to how to move around
+   a site (account list vs dashboard card, History → View bill, Financial Documents). The user knew the path; the
+   agent didn't. Exact routes (`/accounts/<number>`) worked first time, while prose was misread. Today every path
+   is a hand edit to a site profile.
+2. **Guardrails should block harm, not tasks.** Nearly every stop was an unrecognized read (search icon,
+   Settings tab, Close, menu toggle, export options). None caught a harmful action. Failing safe is right for
+   irreversible actions and wrong for reads. The verifier also failed a correct download, because it judged a
+   screenshot instead of the file.
+3. **Ownership and permissions need a model.** Two logins on one site covering different properties; whose Drive
+   or mailbox; Gmail can read but not send; Drive can read but not upload; Chrome was saving the agent's
+   passwords (one was in a data breach). Google scopes are too coarse, and who grants what isn't defined (OQ-14).
+4. **Use structured sources first and the browser last.** Scrolling a ledger missed rows; the CSV export had all
+   95. The bill PDF read in code gave exact service dates. Browser runs cost 200–600k tokens each ($0.45–1.35),
+   mostly on navigation.
+5. **The planner is only as good as the knowledge it can see.** Wrong or missing records steered plans: a rent
+   portal linked to one property, a unit label that was guessed, no place for a procedure. "Owes" was read from the
+   utility's side because nothing said otherwise, and the planner didn't ask.
+6. **Comparisons have no platform operation.** Matching posted bills to the provider's history and summing the
+   gap was done by hand, outside the platform. Calculations only cover formulas over rows.
+7. **Runs don't carry anything forward.** Each run signs in again (about 90 s) and re-reads what an earlier run
+   already read.
+8. **Observability decides how fast we fix things.** Logging the clicked element, the page address and
+   timestamped browser errors made stops diagnosable. Chrome's own dialogs are invisible to the agent. Run logs
+   and screenshots still show full account numbers.
+9. **A playbook is only worth more than a note if it's a plan template.** As free text it's a note the planner
+   can see; the planner still makes up the subtasks each time, and the same prompt gave different plans.
+
+### Todo
+
+Marked **[spec]** where a spec change is needed first. Ordered by value within each group.
+
+**Navigation and site knowledge**
+- [ ] **[spec]** Turn a stopped run, or a user's "it's under History", into a proposed site-note change for an
+      operator to review, instead of a hand edit (lesson 1). Split site knowledge (operator-reviewed, every
+      customer) from customer knowledge (manager-reviewed).
+- [ ] Prefer structured routes in site notes: direct addresses and named controls over prose. Convert DWSD and
+      Apartments.com notes.
+- [ ] **[spec]** Build FS-1.5: save PDFs and CSVs a site downloads to the file store and read them in code
+      (spec'd for PDFs; extend it to CSV exports).
+
+**Guardrails**
+- [ ] **[spec]** An unknown control pauses and asks the manager instead of stopping; the answer becomes a site
+      marker. (Conflicts with "no approvals during a run": decide first.)
+- [ ] Verify a download by checking the saved file (name, rows, the right unit), not a screenshot.
+- [ ] Mask account numbers in run logs, step outputs and screenshots (BK-1.5 covers records only).
+- [ ] Remove the false knowledge-conflict noise ("Unit 1" vs "single family" property type).
+
+**Ownership and permissions (with OQ-14)**
+- [ ] **[spec]** Permission model: grants per resource (this folder, this mailbox label, this login), who grants
+      them (customer admin vs platform operator), and the agent's own identity separate from a person's accounts.
+- [ ] **[spec]** Writes per operation, decided one at a time: Drive upload, sending email (P1 today).
+- [ ] Record which login each utility account uses as a customer fact, set when the account is added.
+- [ ] Remind the user to rotate the DWSD personal-linh password (it was found in a data breach).
+
+**Planner, knowledge and playbooks**
+- [ ] **[spec]** Structured playbooks: steps as subtask kinds with inputs, outputs and parameters, filled in by
+      the planner instead of designed by it. Start by saving a successful run's plan as a draft playbook for the
+      manager to review.
+- [ ] Check records against their source before saving; never save a guess as a fact (the unit label).
+- [ ] When a request has two reasonable meanings (who "owes" whom), the planner asks instead of picking one.
+- [ ] Planner retries once with the validator's errors before stopping (same prompt, different plans).
+
+**Data operations**
+- [ ] **[spec]** General data operations as deterministic tools: filter rows (by date or value), match two lists
+      (by amount and order, or by key) and sum. Covers the unbilled-bills comparison.
+
+**Runs, cost and observability**
+- [ ] Keep a site's session between runs instead of signing in every time; restart the browser only on browser
+      errors.
+- [ ] **[spec]** Reuse a recent output from an earlier run, recording its source and age, instead of reading it
+      again.
+- [ ] Save a step's output before checking and post-processing it, so a later failure doesn't lose it.
+- [ ] Track tokens per step and per model, and show cost on the run page.
+
+**Open from today's runs**
+- [ ] 1959 Lawrence: post the 14 unbilled water bills ($1,143.14) once the memo and due dates are decided. Clarify
+      the inconsistent month naming in earlier memos.
+- [ ] McDougall: fix the due dates of the two posted bills (11/08/2026) by hand.
+- [ ] Review and apply change set `8b4b83da4265` (3311 Burlingame DWSD account).
+- [ ] Units, occupancy and split rules for 3311 Burlingame and 2277 Lawrence.
