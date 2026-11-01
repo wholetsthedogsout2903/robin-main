@@ -201,3 +201,14 @@ along with the GA-1.3 defaults. Change this per role.
   "n/a", "TBD") don't count as values for required fields. BK-1.6: a formula copied from a pack template gets the
   template's examples.
 - Model calls' output limit is a setting (`models.max_output_tokens`, 32768); Browser Use's default cut plans short.
+
+## Several logins per site (2026-10-31)
+- CR-1.1a: a labeled login is stored under the key `<site>@<label>` in place of the site id, so the secrets store,
+  audit log, status and Credentials screen all work unchanged. Labels can't contain `@` or `/`.
+- Switching logins deletes the cookies sent to that site's allowed domains (CDP `Network.getCookies` /
+  `deleteCookies`), after the profile's optional `logout_url`. Other sites' sessions stay signed in. A run doesn't
+  trust a session it didn't open with the named login, so the first labeled subtask always signs in fresh.
+- Which login a property uses is business knowledge: a pack field of type `login`. Its value is a label, not a
+  secret, so the planner sees it (BK-2.1 otherwise hides field values).
+- DWSD (csportal.detroitmi.gov) starter profile: agent-mode sign-in; the signed-in selector is a guess until the
+  first run. Pending the product owner's terms call.

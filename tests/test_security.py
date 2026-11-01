@@ -70,6 +70,18 @@ def test_CR_1_5_credentials_can_be_replaced_and_deleted():
         credentials.fetch("agent-1", "billing", "r")
 
 
+def test_CR_2_3_browser_profile_never_saves_passwords_or_shows_breach_dialogs(tmp_path):
+    from bta.browser.runtime import _disable_password_manager
+    (tmp_path / "Default").mkdir()
+    (tmp_path / "Default" / "Preferences").write_text(json.dumps({"keep": 1, "profile": {"name": "x"}}))
+    _disable_password_manager(tmp_path)
+    prefs = json.loads((tmp_path / "Default" / "Preferences").read_text())
+    assert prefs["credentials_enable_service"] is False
+    assert prefs["profile"]["password_manager_enabled"] is False
+    assert prefs["profile"]["password_manager_leak_detection"] is False
+    assert prefs["keep"] == 1 and prefs["profile"]["name"] == "x"
+
+
 def test_LG_1_4_totp_codes_are_generated_from_the_stored_secret():
     import pyotp
     assert credentials.totp_code("JBSWY3DPEHPK3PXP") == pyotp.TOTP("JBSWY3DPEHPK3PXP").now()

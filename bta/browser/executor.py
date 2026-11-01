@@ -153,7 +153,7 @@ class GuardedTools(Tools):
 
         if name not in _READ_ONLY:  # GA-3.5
             after = await g.ctx.runtime.signature()
-            key = f"{name}:{params.get('index')}:{params.get('url', '')}:{params.get('text', '')}"
+            key = loop_key(name, params, url, tag, text)
             if name == "scroll":  # scrolling again from a new position isn't repeating the same action
                 key += f":{after[-8:]}"
             verdict = g.loop.record(key, changed=after != before)
@@ -165,6 +165,13 @@ class GuardedTools(Tools):
             if verdict == "stop":
                 return g.halt(StopRun("loop_detected", "loop detected again after the fallback attempt"))
         return result
+
+
+def loop_key(name: str, params: dict, url: str, tag: str, text: str) -> str:
+    """GA-3.5: the same element is the same label on the same page. A re-rendered page renumbers its elements, so the
+    index alone would let an agent click the same two tabs back and forth forever."""
+    element = f"{tag}:{text[:80]}" if text else str(params.get("index"))
+    return f"{name}:{url}:{element}:{params.get('url', '')}:{params.get('text', '')}"
 
 
 def output_model(fields: list) -> type[BaseModel]:

@@ -22,16 +22,17 @@ agents:
 roles:
 - id: ops-basic
   name: Ops basic
-  allowed_sites: [ledger, billing, apartments, dte, bsaonline]
+  allowed_sites: [ledger, billing, apartments, dte, bsaonline, dwsd]
   allowed_services: [google_sheets, google_drive, pdf]  # GA-1.9: tools capability (doc 10)
   # GA-1.10 / BK-2.7: business knowledge it may read. It never edits it (BK-3.1): no business_knowledge service.
-  knowledge_collections: [property, unit, utility_account, rule, note, system]
+  knowledge_collections: [property, unit, utility_account, charge_format, rule, note, system]
   # GA-1.1a: per-site narrowing. DTE is read-only; Apartments.com allows one-time bills only.
   site_permissions:
     # Bills on leases only: the profile's changes_need_markers (GA-3.3a) limits edit and submit to its named controls
     apartments: {create_draft: forbidden, send: forbidden}
     dte: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
     bsaonline: {create_draft: forbidden, submit: forbidden, send: forbidden}  # read bills; typing only to search
+    dwsd: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
   # GA-1.2 action types. GA-1.3: delete, pay, publish and change_settings are forbidden by default,
   # and any type left out here is treated as forbidden.
   action_rules:
@@ -56,7 +57,7 @@ roles:
   name: Knowledge keeper
   allowed_sites: []
   allowed_services: [business_knowledge, google_sheets, pdf]
-  knowledge_collections: [property, unit, utility_account, rule, note, system]
+  knowledge_collections: [property, unit, utility_account, charge_format, rule, note, system]
   site_permissions:
     google_sheets: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}
     pdf: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}

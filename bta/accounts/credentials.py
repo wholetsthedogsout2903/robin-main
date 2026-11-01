@@ -83,6 +83,21 @@ def _store() -> _FileStore:
     return _FileStore()
 
 
+def key(site_id: str, account: str | None = None) -> str:
+    """CR-1.1a: a site with several logins keeps each under its own label, "<site>@<label>". The key stands in for
+    the site id everywhere a credential is stored, fetched, audited or given a status."""
+    if account and ("@" in account or "/" in account):
+        raise ValueError("a login label can't contain @ or /")
+    return f"{site_id}@{account}" if account else site_id
+
+
+def accounts(agent_id: str, site_id: str) -> list[str]:
+    """The labels of a site's stored logins; "" is the site's only, unlabeled login."""
+    rows = db.query("SELECT site_id FROM credential_refs WHERE agent_id = ? AND (site_id = ? OR site_id LIKE ?)",
+                    agent_id, site_id, site_id.replace("%", "") + "@%")
+    return sorted(r["site_id"].partition("@")[2] for r in rows)
+
+
 def secret_path(agent_id: str, site_id: str) -> str:
     """CR-1.1: secrets are keyed by agent and site."""
     return f"agents/{agent_id}/sites/{site_id}"

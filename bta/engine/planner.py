@@ -13,6 +13,7 @@ from bta.config import ACTION_TYPES, ActionType, Role, ServiceProfile, SiteProfi
 class Column(BaseModel):
     name: str
     type: Literal["string", "number", "boolean"]
+    optional: bool = False                # TE-5.2: an output value the page may not show ("if shown")
 
 
 class InputTable(BaseModel):
@@ -56,6 +57,7 @@ class SubtaskPlan(BaseModel):
     goal: str
     service_id: str | None = None         # tool subtasks (TE-3.8): one operation of one service
     operation: str | None = None
+    login_account: str | None = None      # CR-1.1a: which of a site's several logins this subtask signs in with
     args: list[NamedValue] = []
     form_target: Literal["new", "existing"] = "new"   # TE-2.10
     locate_by: list[str] = []             # TE-2.10: input row fields that identify the existing record
@@ -123,7 +125,12 @@ Subtasks:
 - kind "form": fill one form per input row on one site, using map-then-fill, then submit if submit is true. The
   goal describes which form. form_target "new" when each row creates something; "existing" when each row acts on a
   record that already exists on the site (a lease, an invoice). For "existing", locate_by lists the input row
-  fields that identify that record (TE-2.10); each row then finds its own record.
+  fields that identify that record (TE-2.10); each row then finds its own record. When the rows come from an
+  earlier subtask, that subtask's output_fields must include those identifying fields (for example the property or
+  account the row is for), even when there is only one row.
+- A site that lists "logins" has several accounts: every subtask on it names one in login_account, exactly as
+  listed. A subtask works in one login only; split work across logins into separate subtasks. Take the login from
+  business knowledge (a record's login field) or the prompt; if neither says which, ask.
 - kind "calculate": site_id null; applies a stored formula (a user knowledge formula or a rule record) to each
   input row in deterministic code. Never do arithmetic anywhere else. Map every formula input in formula_args to a
   row_field, to a row_field with aggregate "sum" (the total over all rows), to aggregate "count" (the number of
@@ -144,7 +151,8 @@ Subtasks:
 - Tool arguments can use {{{{row:<field>}}}} (a field of the input row; only with an input_source, and the
   operation then runs once per row) and {{{{subtask:<i>.<field>}}}} (a field of an earlier subtask's one-row output,
   e.g. the file a PDF operation wrote). Values the prompt gives once can be written into the arguments directly.
-- output_fields: the fields each output row must have. When a later subtask uses an earlier subtask's rows, the
+- output_fields: the fields each output row must have. Mark a field optional when the prompt or notes say it may not
+  be shown ("if shown"); an empty optional value doesn't fail the row. When a later subtask uses an earlier subtask's rows, the
   earlier subtask must extract every value it needs.
 - match_records: when a subtask's output rows carry an external identifier of business records (an account
   number shown on a site), name the collection, the system and the output field, so code matches them (BK-2.5).
@@ -165,9 +173,10 @@ Subtasks:
 def build_user_message(prompt: str, role: Role, profiles: dict[str, SiteProfile], index: list[dict],
                        services: dict[str, ServiceProfile] | None = None, business_index: dict | None = None,
                        pack: dict | None = None, answers: list[dict] | None = None, agent_brief: str = "",
-                       files: list[dict] | None = None) -> str:
+                       files: list[dict] | None = None, logins: dict[str, list[str]] | None = None) -> str:
     sites = [
-        {"site_id": p.id, "name": p.name, "url": p.base_url, "notes": p.notes}
+        {"site_id": p.id, "name": p.name, "url": p.base_url, "notes": p.notes,
+         **({"logins": logins[p.id]} if (logins or {}).get(p.id) else {})}
         for p in profiles.values() if p.id in role.allowed_sites
     ]
     tools = [{"service_id": p.id, "name": p.name, "notes": p.notes,

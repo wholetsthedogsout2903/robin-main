@@ -144,8 +144,8 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                     errors.append(f"{label}: site '{s.site_id}' is not allowed for this agent's role")
                 if not p.approved:
                     errors.append(f"{label}: automation on '{s.site_id}' is not approved")  # SP-1.2
-                if p.login_config is not None and not credentials.exists(agent.id, p.id):  # public: none needed
-                    errors.append(f"{label}: no credentials stored for '{s.site_id}'")  # CR-1.6
+                if p.login_config is not None:  # public sites need none
+                    errors += [f"{label}: {e}" for e in _login_errors(agent.id, s)]  # CR-1.6, CR-1.1a
                 if p.verification.channels and not verification.any_usable(agent.id, p):  # VF-2.1, VF-2.5
                     offered = ", ".join(c.type for c in p.verification.channels)
                     errors.append(f"{label}: '{s.site_id}' may ask the agent to verify itself ({offered}), but no "
@@ -203,3 +203,18 @@ def _value_source_ok(ref: str, i: int, tables: dict) -> bool:
     if kind == "subtask":
         return src.isdigit() and int(src) < i
     return kind == "prompt" and src in tables and field in tables[src].columns
+
+
+def _login_errors(agent_id: str, s) -> list[str]:
+    """CR-1.6: a site needs stored credentials. CR-1.1a: with several logins, the subtask names one of them."""
+    labels = credentials.accounts(agent_id, s.site_id)
+    if s.login_account:
+        if s.login_account not in labels:
+            return [f"no login '{s.login_account}' is stored for '{s.site_id}'"
+                    + (f" (stored: {', '.join(a for a in labels if a)})" if any(labels) else "")]
+        return []
+    if not labels:
+        return [f"no credentials stored for '{s.site_id}'"]
+    if "" not in labels:
+        return [f"'{s.site_id}' has several logins ({', '.join(labels)}); the subtask must name one in login_account"]
+    return []

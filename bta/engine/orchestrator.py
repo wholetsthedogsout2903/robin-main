@@ -11,6 +11,7 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 from bta import db
+from bta.accounts import credentials
 from bta.knowledge import business
 from bta.tools import files
 from bta.knowledge import user as knowledge
@@ -373,6 +374,7 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
         "answers": answers,
         "agent_brief": f"{ctx.agent.name}, with capabilities {', '.join(ctx.agent.capabilities)}",
         "files": _file_index(ctx),  # FS-1.1: the prompt names files
+        "logins": _login_labels(ctx),  # CR-1.1a: the labels of sites with several logins, never their values
     }
 
     ctx.emit(None, "planning", "Planning the task" + (" with the answers to its questions" if answers else ""))
@@ -430,6 +432,15 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     for i, s in enumerate(plan.subtasks):
         _insert_subtask(ctx.run_id, i, s, list(snapshot.values()), resolved_records)
     return plan
+
+
+def _login_labels(ctx: RunContext) -> dict[str, list[str]]:
+    out = {}
+    for site_id in ctx.role.allowed_sites:
+        labels = [a for a in credentials.accounts(ctx.agent.id, site_id) if a]
+        if labels:
+            out[site_id] = labels
+    return out
 
 
 def _file_index(ctx: RunContext) -> list[dict]:
@@ -496,8 +507,11 @@ async def _start_browser(ctx: RunContext, plan: Plan) -> None:
     headless = False if any(ctx.profiles[i].headless is False for i in site_ids) else None
     ctx.runtime = Runtime(ctx.agent.browser_profile_ref, ctx.allowed_domains, headless)
     await ctx.runtime.start()
+    ctx.signed_in.clear()
+    per_login = {s.site_id for s in plan.subtasks if s.site_id and s.login_account}
     for site_id in site_ids:
-        await login.ensure_session(ctx, ctx.profiles[site_id])
+        if site_id not in per_login:  # CR-1.1a: those sign in before each subtask, with its login
+            await login.ensure_session(ctx, ctx.profiles[site_id])
 
 
 async def _execute_plan(ctx: RunContext, plan: Plan) -> None:
@@ -514,6 +528,8 @@ async def _execute_plan(ctx: RunContext, plan: Plan) -> None:
             for idx, s in enumerate(plan.subtasks):
                 if db.one("SELECT status FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["status"] == "completed":
                     continue
+                if s.site_id and s.login_account:  # CR-1.1a: switch logins when this subtask needs another
+                    await login.ensure_session(ctx, ctx.profiles[s.site_id], s.login_account)
                 await _run_subtask(ctx, plan, idx, s, entries, records)
             return
         except StopRun:
@@ -642,7 +658,8 @@ def validate_rows(rows: list[dict], fields) -> list[str]:
         for f in fields:
             v = r.get(f.name)
             if v is None or v == "":
-                errors.append(f"row {i + 1}: missing '{f.name}'")
+                if not getattr(f, "optional", False):
+                    errors.append(f"row {i + 1}: missing '{f.name}'")
             elif f.type == "number":
                 try:
                     Decimal(str(v).replace(",", "").replace("$", ""))

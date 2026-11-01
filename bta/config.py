@@ -119,6 +119,7 @@ class LoginConfig(BaseModel):
     totp_submit_selector: str | None = None
     logged_in_selector: str
     error_selector: str | None = None
+    logout_url: str | None = None            # CR-1.1a: optional; switching logins also clears the site's cookies
 
 
 class VerificationChannel(BaseModel):
@@ -250,11 +251,12 @@ def service_profiles() -> dict[str, ServiceProfile]:
 
 class FieldDef(BaseModel):
     """BK-1.2: one field of a business knowledge collection."""
-    type: Literal["string", "text", "number", "choice", "link", "formula", "account_number"] = "string"
+    type: Literal["string", "text", "number", "choice", "link", "formula", "account_number", "login"] = "string"
     required: bool = False
     options: list[str] = []          # choice fields
     to: str | None = None            # link fields: the collection linked to
     default: str | None = None
+    planner_visible: bool = False    # BK-2.1a: a descriptive field the planner may read (never an account number)
 
 
 class Collection(BaseModel):

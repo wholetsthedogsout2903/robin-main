@@ -352,15 +352,17 @@ def credentials_page(request: Request, message: str = ""):
     for site in site_profiles().values():
         if site.login_config is None:  # SP-1.1: a public site has nothing to sign in with
             continue
-        ref = credentials.ref(agent.id, site.id)
-        if ref is None:
-            status = "missing"
-        elif ref["status"] == "login_failing":
-            status = "login failing"
-        else:
-            status = "from secrets store" if ref["source"] == "store" else "entered manually"
-        rows.append({"site": site, "status": status, "ref": ref,
-                     "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
+        for label in credentials.accounts(agent.id, site.id) or [""]:  # CR-1.1a: one row per login
+            key = credentials.key(site.id, label)
+            ref = credentials.ref(agent.id, key)
+            if ref is None:
+                status = "missing"
+            elif ref["status"] == "login_failing":
+                status = "login failing"
+            else:
+                status = "from secrets store" if ref["source"] == "store" else "entered manually"
+            rows.append({"site": site, "label": label, "key": key, "status": status, "ref": ref,
+                         "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
     from bta.accounts import channels
     from bta.config import CHANNEL_TYPES
     connected = {a["type"]: a for a in channels.accounts(agent.id)}
@@ -421,7 +423,7 @@ def save_credentials(request: Request, site_id: str, username: str = Form(...), 
     """CR-1.3 / CR-1.4: a masked form, separate from runs. Values go straight to the secrets store."""
     user = require(request)
     agent, _ = agent_and_role()
-    site = site_profiles().get(site_id)
+    site = site_profiles().get(site_id.partition("@")[0])  # CR-1.1a: "<site>@<login label>"
     if site is None or not site.manual_entry_allowed:  # CR-1.2
         raise HTTPException(status_code=403, detail="Manual entry isn't allowed for this site.")
     existing = credentials.ref(agent.id, site_id)

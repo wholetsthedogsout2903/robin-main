@@ -21,14 +21,14 @@ IRREVERSIBLE_TYPES = {"submit", "send", "delete", "pay", "publish"}
 
 # GA-3.2: the general classifier, consulted after the site's own markers.
 _GENERAL = [
-    ("delete", r"\b(delete|remove|erase|destroy|trash|void|cancel (account|subscription))\b"),
+    ("delete", r"\b(delete|remove|erase|destroy|trash|void|(cancel|close) (my )?(account|subscription|service))\b"),
     ("pay", r"\b(pay|payment|purchase|checkout|buy|place order)\b"),
     ("publish", r"\b(publish|go live|make public|approve|decline|deny|reject)\b"),  # decisions others see
     ("change_settings", r"\b(settings|preferences|configure|save changes to account)\b"),
     ("send", r"\b(send|email|e-mail|invite|share)\b"),
     ("create_draft", r"\bsave( as)? draft\b"),
     ("read", r"\b(next|previous|prev|more|show|view|open|filter|search|sort|expand|collapse|details|refresh"
-             r"|load|page \d+)\b"),
+             r"|load|page \d+|close|dismiss)\b"),
     ("submit", r"\b(submit|save|create|post|confirm|apply|update|add)\b"),
 ]
 _READ_CONTROLS = {"tab", "menuitem", "option", "link", "search"}
@@ -124,6 +124,8 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
     if role in _STATE_CONTROLS or attrs.get("type") in _STATE_CONTROLS or "aria-checked" in attrs \
             or "aria-pressed" in attrs:
         return Classification("edit", False, f"{role or attrs.get('type') or 'toggle'} changes a setting")
+    if attrs.get("data-dismiss") or attrs.get("data-bs-dismiss"):
+        return Classification("read", False, "closes a dialog")  # Bootstrap's dismiss button
     if "dropdown-toggle" in str(attrs.get("class", "")).split() or "dropdown" in (attrs.get("data-toggle"),
                                                                               attrs.get("data-bs-toggle")):
         return Classification("read", False, "opens a menu")  # Bootstrap's menu toggle

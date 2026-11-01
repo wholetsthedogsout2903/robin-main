@@ -1,0 +1,63 @@
+# City of Detroit Water & Sewerage Department (DWSD) Customer Self-Service Portal: water bills by account. The customer
+# has several logins here, one per group of accounts (CR-1.1a); each is stored under its own label. Starter profile;
+# the signed-in check and navigation are confirmed after the first run. SP-1.3: bump `version` on every change.
+id: dwsd
+name: Detroit Water & Sewerage (DWSD)
+version: 7   # v7: History lists bills by billing date; View Bill downloads the PDF. v6: each account has its own page; open it from the Accounts list, not the card. v5: the billing period is on the bill PDF under the account's History. v4: the billing period isn't on the dashboard; don't hunt for it. v3: dashboard layout confirmed; accounts are listed there. v2: approved for the demo, terms not reviewed. v1: starter profile, read-only, several logins
+base_url: https://csportal.detroitmi.gov/
+allowed_domains: [csportal.detroitmi.gov]
+# SP-1.2 / NF-6: approved for the demo only (2026-11-01, at the product owner's request).
+# TODO(ToS): no terms of use linked from the sign-in page (only "Terms and Conditions" under Privacy); they still
+# need a review for automated access before any customer use.
+automation_status: approved
+tos_review: "Demo only. Terms not reviewed."
+manual_entry_allowed: false
+headless: false                    # utility sites commonly block headless Chromium; confirm on the first run
+login_config:
+  mode: agent                      # LG-1.1a: a Phoenix LiveView form; Browser Use fills it with placeholders
+  login_url: https://csportal.detroitmi.gov/sessions/new   # Email, Password, "Sign in" (seen 2026-10-31)
+  check_url: https://csportal.detroitmi.gov/
+  mfa_type: none
+  # Confirmed 2026-11-01: the dashboard's "Sign Out" control matches.
+  logged_in_selector: "a[href*='sign_out'], a[href*='sessions/delete'], a[data-method='delete'], [phx-click*='logout']"
+  error_selector: ".alert-danger, .invalid-feedback"
+notes: |
+  Task scope: read water bills (amount due, billing period, due date, account number, service address). Nothing on
+  this site should be changed, and nothing is paid.
+  Sign-in is at /sessions/new with Email and Password. After sign-in the Dashboard (seen 2026-11-01) lists every
+  account under this login in the left "Accounts" section (service address and "#" account number), and a
+  "Water & Sewer" card shows the selected account's number, service address, Balance Due, Due date and Total
+  Balance. Read from these; click an account in the "Accounts" list to switch the card to it. Don't use
+  "Manage Accounts" (account settings). The dashboard doesn't show the billing period, and the card's "→" arrow
+  didn't open anything (2026-11-01).
+  Account page (seen 2026-11-01): each entry in the left "Accounts" list is a link to /accounts/<account number>,
+  a page with "Overview", "History" and "Settings" tabs. Overview repeats the Balance Due card and has "Bill
+  Details" (charges), but no billing period. To get there, click the address in the left "Accounts" list; clicking
+  the dashboard's "Water & Sewer" card only highlights it.
+  History tab (seen 2026-11-01): "Bills" lists each bill's Billing Date and Amount, newest first, each with a "View
+  Bill" link. The service period is only in the bill PDF (told by the user 2026-11-01). "View Bill" downloads that
+  PDF instead of opening a page (/accounts/<number>/history/bill_pdf/<billing date>), and a run can't open
+  downloaded files yet: don't click it again or switch tabs looking for the period. Never use "Settings". If a value isn't on these pages, leave it
+  empty rather than clicking around.
+  Each login may cover several service accounts; pick the account whose service address matches the property.
+irreversible_markers: []
+# GA-1.1a: read-only by the role. Payment and account controls are named so they're classified, and blocked.
+action_markers:
+  # The account page's tabs (seen 2026-11-01): History and the bill PDF are reads; Settings is the account's settings.
+  - {text: "history", action_type: read}
+  - {text: "view bill", action_type: read}
+  - {text: "settings", action_type: change_settings}
+  - {text: "pay", action_type: pay}
+  - {text: "autopay", action_type: change_settings}
+  - {text: "paperless", action_type: change_settings}
+  - {text: "start service", action_type: submit}
+  - {text: "stop service", action_type: submit}
+  - {text: "transfer service", action_type: submit}
+  - {text: "register", action_type: submit}
+  - {text: "save", action_type: edit}
+  - {text: "send", action_type: send}
+  - {text: "manage accounts", action_type: change_settings}
+  - {text: "go paperless", action_type: change_settings}
+  - {text: "payment method", action_type: change_settings}
+  - {url: "/settings", action_type: change_settings}
+  - {url: "/profile", action_type: change_settings}

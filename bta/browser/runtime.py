@@ -154,17 +154,33 @@ class BrowserCrashed(Exception):
     pass
 
 
+def _disable_password_manager(profile_dir: Path) -> None:
+    """CR-2.3: Chrome never saves the agent's passwords in its profile, and its own dialogs (save password, breach
+    warning) never cover a page. They are browser UI, outside the page, so the agent can neither see nor close them."""
+    path = profile_dir / "Default" / "Preferences"
+    try:
+        prefs = json.loads(path.read_text()) if path.exists() else {}
+    except ValueError:
+        prefs = {}
+    prefs["credentials_enable_service"] = False
+    prefs.setdefault("profile", {}).update(password_manager_enabled=False, password_manager_leak_detection=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(prefs))
+
+
 class Runtime:
     """One Chromium per run, using the agent's persistent profile so sessions survive between runs (LG-1.3)."""
 
     def __init__(self, agent_profile_ref: str, allowed_domains: list[str], headless: bool | None = None):
         profile_dir = settings().data_path / "browser" / agent_profile_ref
         profile_dir.mkdir(parents=True, exist_ok=True)
+        _disable_password_manager(profile_dir)
         self.session = BrowserSession(browser_profile=BrowserProfile(
             headless=settings().browser.get("headless", True) if headless is None else headless,
             user_data_dir=str(profile_dir),
             allowed_domains=allowed_domains,  # GA-3.1, enforced by Browser Use as well as by our guard
             keep_alive=True,
+            args=["--disable-features=PasswordLeakDetection,PasswordManagerOnboarding"],
         ))
 
     async def start(self) -> None:
@@ -238,6 +254,16 @@ class Runtime:
     # Some sites put sign-in and verification pages in an iframe from their auth domain. Page JavaScript can't
     # reach across origins, so these helpers use CDP: an isolated world per frame for reading and clicking, and
     # the pierced DOM tree for typing through Browser Use's sensitive typing path.
+
+    async def clear_site_cookies(self, domains: list[str]) -> int:
+        """CR-1.1a: signs the browser out of one site by deleting the cookies sent to its domains, and no others."""
+        send, sid = await self._cdp()
+        urls = [f"https://{d}/" for d in domains]
+        cookies = (await send.Network.getCookies(params={"urls": urls}, session_id=sid)).get("cookies", [])
+        for c in cookies:
+            await send.Network.deleteCookies(params={"name": c["name"], "domain": c["domain"], "path": c["path"]},
+                                             session_id=sid)
+        return len(cookies)
 
     async def _cdp(self):
         page = await self.page()

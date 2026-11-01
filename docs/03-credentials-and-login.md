@@ -8,6 +8,7 @@
 | ID | Requirement | Priority |
 |---|---|---|
 | CR-1.1 | Credentials (username, password, optional TOTP secret) are pulled from the secrets store, keyed by agent and site | P0 |
+| CR-1.1a | **Several logins on one site.** A site's credentials can be stored under labels (e.g. one login per owner). With several, every subtask on that site names its login (`login_account`), taken from business knowledge (a record's login field, which the planner sees: a label, never a value) or the prompt, or asked. The validator rejects a missing or unknown label. Before a subtask needs a different login, the login runner signs out of that site only (its sign-out address if the profile has one, then that site's cookies) and signs in with the named login. Status, audit and failure notices name the login | P0 |
 | CR-1.2 | Admins configure which sites allow users to enter credentials manually | P0 |
 | CR-1.3 | Manual entry is a setup step in the Credentials screen, separate from runs, using a dedicated masked form. Credentials are never entered through the prompt | P0 |
 | CR-1.4 | Manually entered credentials go straight to the secrets store, scoped to that agent and site, and are never displayed after saving | P0 |

@@ -69,3 +69,18 @@
     it's answered, occupancy is the Unit's status and no tenant facts are stored.
 13. Which new class of workflow tests the knowledge agent, breakdown and PDF tools (phase 8c)? *To be chosen with the
     user.*
+14. How do we define users (customers) better? Sign-up and many customers are P1 (interface), and the build has one
+    admin role for two different jobs. To settle before customer sign-up:
+    - **Platform operator vs customer admin.** Site profiles, terms approvals, industry packs and models span every
+      customer; credentials, connected accounts, files and agents belong to one. NF-1's single admin role does both.
+    - **Who the customer is.** A company with an account owner (the sign-up email), or a person; whether one person
+      can belong to several customers (e.g. a property manager working for several owners).
+    - **People and roles within a customer.** Account owner, admin, manager, user: which are separate roles, which can
+      be the same person, and how people are invited and removed.
+    - **Managers.** One per agent today (Agent.manager_id). With several, who receives reports and stop notices, who
+      answers a run's questions (TE-2.3a), and who reviews business knowledge change sets (BK-5).
+    - **The agent's identity.** The sign-up email must not be the agent's identity (CH-1.1): whether the platform
+      issues each agent a forwarding address, or the customer brings its own mailbox.
+    - **Customer knowledge vs platform knowledge.** What a run learns about a site (navigation, controls) is shared by
+      every customer and needs an operator's review; what it learns about the customer (accounts, formats, playbooks)
+      is the customer's and needs its manager's review.

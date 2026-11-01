@@ -149,8 +149,8 @@ def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -
 
 
 def planner_index(records: list[dict], collections: list[str]) -> dict:
-    """BK-2.1: the readable collections' schemas, record names and external identifiers, and the signature of each
-    formula. Not every field."""
+    """BK-2.1: the readable collections' schemas, record names and external identifiers, the signature of each
+    formula, and the fields a collection marks planner_visible (BK-2.1a). Not every field."""
     pack = industry_pack()
     index = by_id(records)
     return {
@@ -160,15 +160,30 @@ def planner_index(records: list[dict], collections: list[str]) -> dict:
                         for k, c in pack.collections.items() if k in collections},
         "records": [{"collection": r["collection"], "name": name(r, index),
                      **({"external_ids": r["external_ids"]} if r["external_ids"] else {}),
-                     **_formula_signatures(r, pack)} for r in records],
+                     **_formula_signatures(r, pack), **_visible_fields(r, pack, index)} for r in records],
     }
 
 
+def _visible_fields(record: dict, pack, index: dict) -> dict:
+    """BK-2.1a: fields the collection marks planner_visible (a convention, a location, a template), as shown on
+    screens. Account numbers stay hidden whatever the schema says."""
+    c = pack.collections.get(record["collection"])
+    names = [f for f, d in (c.fields.items() if c else []) if d.planner_visible and d.type != "account_number"]
+    if not names:
+        return {}
+    shown = shown_fields(record, index)
+    visible = {f: shown[f] for f in names if f in shown}
+    return {"fields": visible} if visible else {}
+
+
 def _formula_signatures(record: dict, pack) -> dict:
-    """A formula field's inputs and output (its signature, not data), so a calculate subtask can map them (TE-2.7)."""
+    """A formula field's inputs and output (its signature, not data), so a calculate subtask can map them (TE-2.7).
+    A login field's value is a stored login's label, not a secret (CR-1.1a), so the planner sees it."""
     c = pack.collections.get(record["collection"])
     out = {}
     for f, d in (c.fields.items() if c else []):
+        if d.type == "login" and record["fields"].get(f):
+            out[f] = record["fields"][f]
         spec = record["fields"].get(f) if d.type == "formula" else None
         if isinstance(spec, dict):
             out[f"{f}_signature"] = {"inputs": [i["name"] for i in spec.get("inputs", [])], "output": spec.get("output")}

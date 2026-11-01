@@ -107,6 +107,21 @@ def test_BK_1_2_a_placeholder_is_not_a_value_for_a_required_field():
     assert issues == []
 
 
+def test_BK_2_1a_the_planner_reads_visible_fields_but_never_account_numbers(monkeypatch):
+    from bta.config import FieldDef
+    pack = business.industry_pack()
+    acct = pack.collections["account"]
+    fields = {k: f.model_copy(update={"planner_visible": True}) for k, f in acct.fields.items()}
+    monkeypatch.setitem(pack.collections, "account", acct.model_copy(update={"fields": fields}))
+    [rec] = seed(change("add", "account", provider="Q", reference="ref-1", number="12345678"))
+    [row] = business.planner_index([business.get(rec)], ["account"])["records"]
+    assert row["fields"] == {"provider": "Q", "reference": "ref-1"}  # the account number stays hidden
+    monkeypatch.setitem(pack.collections, "account", acct)
+    [row] = business.planner_index([business.get(rec)], ["account"])["records"]
+    assert "fields" not in row  # nothing visible unless the schema says so
+    assert FieldDef().planner_visible is False
+
+
 def test_BK_1_6_rule_formulas_are_tested_before_saving():
     good = {"inputs": [{"name": "a", "type": "number"}], "expression": "a * 2", "output": "b",
             "example_inputs": [{"name": "a", "value": "3"}]}

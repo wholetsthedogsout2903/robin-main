@@ -227,20 +227,28 @@ def cmd_creds(args) -> None:
     db.init()
     agent, _ = agent_and_role()
     if args.action == "list":
-        for site in site_profiles():
-            ref = credentials.ref(agent.id, site)
-            print(f"{site:10} {'missing' if not ref else ref['source'] + ' / ' + ref['status']}")
+        for site, p in site_profiles().items():
+            if p.login_config is None:
+                continue
+            for label in credentials.accounts(agent.id, site) or [""]:  # CR-1.1a: one line per login
+                ref = credentials.ref(agent.id, credentials.key(site, label))
+                name = f"{site} ({label})" if label else site
+                print(f"{name:24} {'missing' if not ref else ref['source'] + ' / ' + ref['status']}")
     elif args.action == "set":
         if args.site not in site_profiles():
-            sys.exit(f"Unknown site {args.site}")
+            import difflib
+            close = difflib.get_close_matches(args.site or "", list(site_profiles()), n=1, cutoff=0.5)
+            sys.exit(f"Unknown site {args.site}" + (f"; did you mean {close[0]}?" if close else
+                                                    f". Sites: {', '.join(site_profiles())}"))
+        key = credentials.key(args.site, args.account)
         username = input("Username: ")
         password = getpass.getpass("Password: ")
         totp = getpass.getpass("TOTP secret (blank if none): ") or None
-        credentials.save(agent.id, args.site, username, password, totp, "store", "admin-cli")
-        print(f"Saved credentials for {args.site}")
+        credentials.save(agent.id, key, username, password, totp, "store", "admin-cli")
+        print(f"Saved credentials for {args.site}" + (f" (login '{args.account}')" if args.account else ""))
     elif args.action == "delete":
-        credentials.delete(agent.id, args.site, "admin-cli")
-        print(f"Deleted credentials for {args.site}")
+        credentials.delete(agent.id, credentials.key(args.site, args.account), "admin-cli")
+        print(f"Deleted credentials for {args.site}" + (f" (login '{args.account}')" if args.account else ""))
     elif args.action == "seed-sandbox":
         from sandbox.app import FAKE_CREDENTIALS
         for site, c in FAKE_CREDENTIALS.items():
@@ -435,6 +443,7 @@ def main() -> None:
     s = sub.add_parser("creds", help="manage credentials in the secrets store")
     s.add_argument("action", choices=["list", "set", "delete", "seed-sandbox"])
     s.add_argument("site", nargs="?")
+    s.add_argument("--account", help="a label for one of the site's several logins, e.g. 'Owner A' (CR-1.1a)")
     s.set_defaults(fn=cmd_creds)
 
     s = sub.add_parser("channel", help="the agent's channels for verification codes (doc 09)")

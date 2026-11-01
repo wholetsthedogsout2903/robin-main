@@ -34,6 +34,7 @@ class RunContext:
     runtime: object = None  # browser.Runtime
     flags: dict = field(default_factory=dict)
     shot_count: int = 0
+    signed_in: dict = field(default_factory=dict)  # CR-1.1a: site id -> the login label this run signed in with
 
     def emit(self, subtask_index: int | None, type_: str, detail: str, screenshot_ref: str | None = None) -> None:
         """UO-1.1 / UO-1.2: every action is logged in plain language. Secrets are scrubbed (CR-2.2)."""

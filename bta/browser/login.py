@@ -100,13 +100,14 @@ async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds
     return "unknown"
 
 
-def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str) -> StopRun:
+def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str, account: str | None = None) -> StopRun:
     """LG-1.7: a failed login or expired credentials sends a notice to the manager, naming site and failure."""
-    credentials.set_status(ctx.agent.id, site.id, "login_failing")
-    message = f"Login to {site.name} failed: {kind.replace('_', ' ')}. Run {ctx.run_id} stopped."
+    credentials.set_status(ctx.agent.id, credentials.key(site.id, account), "login_failing")
+    who = f" ({account})" if account else ""
+    message = f"Login to {site.name}{who} failed: {kind.replace('_', ' ')}. Run {ctx.run_id} stopped."
     db.notify(ctx.agent.manager_id, ctx.run_id, "login_failure", message)
     ctx.emit(None, "login_failed", message)
-    return StopRun(reason, f"{site.name}: {kind.replace('_', ' ')}")
+    return StopRun(reason, f"{site.name}{who}: {kind.replace('_', ' ')}")
 
 
 AGENT_LOGIN_TASK = """Sign in to {name}.
@@ -133,13 +134,13 @@ async def _answer_challenge(ctx: RunContext, site: SiteProfile, since: float) ->
     return await _wait_for(ctx, site, ["ok", "invalid"])
 
 
-async def _code_attempt(ctx: RunContext, site: SiteProfile) -> str:
+async def _code_attempt(ctx: RunContext, site: SiteProfile, account: str | None = None) -> str:
     lc = site.login_config
     await ctx.runtime.goto(lc.login_url)
     kind = await _blocker(ctx, site)
     if kind:
-        raise _fail(ctx, site, kind, "login_blocked")
-    with credentials.fetch(ctx.agent.id, site.id, ctx.run_id) as creds:  # CR-2.4: cleared on exit
+        raise _fail(ctx, site, kind, "login_blocked", account)
+    with credentials.fetch(ctx.agent.id, credentials.key(site.id, account), ctx.run_id) as creds:  # CR-2.4
         await _type_secret(ctx, lc.username_selector, creds.username)
         await _type_secret(ctx, lc.password_selector, creds.password)
         submitted_at = time.time()
@@ -147,7 +148,7 @@ async def _code_attempt(ctx: RunContext, site: SiteProfile) -> str:
         outcome = await _wait_for(ctx, site, ["ok", "totp", "challenge", "invalid"])
         if outcome == "totp":
             if lc.mfa_type != "totp" or not creds.totp_secret:
-                raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
+                raise _fail(ctx, site, "unsupported_mfa", "login_blocked", account)
             await _type_secret(ctx, lc.totp_selector, credentials.totp_code(creds.totp_secret))  # LG-1.4
             await _click(ctx, lc.totp_submit_selector)
             return await _wait_for(ctx, site, ["ok", "invalid"])
@@ -156,10 +157,10 @@ async def _code_attempt(ctx: RunContext, site: SiteProfile) -> str:
     return outcome
 
 
-async def _agent_attempt(ctx: RunContext, site: SiteProfile) -> str:
+async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None = None) -> str:
     """LG-1.1a: Browser Use fills the form with placeholders; code reads the result."""
     lc = site.login_config
-    with credentials.fetch(ctx.agent.id, site.id, ctx.run_id) as creds:  # CR-2.4
+    with credentials.fetch(ctx.agent.id, credentials.key(site.id, account), ctx.run_id) as creds:  # CR-2.4
         values = {"site_username": creds.username, "site_password": creds.password}
     model = llm.chat("executor", ctx.meter)
     agent = Agent(task=AGENT_LOGIN_TASK.format(name=site.name, login_url=lc.login_url), llm=model,
@@ -199,31 +200,49 @@ async def _signed_in(ctx: RunContext, selector: str, seconds: float = SESSION_CH
     return False
 
 
-async def ensure_session(ctx: RunContext, site: SiteProfile) -> None:
-    """LG-1.2: check for an active session first, and log in only if it is missing or expired."""
+async def ensure_session(ctx: RunContext, site: SiteProfile, account: str | None = None) -> None:
+    """LG-1.2: check for an active session first, and log in only if it is missing or expired. CR-1.1a: with a
+    named login, a session this run didn't open with that login is signed out first."""
     lc = site.login_config
     if lc is None:  # SP-1.1: a public site
         ctx.emit(None, "session", f"{site.name} is public; no sign-in needed")
         return
+    who = f" as {account}" if account else ""
     await ctx.runtime.goto(lc.check_url)
     if await _signed_in(ctx, lc.logged_in_selector):
-        ctx.emit(None, "session", f"Already signed in to {site.name}")
-        return
+        if not account or ctx.signed_in.get(site.id) == account:
+            ctx.emit(None, "session", f"Already signed in to {site.name}{who}")
+            return
+        await _sign_out(ctx, site)
     if lc.mfa_type not in ("none", "totp"):
-        raise _fail(ctx, site, "unsupported_mfa", "login_blocked")
+        raise _fail(ctx, site, "unsupported_mfa", "login_blocked", account)
 
     max_attempts = settings().thresholds["login_max_attempts"]  # LG-1.5: avoid lockouts
     attempt_fn = _agent_attempt if lc.mode == "agent" else _code_attempt
     for attempt in range(1, max_attempts + 1):
         ctx.check_controls()
-        ctx.emit(None, "login", f"Signing in to {site.name} (attempt {attempt} of {max_attempts})")
-        outcome = await attempt_fn(ctx, site)
+        ctx.emit(None, "login", f"Signing in to {site.name}{who} (attempt {attempt} of {max_attempts})")
+        outcome = await attempt_fn(ctx, site, account)
         if outcome == "ok":
-            credentials.set_status(ctx.agent.id, site.id, "ok")
-            ctx.emit(None, "login", f"Signed in to {site.name}")
+            credentials.set_status(ctx.agent.id, credentials.key(site.id, account), "ok")
+            ctx.signed_in[site.id] = account
+            ctx.emit(None, "login", f"Signed in to {site.name}{who}")
             return
         if outcome == "unknown":
-            raise _fail(ctx, site, "unknown_security_challenge", "login_blocked")
+            raise _fail(ctx, site, "unknown_security_challenge", "login_blocked", account)
         if outcome != "invalid":
-            raise _fail(ctx, site, outcome, "login_blocked")
-    raise _fail(ctx, site, "invalid_credentials", "login_failed")
+            raise _fail(ctx, site, outcome, "login_blocked", account)
+    raise _fail(ctx, site, "invalid_credentials", "login_failed", account)
+
+
+async def _sign_out(ctx: RunContext, site: SiteProfile) -> None:
+    """CR-1.1a: the profile's sign-out address if it has one, then the site's cookies (and only that site's)."""
+    lc = site.login_config
+    if lc.logout_url:
+        await ctx.runtime.goto(lc.logout_url)
+    await ctx.runtime.clear_site_cookies(site.allowed_domains)
+    ctx.signed_in.pop(site.id, None)
+    ctx.emit(None, "session", f"Signed out of {site.name} to switch logins")
+    await ctx.runtime.goto(lc.check_url)
+    if await _signed_in(ctx, lc.logged_in_selector):
+        raise _fail(ctx, site, "sign_out_failed", "login_blocked")
