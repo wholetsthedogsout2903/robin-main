@@ -253,6 +253,33 @@ def test_GA_3_2_a_menu_toggle_only_opens_a_menu():
     assert classify("click", text="Delete", tag="a", attrs={"href": "#", "class": "dropdown-toggle"}).action_type == "delete"
 
 
+def test_GA_3_2_a_settings_link_or_tab_only_opens_a_page():
+    assert classify("click", text="Settings", tag="a", attrs={"href": "#!/details", "role": "tab"}).action_type == "read"
+    assert classify("click", text="Settings", tag="button", attrs={"role": "tab"}).action_type == "read"
+    assert classify("click", text="Settings", tag="button").action_type == "change_settings"
+    assert classify("click", text="Delete", tag="a", attrs={"href": "/x", "role": "tab"}).action_type == "delete"
+
+
+def test_GA_3_3b_options_on_a_read_only_page_are_reads_but_buttons_keep_their_type():
+    from bta.config import SiteProfile
+    site = SiteProfile(id="s", name="S", version=1, base_url="https://s.test", allowed_domains=["s.test"],
+                       automation_status="approved", changes_need_markers=True, read_only_pages=["/export"])
+    radio = {"type": "radio", "id": "opt"}
+    assert classify("click", tag="input", attrs=radio, site=site, page_url="https://s.test/a").action_type is None
+    assert classify("click", tag="input", attrs=radio, site=site, page_url="https://s.test/export").action_type == "read"
+    assert classify("type", tag="input", attrs={}, site=site, page_url="https://s.test/export").action_type == "read"
+    assert classify("click", text="Delete", tag="button", site=site,  # still blocked: never a read
+                    page_url="https://s.test/export").action_type is None
+    assert classify("click", text="Delete", tag="button", page_url="https://s.test/export").action_type == "delete"
+
+
+def test_GA_3_2_an_unlabelled_search_icon_is_a_read():
+    for cls in ("searchIcon", "fa fa-search", "icon-search", "search-btn"):
+        assert classify("click", tag="i", attrs={"class": cls}).action_type == "read", cls
+    assert classify("click", tag="i", attrs={"class": "save-search"}).action_type is None
+    assert classify("click", tag="button", text="Delete", attrs={"class": "searchIcon"}).action_type == "delete"
+
+
 def test_GA_3_2_a_link_class_marker_names_script_links_but_never_overrides_an_action_word():
     from bta.config import Marker
     billing = site_profiles()["billing"]

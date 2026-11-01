@@ -37,6 +37,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.2 | **Action enforcement:** every action is classified before it executes, using site markers and a general classifier. Forbidden actions are blocked, and the run stops | P0 |
 | GA-3.3 | **Unclassifiable actions:** an action that can't be confidently classified is treated as forbidden | P0 |
 | GA-3.3a | On a site whose profile sets "changes need markers", a click that changes something counts as classified only when it matches a site marker. Allowing a change type on such a site then allows only the named controls | P0 |
+| GA-3.3b | A site profile can list read-only pages (report and export pages, by address). On those pages, choosing options (typing, selecting, ticking) is a read. Buttons are still classified as usual, so a delete, pay or submit button there stays what it is | P0 |
 | GA-3.4 | **Prompt-injection defense:** page content, inbound channel messages, and tool results (e.g. sheet cells) are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
 | GA-3.5 | **Loop detection:** the same action on the same element 3 times, or no page change after 3 actions, triggers one fallback attempt and then stops the subtask | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |

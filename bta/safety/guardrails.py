@@ -61,6 +61,8 @@ def _match_marker(markers, text: str, url: str | None):
 
 
 _SEARCH_HINT = re.compile(r"\b(search|filter|find)\b", re.I)
+# An unlabelled search button is usually only an icon, named by its class ("searchIcon", "fa-search", "search-btn").
+_SEARCH_ICON = re.compile(r"^(fa-|icon-|bi-|glyphicon-)?(search|magnif\w*)([-_]?(icon|btn|button|submit))?$", re.I)
 
 
 def _is_search_field(attrs: dict) -> bool:
@@ -71,7 +73,7 @@ def _is_search_field(attrs: dict) -> bool:
 
 
 def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = None, url: str | None = None,
-             site: SiteProfile | None = None) -> Classification:
+             site: SiteProfile | None = None, page_url: str | None = None) -> Classification:
     """GA-3.2: classify an action before it runs, using site markers first and then the general classifier.
 
     `kind` is "click", "type", "select", "navigate", or a read-only action name.
@@ -81,7 +83,10 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
         return Classification("read", False, f"{kind} is read-only")
     if kind == "type" and _is_search_field(attrs):
         return Classification("read", False, "search or filter box")
+    options_page = bool(site and page_url and any(p in page_url for p in site.read_only_pages))
     if kind in ("type", "select"):
+        if options_page:  # GA-3.3b
+            return Classification("read", False, "chooses an option on a read-only page")
         return Classification("edit", False, "changes a form field")
 
     label = " ".join(filter(None, [text, attrs.get("aria-label"), attrs.get("value"), attrs.get("title")])).strip()
@@ -103,6 +108,8 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
         if m:  # only when no action word matched, so an "Approve" link with the same class stays blocked
             return Classification(m.action_type, m.action_type in IRREVERSIBLE_TYPES, f"site marker link class "
                                                                                      f"'{m.link_class}'")
+    if options_page and c.action_type == "edit":  # GA-3.3b: a report or export page's options change nothing
+        return Classification("read", False, "chooses an option on a read-only page")
     if site and site.changes_need_markers and c.action_type != "read":  # GA-3.3a
         return Classification(None, False, f"'{label[:40] or tag}' would change something and isn't a known control "
                                            f"on {site.name}")
@@ -114,7 +121,8 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
     is_link = tag == "a" and bool(href) and not href.startswith(("javascript", "#"))
     for action_type, pattern in _GENERAL:
         if re.search(pattern, label, re.I):
-            if is_link and action_type == "submit":  # "Add a note" or "Create invoice" as a link only opens a page
+            # "Add a note" or "Settings" as a link or tab only opens a page; changes happen in that page's form
+            if (is_link or attrs.get("role") == "tab") and action_type in ("submit", "change_settings"):
                 return Classification("read", False, f"link '{label[:40]}' opens a page")
             return Classification(action_type, action_type in IRREVERSIBLE_TYPES - {"submit"},
                                   f"general classifier matched '{label[:40]}'")
@@ -124,6 +132,8 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
     if role in _STATE_CONTROLS or attrs.get("type") in _STATE_CONTROLS or "aria-checked" in attrs \
             or "aria-pressed" in attrs:
         return Classification("edit", False, f"{role or attrs.get('type') or 'toggle'} changes a setting")
+    if not text.strip() and any(_SEARCH_ICON.match(c) for c in str(attrs.get("class", "")).split()):
+        return Classification("read", False, "search icon")  # runs the search typed next to it
     if attrs.get("data-dismiss") or attrs.get("data-bs-dismiss"):
         return Classification("read", False, "closes a dialog")  # Bootstrap's dismiss button
     if "dropdown-toggle" in str(attrs.get("class", "")).split() or "dropdown" in (attrs.get("data-toggle"),

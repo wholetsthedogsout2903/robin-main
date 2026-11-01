@@ -160,6 +160,7 @@ class SiteProfile(BaseModel):
     action_markers: list[Marker] = []
     headless: bool | None = None  # false for sites that block headless Chromium; None uses settings.yaml
     changes_need_markers: bool = False  # GA-3.3a: a changing click must match a site marker
+    read_only_pages: list[str] = []     # GA-3.3b: address fragments of pages whose options only shape a read
     verification: VerificationConfig = VerificationConfig()
 
 
