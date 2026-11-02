@@ -77,7 +77,9 @@ them; a task agent's mismatch reaches the knowledge agent as a proposal (BK-3.2)
 Every record belongs to one **Customer**. The current build has a single customer; the model must not assume it.
 
 - **Customer:** id, name, created_at (P1 (interface): sign-up and many customers)
-- **Agent:** id, customer_id, name, manager_id, role_id, capabilities, browser_profile_ref (two agents in the build, above)
+- **User:** id, customer_id, name, role (member or admin; NF-1), email, mobile (confirmed, with consent time), preferred_channel, texts_stopped (doc 09 CV-1.1, SM-1.3)
+- **Message:** id, customer_id, agent_id, channel, direction, from or to user (or unknown sender), run_id, question_id, status (task, answer, ignored, dropped, sent), at. Ignored and dropped messages keep no content (CV-1.2, CV-1.4, CV-1.7)
+- **Agent:** id, customer_id, name, manager_id (any member or admin), role_id, capabilities, browser_profile_ref (two agents in the build, above)
 - **Role:** id, customer_id, allowed_sites, action_rules (allowed or forbidden per action type), site_permissions (per-site narrowing of action_rules), limits, max_delegation_depth (P1)
 - **SiteProfile:** id, version, domains, login_config (incl. mode and headless), verification_config, notes, navigation notes, irreversible_markers, action_markers, manual_entry_allowed, automation_status
 - **ServiceProfile:** id, version, provider (google, or local for services run in-process), auth_config, operations with action types and argument schemas

@@ -212,3 +212,10 @@ along with the GA-1.3 defaults. Change this per role.
   secret, so the planner sees it (BK-2.1 otherwise hides field values).
 - DWSD (csportal.detroitmi.gov) starter profile: agent-mode sign-in; the signed-in selector is a guess until the
   first run. Pending the product owner's terms call.
+
+## People and the conversation layer (2026-11-02)
+- Two app roles, member and admin (NF-1). The product owner merged user and manager: managing an agent is the agent's
+  `manager_id`, any member or admin. Run visibility, answering, change-set decisions and the PDF field editor check
+  "is this agent's manager, or an admin" (`business.can_decide`), not a role.
+- Texts and email are one conversation layer (doc 09 CV-1) with SMS as a second backend (SM-1), milestone 8e. Spec
+  only; parked until the SMS provider is procured (OQ-8) and OQ-16 is settled.

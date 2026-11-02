@@ -36,7 +36,8 @@
 | **8b. Breakdown and recovery** | Granularity rules, tool subtasks in plans, per-row record finding and the pre-submit check, retry and re-plan of one subtask | EV-2e passes |
 | **8c. PDF tools** | The PDF service and the file store (doc 10) | The PDF cases in EV-2f pass; a new class of workflow (forms filled from business knowledge) runs end to end |
 | **8d. Onboarding and observations** | Contact and Lease collections with the OQ-12 limits (BK-1.5a); the onboarding checklist, import from the rent portal and utility logins, and the questions view (BK-6); answers kept as records; observations with valid-until dates reused by the planner (BK-7) | A new customer's binder is filled from Apartments.com and DWSD plus one round of questions; the lease and Royal Oak forms fill every field except ID numbers and signatures; a second bill read within its valid-until date reuses the observation |
-| **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending through channels, SMS and other channels, customer sign-up and many customers | To be specified per capability |
+| **8e. Conversation layer** | Members' contact channels and preferred channel; tasks, answers, questions and reports by email and text (CV-1); the agent's phone number with site codes by text (SM-1). Needs the SMS provider's procurement and carrier registration (OQ-8) first | The 8e cases in doc 09 pass; a member texts a task, answers its question by text and gets the report by text, with nothing done in the app |
+| **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending to people outside the team, Slack and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
 1. Which 3 launch tasks and sites? This blocks Phase 0. *Partly answered (2026-10-30): Apartments.com Rental
@@ -57,7 +58,10 @@
    read the whole mailbox), the Gmail API (narrower, but Google requires app verification and a security assessment
    for customer use), or a per-agent forwarding address the customer's mail filter sends codes to (narrowest, needs
    inbound mail infrastructure).
-8. Which providers for SMS and other channels (phase 9)? SMS needs a number per agent the platform can receive on.
+8. Which providers for SMS and other channels? SMS needs a number per agent the platform can send and receive on
+   (SM-1.1). *Narrowed (2026-11-02): SMS is milestone 8e. To decide: the provider (a new paid service, so a
+   procurement ticket), US 10DLC or toll-free registration, and Canadian numbers and rules (CASL) for Canadian
+   customers.*
 9. How do tool agents authenticate to services (API keys, OAuth per customer), and who approves a new service?
    *Partly answered: OAuth per customer (doc 10). Who approves a new service is open.*
 10. Before customers use it: Google requires app verification for Sheets scopes, and verification plus a yearly
@@ -79,7 +83,9 @@
     - **Who the customer is.** A company with an account owner (the sign-up email), or a person; whether one person
       can belong to several customers (e.g. a property manager working for several owners).
     - **People and roles within a customer.** Account owner, admin, manager, user: which are separate roles, which can
-      be the same person, and how people are invited and removed.
+      be the same person, and how people are invited and removed. *Partly answered (2026-11-02): two app roles,
+      member and admin; the manager is a per-agent assignment, not a role (NF-1). Account owner and invitations are
+      open.*
     - **Managers.** One per agent today (Agent.manager_id). With several, who receives reports and stop notices, who
       answers a run's questions (TE-2.3a), and who reviews business knowledge change sets (BK-5).
     - **The agent's identity.** The sign-up email must not be the agent's identity (CH-1.1): whether the platform
@@ -101,4 +107,14 @@
       observed event or a schedule, instead of a prompt.
     - **Order:** DocuSign by API first (fill the lease, create a draft envelope, a person sends, track status, file
       the signed copy), then Zillow read-only, then the outbound decision, then KW Command if it fits.
+16. **The conversation layer (doc 09 CV-1, SM-1; milestone 8e).** Specified 2026-11-02 and parked. To settle before
+    building:
+    - **Spoofed senders.** A forged sender number could start a task. The spec accepts that, since the role still
+      limits the agent and the report goes to the real member. The alternative is an in-app confirmation for texted
+      tasks that change something: safer, slower for phone-first owners.
+    - **The agent's email address.** Issued by the platform (an inbound mail service, a procurement ticket, and no
+      Gmail scopes or CASA) or the customer's own mailbox through Google OAuth (today). CV-1 works with either
+      (also OQ-14).
+    - **Who gets what.** Whether a member can mute reports but keep questions, and quiet hours for texts.
+    - **The provider and registration** (OQ-8).
 

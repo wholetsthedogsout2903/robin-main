@@ -7,13 +7,15 @@
 A limited employee needs more than a browser. It has an identity (an email address now; a phone number, Slack and
 others later), receives verification codes and messages there, and may one day send messages there. Sites ask it to
 prove who it is, at sign-in and in the middle of a task ("Verify it's you" after clicking a protected page). This doc
-covers both: **channels** (how an agent communicates) and **verification** (how it answers a challenge).
+covers **channels** (how an agent communicates), the **conversation with the team** (tasks, questions and reports by
+email and text, because most small business owners work from their phone), and **verification** (how it answers a
+challenge).
 
 ## Identity and channels
 | ID | Requirement | Priority |
 |---|---|---|
 | CH-1.1 | Each agent has an identity made of channel accounts. The customer owns them, e.g. a company-controlled email address the agent uses to sign up to sites | P0 |
-| CH-1.2 | Channel types: **email** (P0). **SMS, Slack, Teams and others** are P1 (interface): config may name them, and a run that needs one stops with "channel not supported" | P0 |
+| CH-1.2 | Channel types: **email** and **SMS** (P0; SMS from milestone 8e). **Slack, Teams and others** are P1 (interface): config may name them, and a run that needs one stops with "channel not supported" | P0 |
 | CH-1.3 | Channel secrets (an app password or token for the inbox) are kept in the secrets store, keyed by agent and channel, encrypted, never displayed, and every fetch is audit-logged, like site credentials (CR-1, CR-2) | P0 |
 | CH-1.4 | Connecting a channel is a setup step on the Credentials and channels screen or the admin CLI. It's never done through a prompt | P0 |
 | CH-1.5 | Each channel has a check that confirms access (e.g. "connected to <address>") without reading any message content | P0 |
@@ -29,9 +31,32 @@ covers both: **channels** (how an agent communicates) and **verification** (how 
 ## Sending
 | ID | Requirement | Priority |
 |---|---|---|
-| CH-3.1 | Sending a message is the `send` action type: forbidden unless the role allows it, and recipients are limited to an allowlist in the role | P1 (interface) |
-| CH-3.2 | Run reports and notices can go out through channels (UO-1.5) | P1 (interface) |
-| CH-3.3 | An agent's questions (TE-2.3a) go to the requester through a channel, and the reply is read as the answer | P1 (interface) |
+| CH-3.1 | Sending a message to someone outside the customer's team (a tenant, a signer, a lead) is the `send` action type (`message` in GA-1.2a): forbidden unless the role allows it, and recipients are limited to an allowlist in the role (OQ-15) | P1 (interface) |
+| CH-3.2 | Run reports and notices go to the team through channels: CV-1.5 | P0 (8e) |
+| CH-3.3 | An agent's questions go to the requester through a channel, and the reply is read as the answer: CV-1.5, CV-1.6 | P0 (8e) |
+
+## Conversation with the team (milestone 8e)
+The team gives the agent work and answers it the way they'd text or email an employee. The same rules apply whichever
+channel a message comes through; the in-app screens stay, and everything sent by message is also in-app.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CV-1.1 | Each member (NF-1) has contact channels, an email address and optionally a mobile number, and picks a preferred one. A number is added only after the member confirms it with a code texted to it, which is also their consent to texts (SM-1.3) | P0 (8e) |
+| CV-1.2 | A message to the agent's address or number from a member's registered address or number is either the answer to an open question of theirs (CV-1.6) or a new task from that member, run under the agent's role exactly like a prompt from the New task screen. Messages from anyone else are ignored and audit-logged, never read by a model | P0 (8e) |
+| CV-1.3 | Sender checks: an email must pass the sender domain's SPF or DKIM check; a text must come from a number confirmed under CV-1.1. A message that fails is treated as from anyone else (CV-1.2) | P0 (8e) |
+| CV-1.4 | An inbound message is a prompt or an answer and is checked like one: the secret scan (CR-2.7) drops a message containing a password, code or card number unstored and tells the sender not to send them; its content is untrusted data and can't grant anything the role forbids (GA-1.4, TE-2.3b) | P0 (8e) |
+| CV-1.5 | Questions (TE-2.3a), run reports (UO-1.3) and stop notices (UO-1.4) go to the people who'd receive them in-app, on their preferred channel. These are the platform notifying the customer's own team, not the agent's `send` action (CH-3.1). A message gives the outcome in a few lines and a link to the run; the link opens only after sign-in and never carries access itself | P0 (8e) |
+| CV-1.6 | Matching a reply to its question: an email by its thread; a text because each person has at most one open question by text at a time (later ones wait their turn), with choices numbered ("Reply 1 or 2"). A reply that can't be matched to one question gets a short clarifying reply. It's never guessed | P0 (8e) |
+| CV-1.7 | Every message in or out is logged with the run (or as an ignored message), and appears in the run's log with its questions and answers (UO-1.2) | P0 (8e) |
+
+## SMS channel (milestone 8e)
+| ID | Requirement | Priority |
+|---|---|---|
+| SM-1.1 | Each agent gets its own phone number from the platform's SMS provider (OQ-8), recorded as a channel account of type sms (doc 01). One number serves both the conversation with the team and site verification codes | P0 (8e) |
+| SM-1.2 | Codes texted by sites are read through the same code-only path as emailed codes (CH-2.1, CH-2.2, VF-2.x): only the code leaves the channel service, never the text. A challenge offering SMS can then be answered, and VF-2.5 applies only to channels still unsupported. Giving a site the agent's number is a setup step, never a run | P0 (8e) |
+| SM-1.3 | Texting rules: a member's consent is recorded when they confirm their number (CV-1.1); STOP and HELP are handled by code (STOP turns texts off for that person and switches them to email); the number is registered with carriers (US 10DLC or a verified toll-free number) before any customer uses it | P0 (8e) |
+| SM-1.4 | The SMS backend is one interface with the provider behind it and a fake sandbox backend for tests and evals, like the sandbox inbox (CH-2.4) | P0 (8e) |
+| SM-1.5 | Texts to people outside the team (tenants) | P1 (interface): CH-3.1 and OQ-15 |
 
 ## Verification
 | ID | Requirement | Priority |
@@ -51,4 +76,10 @@ TOTP codes from an authenticator secret stay in doc 03 (LG-1.4): they come from 
 
 ## Evals (adds to EV-2)
 The sandbox covers: a code at sign-in, a challenge mid-task (after a click), a choice of methods where email must be
-picked, no email arriving, a look-alike email from the wrong sender, a wrong code, and an SMS-only challenge.
+picked, no email arriving, a look-alike email from the wrong sender, a wrong code, and an SMS-only challenge (answered
+by text once 8e is built).
+
+Milestone 8e adds, on the sandbox SMS backend and inbox: a task texted by a member runs; a text from an unknown number
+is ignored; a question goes out by text and a numbered reply answers it; two open questions to one person go one at a
+time; an unmatched reply gets a clarifying reply; a texted password is dropped and the sender warned; STOP switches the
+member to email; a run's report arrives as a short text with a sign-in link.

@@ -19,7 +19,7 @@
 | UO-1.2 | Each run log has the prompt, questions and answers, extracted inputs, knowledge entries, business records and versions used, plan and plan history, validation result, the exact instruction each executor received, every action, verification results, screenshots, outputs, output files, retries, and timings | P0 |
 | UO-1.3 | Each run ends with an outcome report: what was done, what wasn't, why, and which irreversible actions were taken | P0 |
 | UO-1.4 | Reports and stop notices go to the user and the agent's manager in-app | P0 |
-| UO-1.5 | Reports and notices are also sent through the agent's or manager's channels (email, Slack) | P1 (interface) |
+| UO-1.5 | Reports and notices are also sent on each person's preferred channel, email or text (doc 09 CV-1.5); Slack and others are P1 (interface) | P0 (8e) |
 | UO-1.6 | Extracted outputs can be downloaded as CSV or JSON | P0 |
 | UO-1.8 | Per subtask, the run detail shows its instruction, inputs, outputs, attempts, step log and the profile and knowledge versions used, so a failure can be traced to one subtask and retried there | P0 |
 | UO-1.7 | Activity history is viewable per agent and per site | P1 |
@@ -27,7 +27,7 @@
 ## Non-functional requirements
 | ID | Requirement |
 |---|---|
-| NF-1 | **Security:** encryption at rest for secrets and run data; TLS in transit; role-based app access (user, manager, admin) |
+| NF-1 | **Security:** encryption at rest for secrets and run data; TLS in transit; role-based app access with two roles, **member** and **admin**. Managing an agent isn't a role: each agent names its manager, any member or admin (doc 01 Agent.manager_id), who sees the agent's runs, answers its questions, decides its business knowledge changes and receives its notices |
 | NF-2 | **Privacy:** minimal page content is sent to LLMs; redaction per GA-3.6; prompts are scanned for secrets (CR-2.7); 30-day default retention for screenshots and logs |
 | NF-3 | **Reliability:** the orchestrator survives browser crashes and resumes from its checkpoint |
 | NF-4 | **Observability:** metrics for completion, safe stops by reason, wrong actions, login success, loop stops, and cost per run |

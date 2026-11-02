@@ -25,5 +25,5 @@ def check_password(user_id: str, password: str) -> User | None:
 
 
 def can_view_run(user: User, run: dict, manager_of: str) -> bool:
-    """Users see their own runs; the agent's manager sees the agent's runs; admins see everything."""
-    return user.role == "admin" or run["user_id"] == user.id or (user.role == "manager" and user.id == manager_of)
+    """Members see their own runs; the agent's manager sees the agent's runs; admins see everything."""
+    return user.role == "admin" or run["user_id"] == user.id or user.id == manager_of

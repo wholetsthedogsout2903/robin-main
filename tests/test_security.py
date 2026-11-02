@@ -8,7 +8,7 @@ import pytest
 from bta import db
 from bta.accounts import credentials
 from bta.engine import orchestrator
-from bta.config import agent_and_role, settings
+from bta.config import agent_and_role, settings, users
 from bta.safety.sensitive import find_secrets, scrub
 
 
@@ -111,6 +111,17 @@ def test_NF_1_role_based_app_access(client):
     assert client.get("/admin").status_code == 403
     login(client, "admin", "dev-admin")
     assert client.get("/admin").status_code == 200
+
+
+def test_NF_1_managing_an_agent_is_an_assignment_not_a_role():
+    from bta.web.auth import can_view_run
+    members = users()
+    assert {u.role for u in members.values()} <= {"member", "admin"}
+    run = {"user_id": "alice"}
+    assert can_view_run(members["alice"], run, manager_of="mgr")     # the requester
+    assert can_view_run(members["mgr"], run, manager_of="mgr")       # the agent's manager, a member
+    assert not can_view_run(members["eval"], run, manager_of="mgr")  # another member
+    assert not can_view_run(members["mgr"], run, manager_of="admin")  # not this agent's manager
 
 
 def test_CR_1_2_CR_1_3_manual_entry_only_for_permitted_sites_via_masked_form(client):

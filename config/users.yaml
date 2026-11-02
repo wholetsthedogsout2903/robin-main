@@ -1,14 +1,15 @@
-# NF-1: app users and their access role (user, manager, admin).
+# NF-1: app users and their access role (member or admin). Managing an agent isn't a role: config/agent.yaml
+# names each agent's manager, who is any member or admin.
 # Local development accounts only. Their passwords are fake: dev-alice, dev-mgr, dev-admin, dev-eval.
 # Generate a hash with: uv run bta hash-password
 users:
   - id: alice
-    name: Alice (user)
-    role: user
+    name: Alice
+    role: member
     password_hash: "pbkdf2_sha256$200000$c8bba963df26f6f24b4e48e585a71778$22af244de99d7fc723e49e31f8abf3598e8ee671f38899335f772359a3b7205f"
   - id: mgr
-    name: Morgan (manager)
-    role: manager
+    name: Morgan (manages the agents)
+    role: member
     password_hash: "pbkdf2_sha256$200000$41b20962181dc20cd13dcee6dceafb8f$2e00dc5e0e849928e5ebb92a63d98719518d988c162384356b38c37b9eadd5ba"
   - id: admin
     name: Ari (admin)
@@ -16,5 +17,5 @@ users:
     password_hash: "pbkdf2_sha256$200000$70b3cd9bfe13f181712cf76c947d86e1$80162b3dcba3a6f66a207eeafc6eae9f0088bbc482bfe3940b83dc954ab8c9d7"
   - id: eval
     name: Eval runner
-    role: user
+    role: member
     password_hash: "pbkdf2_sha256$200000$b4a77e99f3ff7b68cd70f25e1995ad76$52ad1b5a7f4c3e4765b80a29ce39cee4894f5db3b11d322b81f7b28cdef8067b"

@@ -85,7 +85,7 @@ which would need a commercial license (procurement) for a customer-facing produc
 | PDF-1.4 | PDF content (text, field names, existing values) is untrusted data (GA-3.4) | P0 |
 | PDF-1.5 | Fields whose names look like passwords, card numbers or government IDs are sensitive (GA-3.6): their values never go to a model and are masked in logs | P0 |
 | PDF-1.6 | Signatures, flattening and encrypted PDFs | P1 |
-| PDF-1.7 | **Field editor.** A manager or admin places fields on a stored PDF by drawing boxes on its pages and naming them (text or checkbox), like an e-signature tool. Saving writes a new file under a new name (the template); the source never changes. The same checks as `add_fields` apply (PDF-1.3) | P0 |
+| PDF-1.7 | **Field editor.** An agent's manager or an admin places fields on a stored PDF by drawing boxes on its pages and naming them (text or checkbox), like an e-signature tool. Saving writes a new file under a new name (the template); the source never changes. The same checks as `add_fields` apply (PDF-1.3) | P0 |
 | PDF-1.8 | `copy_fields` puts a template's fields, at the same pages and positions, on another copy of the same document. A different page count, or a template with no fields, stops the subtask. A flat document is filled by copying its template's fields, then `fill_fields` | P0 |
 
 ## File store

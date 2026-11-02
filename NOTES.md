@@ -150,6 +150,12 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] **[spec]** Permission model: grants per resource (this folder, this mailbox label, this login), who grants
       them (customer admin vs platform operator), and the agent's own identity separate from a person's accounts.
 - [ ] **[spec]** Writes per operation, decided one at a time: Drive upload, sending email (P1 today).
+
+**People and conversation (milestone 8e, parked 2026-11-02)**
+- [ ] Settle OQ-16: spoofed-sender handling, the agent's email address, mute and quiet hours.
+- [ ] Procurement ticket for an SMS provider; start US carrier registration early (weeks); Canadian numbers (OQ-8).
+- [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel,
+      site codes by text (doc 09 CV-1, SM-1).
 - [ ] Record which login each utility account uses as a customer fact, set when the account is added.
 - [ ] Remind the user to rotate the DWSD personal-linh password (it was found in a data breach).
 

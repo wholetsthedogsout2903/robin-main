@@ -86,6 +86,14 @@ def require(request: Request, *roles: str):
     return user
 
 
+def require_field_placer(request: Request):
+    """PDF-1.7: the field editor is for an agent's manager or an admin."""
+    user = require(request)
+    if not business.can_decide(user.id, agent_and_role()[0].customer_id):
+        raise HTTPException(status_code=403, detail="You don't have access to this page.")
+    return user
+
+
 def render(request: Request, name: str, user, status_code: int = 200, **ctx) -> HTMLResponse:
     unread = db.one("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read = 0", user.id)["n"] if user else 0
     return templates.TemplateResponse(request, name, {"user": user, "unread": unread, **ctx}, status_code=status_code)
@@ -181,7 +189,7 @@ def stop(request: Request, run_id: str):
 def history(request: Request):
     user = require(request)
     agent, _ = agent_and_role()
-    if user.role == "admin" or (user.role == "manager" and user.id == agent.manager_id):
+    if user.role == "admin" or user.id == agent.manager_id:
         runs = db.query("SELECT * FROM runs ORDER BY created_at DESC LIMIT 200")
     else:
         runs = db.query("SELECT * FROM runs WHERE user_id = ? ORDER BY created_at DESC LIMIT 200", user.id)
@@ -251,7 +259,8 @@ def file_list(request: Request):
     """FS-1.2 / PDF-1.7: the customer's stored files, each with the field editor."""
     user = require(request)
     agent, _ = agent_and_role()
-    return render(request, "files.html", user, files=list(reversed(files.listing(agent.customer_id))))
+    return render(request, "files.html", user, files=list(reversed(files.listing(agent.customer_id))),
+                  can_place=business.can_decide(user.id, agent.customer_id))
 
 
 def _stored_pdf(file_id: str) -> dict:
@@ -264,7 +273,7 @@ def _stored_pdf(file_id: str) -> dict:
 @app.get("/files/{file_id}/fields", response_class=HTMLResponse)
 def field_editor(request: Request, file_id: str):
     """PDF-1.7: place fields on a flat PDF by drawing boxes on its pages, like an e-signature tool."""
-    user = require(request, "manager", "admin")
+    user = require_field_placer(request)
     f = _stored_pdf(file_id)
     existing = pdf.list_fields(pdf.PdfReader(io.BytesIO(files.read(f))))
     stem = f["name"][:-4] if f["name"].lower().endswith(".pdf") else f["name"]
@@ -276,7 +285,7 @@ def field_editor(request: Request, file_id: str):
 @app.post("/files/{file_id}/fields")
 async def save_fields(request: Request, file_id: str):
     """PDF-1.7: the placed fields are written to a new file; the source is never changed (PDF-1.1)."""
-    user = require(request, "manager", "admin")
+    user = require_field_placer(request)
     f = _stored_pdf(file_id)
     body = await request.json()
     name = str(body.get("name") or "").strip()

@@ -190,7 +190,7 @@ class ServiceProfile(BaseModel):
 class User(BaseModel):
     id: str
     name: str
-    role: Literal["user", "manager", "admin"]
+    role: Literal["member", "admin"]  # NF-1: the agent's manager is Agent.manager_id, not a role
     password_hash: str
 
 
