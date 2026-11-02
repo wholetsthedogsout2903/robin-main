@@ -35,6 +35,7 @@
 | **8a. Knowledge agent and industry pack** | The property management pack; the knowledge agent with change sets and review (BK-5); questions before execution (TE-2.3a) | EV-2c, EV-2d and the knowledge agent cases in EV-2f pass |
 | **8b. Breakdown and recovery** | Granularity rules, tool subtasks in plans, per-row record finding and the pre-submit check, retry and re-plan of one subtask | EV-2e passes |
 | **8c. PDF tools** | The PDF service and the file store (doc 10) | The PDF cases in EV-2f pass; a new class of workflow (forms filled from business knowledge) runs end to end |
+| **8d. Onboarding and observations** | Contact and Lease collections with the OQ-12 limits (BK-1.5a); the onboarding checklist, import from the rent portal and utility logins, and the questions view (BK-6); answers kept as records; observations with valid-until dates reused by the planner (BK-7) | A new customer's binder is filled from Apartments.com and DWSD plus one round of questions; the lease and Royal Oak forms fill every field except ID numbers and signatures; a second bill read within its valid-until date reuses the observation |
 | **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending through channels, SMS and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
@@ -65,8 +66,10 @@
 11. The utility split rule (doc 11): which rule template each property uses, and its settings for vacant units,
     rounding and partial months, and whether the sheet's formulas are the source of truth or a record the manager
     confirms. *Narrowed by the rule templates in the industry pack (v3.3); settings to be confirmed with the user.*
-12. Which tenant and lease facts may be stored (doc 11 Tenant / lease), given they are personal information. Until
-    it's answered, occupancy is the Unit's status and no tenant facts are stored.
+12. Which tenant and lease facts may be stored (doc 11 Contact and Lease), given they are personal information.
+    *Answered (2026-11-01): only what property management needs: names, roles, contact details and lease terms.
+    Never government ID numbers, bank or card account numbers, dates of birth, income, or credit or background
+    results (doc 11 BK-1.5a).*
 13. Which new class of workflow tests the knowledge agent, breakdown and PDF tools (phase 8c)? *To be chosen with the
     user.*
 14. How do we define users (customers) better? Sign-up and many customers are P1 (interface), and the build has one
@@ -84,3 +87,18 @@
     - **Customer knowledge vs platform knowledge.** What a run learns about a site (navigation, controls) is shared by
       every customer and needs an operator's review; what it learns about the customer (accounts, formats, playbooks)
       is the customer's and needs its manager's review.
+15. **More sites: DocuSign, Zillow Rental Manager, KW Command.** What each needs beyond today's platform: file
+    upload (TE-3.3a), the sign and message action types (GA-1.2a), OAuth for other providers (CA-1.8), no-go pages
+    (GA-3.3c), and a source of truth per collection when the same lease or tenant lives in several systems. To decide:
+    - **Outbound messages.** DocuSign sends, Zillow replies and CRM campaigns all reach outside people. Does the
+      agent draft and a person send (a review queue), or may it send to people business knowledge names (a lease's
+      tenants), with limits? Either conflicts with "no approvals during a run" (GA-3.8).
+    - **Zillow's terms** likely prohibit automated access, and its bot protection is heavy (OQ-4). Read-only first
+      (leads, application status, never screening), listings stay with people until the terms are reviewed.
+    - **KW Command** serves real-estate sales. If a customer is also a realtor, that's a second industry pack, and
+      packs must combine for one customer with a shared Contact collection. Otherwise it's out of scope.
+    - **Triggers.** These sites are event-driven (an envelope completed, a new lead). Starting a playbook from an
+      observed event or a schedule, instead of a prompt.
+    - **Order:** DocuSign by API first (fill the lease, create a draft envelope, a person sends, track status, file
+      the signed copy), then Zillow read-only, then the outbound decision, then KW Command if it fits.
+

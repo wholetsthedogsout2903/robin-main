@@ -24,7 +24,9 @@ Some services need no account at all: **local services** run in-process on the c
 | CA-1.4 | A connected account has a status (connected, failing, revoked) and a check that confirms access and shows the account's address, without reading content (as CH-1.5) | P0 |
 | CA-1.5 | When a token stops working (revoked, expired), the run stops with a report, the manager is notified, and the status becomes failing. The agent never asks for the password | P0 |
 | CA-1.6 | Adding a scope means a new consent by the customer and a reviewed change to the service profile | P0 |
-| CA-1.7 | The OAuth consent flow in the web UI, and other providers (Microsoft, QuickBooks, ...) | P1 (interface) |
+| CA-1.7 | The OAuth consent flow in the web UI, and other providers (Microsoft, QuickBooks, DocuSign, ...) | P1 (interface) |
+| CA-1.8 | OAuth per provider through one interface: each provider is a config entry (consent and token endpoints, scopes) with tokens per customer, so a new API is mostly a service profile. Google is the only provider built | P1 (interface) |
+| CA-1.9 | **DocuSign (eSignature API)** as a service: create a draft envelope from a file in the store with fields placed by text tags, read envelope status (an observation, doc 11 BK-7), download the completed document into the file store. Sending stays with a person (GA-1.2a). Needs DocuSign's go-live review and a procurement ticket | P1 (interface) |
 
 ## Tools
 | ID | Requirement | Priority |
@@ -78,6 +80,7 @@ which would need a commercial license (procurement) for a customer-facing produc
 |---|---|---|
 | PDF-1.1 | Operations never change their input file. `add_fields` and `fill_fields` write a new file to the file store, named after the input and the run, and return its name | P0 |
 | PDF-1.2 | `fill_fields` only fills fields that exist; an unknown field name, or a value that isn't one of a choice field's options, stops the subtask. Values are read back from the new file and must match (as TE-4.5) | P0 |
+| PDF-1.2a | `fill_fields` covers every field of the file: each gets a value, or is named in `leave_blank` as one a person fills in by hand (an ID number, a signature, the signing date). A field with neither stops the subtask, and the planner turns each field it has no value for into a question before running (TE-2.3a), so a fill is never reported done with fields silently empty. The run report lists the fields left blank | P0 |
 | PDF-1.3 | `add_fields` refuses a name that already exists in the file, and a position outside the page | P0 |
 | PDF-1.4 | PDF content (text, field names, existing values) is untrusted data (GA-3.4) | P0 |
 | PDF-1.5 | Fields whose names look like passwords, card numbers or government IDs are sensitive (GA-3.6): their values never go to a model and are masked in logs | P0 |

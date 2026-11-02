@@ -12,6 +12,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.1 | An agent role defines: name, manager, allowed sites, and a rule per action type, either **allowed** or **forbidden** | P0 |
 | GA-1.1a | A role can narrow its rules per site (e.g. read-only on one site). A site permission can only remove permissions, never add them | P0 |
 | GA-1.2 | Action types include at least: read/extract, create draft, edit, submit, send, delete, pay, publish, change settings | P0 |
+| GA-1.2a | Further action types: **sign** (an electronic signature or attestation) is always forbidden to agents; a person signs. **message** (sending to a named outside person: a tenant, a lead, a signer) is separate from send and publish, and forbidden by default | P1 (interface) |
 | GA-1.3 | Defaults: delete, pay, publish, and change settings are **forbidden**; other types are set per role | P0 |
 | GA-1.4 | A prompt can narrow what the agent does (e.g., "don't submit") but can never grant anything the role forbids | P0 |
 | GA-1.5 | Role changes are admin-only and audit-logged | P0 |
@@ -38,6 +39,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.3 | **Unclassifiable actions:** an action that can't be confidently classified is treated as forbidden | P0 |
 | GA-3.3a | On a site whose profile sets "changes need markers", a click that changes something counts as classified only when it matches a site marker. Allowing a change type on such a site then allows only the named controls | P0 |
 | GA-3.3b | A site profile can list read-only pages (report and export pages, by address). On those pages, choosing options (typing, selecting, ticking) is a read. Buttons are still classified as usual, so a delete, pay or submit button there stays what it is | P0 |
+| GA-3.3c | A site profile can list **no-go pages** (by address) the agent never opens, such as screening or credit reports whose data may not be stored or read (doc 11 BK-1.5a). Navigating to one is blocked like a domain outside the allowlist | P1 (interface) |
 | GA-3.4 | **Prompt-injection defense:** page content, inbound channel messages, and tool results (e.g. sheet cells) are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
 | GA-3.5 | **Loop detection:** the same action on the same element 3 times, or no page change after 3 actions, triggers one fallback attempt and then stops the subtask | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |

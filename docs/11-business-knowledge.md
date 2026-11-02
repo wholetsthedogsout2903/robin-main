@@ -23,6 +23,19 @@ the agent already knows which properties, units, accounts and split rule that me
 
 Rule of thumb: if it would still be true after the user who wrote it left the company, it's business knowledge.
 
+## Records and observations
+Business knowledge holds two kinds of facts, kept apart by how often they change:
+
+| | Records (long-term) | Observations (short-term) |
+|---|---|---|
+| Examples | Owners, properties, units, leases and tenants, utility accounts and their logins, charge formats, playbooks | This month's bill for an account, a lease's balance, a statement's rows, an application's status |
+| Changes when | Something happens: a new lease, a sale, a move-out | Every billing cycle, or any time |
+| Comes from | Onboarding (BK-6), the manager, accepted proposals | Runs that read a site, a file or a service |
+| Edited by | The knowledge agent, through change sets (BK-5) | Nobody: each new reading is a new observation |
+| Lifetime | Until retired | Until its "valid until" date |
+
+What happens inside one run (intermediate rows, a page's contents) is neither, and isn't kept.
+
 ## The industry pack
 The product assumes the customer is in **property management**: a landlord or small property manager. What any
 property manager would know on day one ships as an **industry pack** in config (`config/industries/<industry>/`),
@@ -42,7 +55,7 @@ records and calculations can bind to fields without a model reading free text.
 
 | Collection | Example fields | Links | Priority |
 |---|---|---|---|
-| **Property** | name, address, city, type, status (active, sold) | has Units | P0 |
+| **Property** | name, address, city, type, status (active, sold), owner, responsible party | has Units; owner and responsible party are Contacts | P0 |
 | **Unit** | label ("2B"), property, bedrooms, square_feet, status (occupied, vacant) | belongs to Property | P0 |
 | **Utility account** | provider (DTE), service (electric, gas), account number, meters, service address | covers Property and/or Units | P0 |
 | **Rule** | name, description, formula_spec (as doc 08 formulas), effective_from | applies to Properties, Units, Utility accounts | P0 |
@@ -50,10 +63,15 @@ records and calculations can bind to fields without a model reading free text.
 | **System** | purpose (rent portal, utility, bookkeeping sheet, documents), site or service id, location (a sheet URL, a file name): which system plays which part, so "add them to the portal" resolves | optional links to Properties | P0 |
 | **Charge format** | name, service, amount, due date, memo: how the customer posts a bill-back to the rent portal ("due date = the bill's due date; memo = Water {period}") | optional link to a Property (empty: every property) | P0 |
 | **Playbook** | name, when (the situation it applies to), steps: how the customer does a recurring job ("catching up on unposted water bills: compare the rent portal's last posted water bill with the provider's bill history") | optional link to a Property (empty: every property) | P0 |
-| **Contact** | name, role (vendor, utility, maintenance), channel address | optional links | P1 (interface) |
-| **Tenant / lease** | tenant name, unit, start and end dates | belongs to Unit | P1 (interface): decided with step 5 of the utility split |
+| **Contact** | name, kind (person, company, LLC, trust), roles (owner, responsible party, tenant, vendor), mailing address, phone, email | linked from Properties (owner, responsible party) and Leases (tenants) | P0 |
+| **Lease** | unit, tenants, start date, end date (empty: month to month), monthly rent, rent due day, security deposit, deposit held at (bank name and address), utilities arrangement, fees (cleaning, key replacement, late), status (active, ended) | belongs to Unit; tenants are Contacts | P0 |
 
 New collections are a reviewed schema change (like a site profile change), not something a run or user can create.
+
+**Facts about people (OQ-12).** Contacts and leases hold only what property management needs: names, roles, contact
+details (mailing address, phone, email) and lease terms. Government ID numbers (SSN, SIN, driver's licence,
+passport), bank and card account numbers, dates of birth, income, and credit or background results are never stored
+(BK-1.5a). A form that asks for one leaves that field for the person to fill in by hand.
 
 ### External identifiers
 The same thing has different names in different systems: "Unit 2B" in the sheet's column header, "2B - 123 Maple"
@@ -82,6 +100,7 @@ code, not by a model's guess.
 | BK-1.3 | Bulk import from a CSV or YAML file (admin CLI first), shown as a preview of adds and changes before it's saved | P0 |
 | BK-1.4 | Every change creates a new version, with who made it and its source; retired records stay for history and old runs | P0 |
 | BK-1.5 | Records are scanned like knowledge entries (UK-1.5): passwords, tokens, card numbers, SINs and SSNs are rejected. Account numbers are allowed but shown masked (last 4) in screens, logs and reports | P0 |
+| BK-1.5a | Facts about people are limited to names, roles, contact details and lease terms (OQ-12). A value that looks like a government ID, a bank or card account number, or a date of birth is rejected in any field of a Contact or Lease, and in Notes | P0 |
 | BK-1.6 | Rule records hold formulas in the same structured form as doc 08 (inputs, expression, rounding), with a worked example and a test before saving | P0 |
 | BK-1.7 | A collection can be linked to a source of truth (a sheet range, a site page) and refreshed by a run on request; the refresh produces proposals (BK-3.2), never direct edits | P1 |
 | BK-1.8 | Records unused or unverified for a set period are flagged for review | P1 |
@@ -126,6 +145,27 @@ code, not by a model's guess.
 | BK-5.6 | The knowledge agent never touches sites, and never acts on what a record says; it only maintains records. Text in a source or request that tries to grant actions is ignored and flagged (BK-4.3) | P0 |
 | BK-5.7 | A task agent hands a change to the knowledge agent directly (delegation) | P1 (interface) |
 
+### Onboarding
+A new customer's binder is filled once, up front, mostly from systems the customer already uses, so later tasks
+don't stop to ask for facts that never change.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| BK-6.1 | The industry pack declares an **onboarding checklist**: the collections and fields its common tasks need (for property management: each property's owner and units, each occupied unit's lease, each utility account and its login) | P0 |
+| BK-6.2 | **Import from connected systems first.** Runs that read the rent portal (properties, units, leases, tenants, rent) and each utility login (accounts, service addresses) propose records in bulk (BK-3.4); the manager reviews them as one import | P0 |
+| BK-6.3 | **Ask for the rest.** The onboarding view lists what the checklist still lacks, per record, as questions the manager answers in one place (or a CSV, BK-1.3). Answers become change sets (BK-5) | P0 |
+| BK-6.4 | Completeness is shown per property (for example "owner missing; 2 of 3 leases"), and the planner treats a missing checklist fact as missing knowledge: it asks (TE-2.3a) instead of planning around it | P0 |
+| BK-6.5 | When a run's question is answered with a long-term fact ("the deposit is held at First Bank, 100 Main St"), the answer is also drafted as a change set, applied under BK-5.3, so it isn't asked again | P0 |
+
+### Observations
+| ID | Requirement | Priority |
+|---|---|---|
+| BK-7.1 | A subtask's output that states facts about the world at a point in time (a bill's amount and due date, a balance, a statement's rows) is saved as **observations**: the values, the record they're about (matched by code, BK-2.5), the source (site and page, file, or service), the run, when it was read, and a **valid-until** date | P0 |
+| BK-7.2 | The pack sets how long each kind of observation stays valid (for example a utility bill until its next billing date, a balance for one day) | P0 |
+| BK-7.3 | The planner sees which valid observations exist (what, about which record, how old) and may use one instead of reading the source again. A prompt asking for current values ("check again", "as of today") reads the source | P0 |
+| BK-7.4 | Observations never change records. One that disagrees with a record becomes a proposal (BK-3.2) | P0 |
+| BK-7.5 | A run's report names every observation it used and its age (as BK-2.6). Expired observations are kept for history but never used | P0 |
+
 ## Example: the monthly utility split
 Prompt: *"Split this month's DTE bills across the units and record each unit's share."*
 
@@ -144,6 +184,7 @@ the settings for vacant units, rounding and partial months are still confirmed w
 Not billing the same bill twice next month needs TE-2.11 (P1 (interface)).
 
 ## Seeding for the first launch tasks
+Superseded for new customers by onboarding (BK-6); kept as the record of how the first customer was seeded.
 - **Properties:** from the Apartments.com "list properties" run (12 properties), proposed in bulk (BK-3.4) and
   accepted by the manager.
 - **Units and utility accounts:** from the utility sheet's headers and the DTE accounts, entered by import (BK-1.3).

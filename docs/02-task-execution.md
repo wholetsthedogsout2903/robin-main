@@ -37,6 +37,7 @@
 | TE-3.1 | Each subtask runs as a separate, short run of the executor for its target's capability, with only its own context. Browser subtasks use Browser Use | P0 |
 | TE-3.2 | The page is represented primarily by the accessibility tree or simplified DOM, with screenshots as a fallback | P0 |
 | TE-3.3 | Available actions are limited to: navigate, click, type, select, scroll, switch tab, extract, wait, finish | P0 |
+| TE-3.3a | **upload**: put a file the plan names from the file store into a site's file input, attached by code (the native file picker is browser UI the agent can't see). No other file can be uploaded | P1 (interface) |
 | TE-3.4 | Site profile notes (including navigation notes: where things are, e.g. "the property list is under Dashboard → Properties"), plus the user's knowledge entries and the business records relevant to that subtask, are added to the prompt for each subtask on that site | P0 |
 | TE-3.8 | A tool subtask names one operation from the service's profile and its arguments. The tool executor runs it by code with the customer's connected account, and its result is the subtask's structured output (doc 10) | P0 |
 | TE-3.7 | A verification challenge during a subtask (e.g. "Verify it's you" after a click) pauses the executor and goes to the Verification service (doc 09). The executor never answers it itself | P0 |
