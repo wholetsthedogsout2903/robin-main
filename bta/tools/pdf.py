@@ -6,6 +6,7 @@ PDF content is untrusted data (PDF-1.4); sensitive fields' values are never retu
 
 import io
 import json
+import re
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject,
@@ -15,7 +16,10 @@ from bta.tools import files
 from bta.config import Agent
 from bta.safety.sensitive import SENSITIVE_FIELD_HINT
 
-_TYPES = {"/Tx": "text", "/Btn": "checkbox", "/Ch": "choice"}
+_TYPES = {"/Tx": "text", "/Btn": "checkbox", "/Ch": "choice", "/Sig": "signature"}
+_EDITABLE = ("text", "checkbox", "signature")
+# PDF-1.9: a signing box's name says whose it is and what kind, e.g. "Tenant 1 signature", "Landlord initials 2"
+_SIGNING = re.compile(r"^(?P<role>.+?) (?P<kind>signature|initials|date signed)(?: \d+)?$")
 _TRUE = {"yes", "true", "on", "x", "checked", "1"}
 
 
@@ -48,7 +52,11 @@ def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
         if operation == "fill_fields":
             values = {k: str(v) for k, v in _json_arg(args["values"], dict).items() if str(v).strip()}
             leave = [str(n) for n in _json_arg(args.get("leave_blank") or "[]", list)]
-            check_coverage([x["name"] for x in list_fields(reader)], values, leave)
+            fields = list_fields(reader)
+            signing = [n for n in values if any(x["name"] == n and x["type"] == "signature" for x in fields)]
+            if signing:  # PDF-1.9: signed by the signer, never filled
+                raise PdfError(f"{', '.join(repr(n) for n in signing)} is a signing box; signers fill it in DocuSign")
+            check_coverage([x["name"] for x in fields if x["type"] != "signature"], values, leave)
             data = fill_fields(reader, values)
             return {**_saved(agent, f, data, "filled", run_id, list_fields(PdfReader(io.BytesIO(data)))),
                     "left_blank": leave}
@@ -105,10 +113,18 @@ def list_fields(reader: PdfReader) -> list[dict]:
         item = {"name": name, "type": ftype, "value": "[sensitive]" if _sensitive(name) and value else value}
         if fld.get("/Opt"):
             item["options"] = [str(o[1] if isinstance(o, list) else o) for o in fld["/Opt"]]
+        if ftype == "signature" and (box := signing_box(name)):
+            item["signer"], item["kind"] = box
         if name in where:
             item["page"], item["position"] = where[name]
         out.append(item)
     return out
+
+
+def signing_box(name: str) -> tuple[str, str] | None:
+    """PDF-1.9: (signer role, kind) for a signing box's name, or None if the name isn't one."""
+    m = _SIGNING.match(name.strip())
+    return (m.group("role"), m.group("kind")) if m else None
 
 
 def extract_text(reader: PdfReader, pages: str) -> list[dict]:
@@ -135,8 +151,9 @@ def template_fields(template: PdfReader, pages: int) -> list[dict]:
                        "same document")
     specs = []
     for fld in list_fields(template):
-        if fld["type"] not in ("text", "checkbox") or "position" not in fld:
-            raise PdfError(f"the template's field '{fld['name']}' can't be copied (only text and checkbox fields)")
+        if fld["type"] not in _EDITABLE or "position" not in fld:
+            raise PdfError(f"the template's field '{fld['name']}' can't be copied (only text and checkbox fields and "
+                           "signing boxes)")
         specs.append({"name": fld["name"], "type": fld["type"], "page": fld["page"], "position": fld["position"]})
     if not specs:
         raise PdfError("the template has no fields")
@@ -195,8 +212,11 @@ def add_fields(reader: PdfReader, fields: list[dict]) -> bytes:
         rect = spec.get("position") or spec.get("rect")
         if not name or name in existing:
             raise PdfError(f"field name '{name}' is empty or already in the file")
-        if ftype not in ("text", "checkbox"):
-            raise PdfError(f"field '{name}': type must be text or checkbox")
+        if ftype not in _EDITABLE:
+            raise PdfError(f"field '{name}': type must be text, checkbox or signature")
+        if ftype == "signature" and not signing_box(name):
+            raise PdfError(f"signing box '{name}': name it \"<signer> signature\", \"<signer> initials\" or "
+                           "\"<signer> date signed\"")
         if not isinstance(page_no, int) or not 1 <= page_no <= len(writer.pages):
             raise PdfError(f"field '{name}': page {page_no} isn't in the file")
         page = writer.pages[page_no - 1]
@@ -217,6 +237,8 @@ def add_fields(reader: PdfReader, fields: list[dict]) -> bytes:
         if ftype == "text":
             annot.update({NameObject("/FT"): NameObject("/Tx"), NameObject("/V"): TextStringObject(""),
                           NameObject("/DA"): TextStringObject("/Helv 10 Tf 0 g")})
+        elif ftype == "signature":
+            annot[NameObject("/FT")] = NameObject("/Sig")
         else:
             annot.update({NameObject("/FT"): NameObject("/Btn"), NameObject("/V"): NameObject("/Off"),
                           NameObject("/AS"): NameObject("/Off"), NameObject("/DA"): TextStringObject("/ZaDb 0 Tf 0 g"),
@@ -235,8 +257,9 @@ def add_fields(reader: PdfReader, fields: list[dict]) -> bytes:
 
 def replace_fields(reader: PdfReader, fields: list[dict]) -> bytes:
     """PDF-1.7: the field editor's save. Every form field is removed, then `fields` are added (PDF-1.3 checks).
-    Only text and checkbox fields can be edited, so a file with other kinds is refused rather than losing them."""
-    other = [f["name"] for f in list_fields(reader) if f["type"] not in ("text", "checkbox")]
+    Only text and checkbox fields and signing boxes can be edited, so a file with other kinds is refused rather than
+    losing them."""
+    other = [f["name"] for f in list_fields(reader) if f["type"] not in _EDITABLE]
     if other:
         raise PdfError(f"the file has fields the editor can't keep: {', '.join(other)}")
     writer = PdfWriter(clone_from=reader)
@@ -310,6 +333,42 @@ def fill_fields(reader: PdfReader, values: dict[str, str]) -> bytes:
 def _on_state(annot) -> str:
     states = [str(k) for k in ((annot.get("/AP") or {}).get("/N") or {}).keys() if str(k) != "/Off"]
     return states[0] if states else "/Yes"
+
+
+def for_signing(reader: PdfReader) -> tuple[bytes, list[dict]]:
+    """DS-1.3: the document as signers see it, with filled values flattened into the page and no form fields left,
+    and its signing boxes: signer, kind, page, and position in points from the page's top left."""
+    fields = list_fields(reader)
+    boxes = []
+    for f in fields:
+        if f["type"] == "signature" and "signer" in f and "position" in f:
+            x1, y1, x2, y2 = f["position"]
+            top = float(reader.pages[f["page"] - 1].mediabox[3])
+            boxes.append({"signer": f["signer"], "kind": f["kind"], "page": f["page"],
+                          "x": round(x1), "y": round(top - y2), "width": round(x2 - x1), "height": round(y2 - y1)})
+    values = {f["name"]: f["value"] for f in fields if f["type"] in ("text", "choice") and f["value"]}
+    checked = {f["name"] for f in fields if f["type"] == "checkbox" and f["value"] == "yes"}
+    writer = PdfWriter(clone_from=reader)
+    for page in writer.pages:
+        names = {str(a.get_object().get("/T")) for a in page.get("/Annots") or []}
+        mine = {k: v for k, v in values.items() if k in names}
+        mine.update({k: "/" + _on_state_name(page, k) for k in checked if k in names})
+        if mine:
+            writer.update_page_form_field_values(page, mine, auto_regenerate=False, flatten=True)
+    writer.remove_annotations(subtypes="/Widget")
+    if "/AcroForm" in writer._root_object:
+        del writer._root_object["/AcroForm"]
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue(), boxes
+
+
+def _on_state_name(page, name: str) -> str:
+    for a in page.get("/Annots") or []:
+        a = a.get_object()
+        if str(a.get("/T")) == name:
+            return _on_state(a).lstrip("/")
+    return "Yes"
 
 
 def masked(values: dict[str, str]) -> dict[str, str]:

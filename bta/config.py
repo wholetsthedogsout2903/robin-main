@@ -62,6 +62,7 @@ class Settings(BaseModel):
     industry: str = "property_management"   # doc 11: the industry pack in config/industries/<industry>/
     max_file_mb: int = 20                   # FS-1.4
     google_oauth: dict[str, str] = {}
+    docusign_oauth: dict[str, str] = {}      # CA-1.9
     data_dir: str
 
     @property
@@ -181,7 +182,7 @@ class ServiceProfile(BaseModel):
     id: str
     name: str
     version: int
-    provider: Literal["google", "local"]   # TL-1.8: local services run in-process with no account
+    provider: Literal["google", "docusign", "local"]   # TL-1.8: local services run in-process with no account
     automation_status: str
     notes: str = ""
     operations: dict[str, Operation]

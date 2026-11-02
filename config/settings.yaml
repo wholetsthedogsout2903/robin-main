@@ -43,4 +43,12 @@ google_oauth:
   # Must be listed exactly (http, not https, for localhost) on the client's Authorized redirect URIs in Google Cloud.
   redirect_uri: http://localhost:8000/connect/google/callback
 
+# CA-1.9: autotab-lite's DocuSign app, registered once by us. client_file is git-ignored JSON with "integration_key"
+# and "secret_key"; the secret never goes in this file or in a chat. account-d is DocuSign's developer sandbox
+# (account.docusign.com after go-live, OQ-17).
+docusign_oauth:
+  client_file: data/docusign_oauth_client.json
+  redirect_uri: http://localhost:8000/connect/docusign/callback
+  auth_server: https://account-d.docusign.com
+
 data_dir: data

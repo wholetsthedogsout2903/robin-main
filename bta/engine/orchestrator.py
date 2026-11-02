@@ -398,6 +398,30 @@ def _fill_questions(plan: Plan, file_index: list[dict]) -> list[QuestionItem]:
     return asks
 
 
+def _signer_questions(plan: Plan, file_index: list[dict]) -> list[QuestionItem]:
+    """DS-1.2 / TE-2.3a: a signer role on the file that the plan gives no name and email is a question before
+    running."""
+    stored = {f["name"]: f["signing_boxes"] for f in file_index if "signing_boxes" in f}
+    asks = []
+    for s in plan.subtasks:
+        if s.service_id != "docusign" or s.operation != "create_draft_envelope" or s.input_source:
+            continue
+        args = {a.name: a.value for a in s.args}
+        boxes = _form_fields(args.get("file", ""), plan, stored) or []
+        roles = sorted({b[0] for b in map(pdf.signing_box, boxes) if b})
+        try:
+            given = json.loads(args.get("signers") or "{}")
+        except (ValueError, TypeError):
+            continue  # the tool's own check reports a malformed argument
+        given = given if isinstance(given, dict) else {}
+        for role in roles:
+            who = given.get(role) if isinstance(given.get(role), dict) else {}
+            if not str(who.get("name") or "").strip() or not str(who.get("email") or "").strip():
+                asks.append(QuestionItem(text=f"Who signs as '{role}'? Their name and email address.",
+                                         resolves=f"signer {role}"))
+    return asks
+
+
 async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     """Execution flow step 2 (plan) and step 3 (validate). Nothing here touches a site (TE-2.5)."""
     entries = knowledge.latest(ctx.user_id)
@@ -446,7 +470,8 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     db.update("runs", {"id": ctx.run_id}, validation_result={"ok": not errors, "errors": errors})
     if errors:
         raise StopRun("validation_failed", "; ".join(errors))  # TE-2.5
-    change_asks = _change_questions(ctx, plan) + _fill_questions(plan, file_index)
+    change_asks = (_change_questions(ctx, plan) + _fill_questions(plan, file_index)
+                   + _signer_questions(plan, file_index))
     if change_asks:  # BK-5.2, PDF-1.2a
         if questions.can_ask(ctx.run_id):
             raise questions.AskQuestions(change_asks)
@@ -496,7 +521,11 @@ def _file_index(ctx: RunContext) -> list[dict]:
     for f in files.listing(ctx.agent.customer_id):
         item = {"name": f["name"]}
         try:
-            item["form_fields"] = [x["name"] for x in pdf.list_fields(pdf.PdfReader(io.BytesIO(files.read(f))))]
+            fields = pdf.list_fields(pdf.PdfReader(io.BytesIO(files.read(f))))
+            item["form_fields"] = [x["name"] for x in fields if x["type"] != "signature"]
+            boxes = [x["name"] for x in fields if x["type"] == "signature"]
+            if boxes:  # PDF-1.9: signed in DocuSign, never filled
+                item["signing_boxes"] = boxes
         except Exception:
             pass
         out.append(item)

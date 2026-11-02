@@ -133,6 +133,9 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
         return pdf.run(agent, operation, args, run_id)
     if service_id == "google_drive":
         return _drive(agent, operation, args, run_id)
+    if service_id == "docusign":
+        from bta.tools import docusign
+        return docusign.run(agent, operation, args, run_id)
     if service_id != "google_sheets":
         raise ToolError(f"service '{service_id}' isn't supported")  # P1 (interface)
     session = connected.google_session(agent, run_id)

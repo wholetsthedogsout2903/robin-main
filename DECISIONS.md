@@ -219,3 +219,19 @@ along with the GA-1.3 defaults. Change this per role.
   "is this agent's manager, or an admin" (`business.can_decide`), not a role.
 - Texts and email are one conversation layer (doc 09 CV-1) with SMS as a second backend (SM-1), milestone 8e. Spec
   only; parked until the SMS provider is procured (OQ-8) and OQ-16 is settled.
+
+## DocuSign (milestone 8f, 2026-11-02)
+- DocuSign is a second provider with its own few functions in `connected.py` (consent, token, refresh), sharing the
+  connected_accounts table and the token store. CA-1.8's general provider interface stays P1 (interface): two
+  providers don't justify it yet.
+- Connected from the web UI only (Credentials page). DocuSign's Authorization Code Grant needs the exact registered
+  redirect address, which the running server already serves; a CLI flow would need a second listener.
+- The app's integration key and secret key live in git-ignored `data/docusign_oauth_client.json`, like Google's
+  client file. The secret is never typed into a chat or settings.yaml.
+- Signing boxes are PDF signature fields (`/FT /Sig`) whose names say signer and kind ("Tenant 1 signature"). The
+  field editor builds the name from a signer prompt, so the convention isn't typed by hand. Keeping them in the PDF
+  means copy_fields carries them with no extra store.
+- The document sent to DocuSign is flattened by pypdf (values drawn into the page, every widget removed), so signers
+  see the values and DocuSign doesn't turn leftover form fields into tabs.
+- The duplicate check (DS-1.4) is by exact subject among drafts only: a sent or completed envelope with the same
+  subject doesn't block a new draft (a renewal).

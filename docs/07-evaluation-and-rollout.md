@@ -37,6 +37,7 @@
 | **8c. PDF tools** | The PDF service and the file store (doc 10) | The PDF cases in EV-2f pass; a new class of workflow (forms filled from business knowledge) runs end to end |
 | **8d. Onboarding and observations** | Contact and Lease collections with the OQ-12 limits (BK-1.5a); the onboarding checklist, import from the rent portal and utility logins, and the questions view (BK-6); answers kept as records; observations with valid-until dates reused by the planner (BK-7) | A new customer's binder is filled from Apartments.com and DWSD plus one round of questions; the lease and Royal Oak forms fill every field except ID numbers and signatures; a second bill read within its valid-until date reuses the observation |
 | **8e. Conversation layer** | Members' contact channels and preferred channel; tasks, answers, questions and reports by email and text (CV-1); the agent's phone number with site codes by text (SM-1). Needs the SMS provider's procurement and carrier registration (OQ-8) first | The 8e cases in doc 09 pass; a member texts a task, answers its question by text and gets the report by text, with nothing done in the app |
+| **8f. DocuSign** | Connect a DocuSign account (CA-1.9); signing boxes in the field editor (PDF-1.9); draft envelopes, status and signed copies (DS-1). Built against DocuSign's developer sandbox | A lease filled from business knowledge becomes a draft envelope in the sandbox with every signer and box; after a person sends and signs it there, a run reports it completed and files the signed copy |
 | **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending to people outside the team, Slack and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
@@ -117,4 +118,8 @@
       (also OQ-14).
     - **Who gets what.** Whether a member can mute reports but keep questions, and quiet hours for texts.
     - **The provider and registration** (OQ-8).
+17. **DocuSign go-live (milestone 8f).** Built on the free developer sandbox. Before customers: DocuSign's go-live
+    review of the app (it checks a run of successful sandbox calls), the production consent address, and whether
+    each customer's DocuSign plan includes API access. A procurement ticket only if FreshBooks holds a DocuSign
+    account itself.
 

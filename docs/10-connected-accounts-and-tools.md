@@ -10,7 +10,8 @@ screen (OAuth), and the agent works with that grant. Nobody types the account's 
 customer can revoke the grant at any time from the provider.
 
 The first provider is **Google**: the Gmail API (read-only) for the email channel, and the Google Sheets and Google
-Drive APIs for the tools capability.
+Drive APIs for the tools capability. The second is **DocuSign** (milestone 8f): leases go out for signature from the
+customer's own DocuSign account.
 
 Some services need no account at all: **local services** run in-process on the customer's own data. The first two are
 **PDF** (form fields and text, on files in the customer's file store) and **business knowledge** (doc 11).
@@ -24,9 +25,9 @@ Some services need no account at all: **local services** run in-process on the c
 | CA-1.4 | A connected account has a status (connected, failing, revoked) and a check that confirms access and shows the account's address, without reading content (as CH-1.5) | P0 |
 | CA-1.5 | When a token stops working (revoked, expired), the run stops with a report, the manager is notified, and the status becomes failing. The agent never asks for the password | P0 |
 | CA-1.6 | Adding a scope means a new consent by the customer and a reviewed change to the service profile | P0 |
-| CA-1.7 | The OAuth consent flow in the web UI, and other providers (Microsoft, QuickBooks, DocuSign, ...) | P1 (interface) |
+| CA-1.7 | The OAuth consent flow in the web UI, and other providers (Microsoft, QuickBooks, ...) | P1 (interface) |
 | CA-1.8 | OAuth per provider through one interface: each provider is a config entry (consent and token endpoints, scopes) with tokens per customer, so a new API is mostly a service profile. Google is the only provider built | P1 (interface) |
-| CA-1.9 | **DocuSign (eSignature API)** as a service: create a draft envelope from a file in the store with fields placed by text tags, read envelope status (an observation, doc 11 BK-7), download the completed document into the file store. Sending stays with a person (GA-1.2a). Needs DocuSign's go-live review and a procurement ticket | P1 (interface) |
+| CA-1.9 | **DocuSign** is the second provider: the customer connects their own DocuSign account from the Credentials and channels screen (Authorization Code Grant, scopes `signature` and `extended`), and envelopes are created in that account under the customer's DocuSign plan. The token is kept like Google's (CA-1.3 to CA-1.5). Built against DocuSign's developer sandbox; customers need DocuSign's go-live review of the app first (OQ-17) | P0 (8f) |
 
 ## Tools
 | ID | Requirement | Priority |
@@ -46,6 +47,27 @@ Some services need no account at all: **local services** run in-process on the c
 | `read_range` | read | spreadsheet (URL or id), range (A1 notation, e.g. `History!A1:F40`) | P0 |
 | `list_sheets` | read | spreadsheet | P0 |
 | `append_rows` / `update_range` | edit | spreadsheet, range, rows | P0 when step 5 of the utility task writes to the sheet |
+
+## DocuSign operations (milestone 8f)
+The agent prepares an envelope; a person sends it. A lease filled with the PDF tools goes into a **draft** envelope
+with its signers and signing boxes; the manager opens it in DocuSign, checks it and clicks Send. Later runs check its
+status and file the signed copy.
+
+| Operation | Action type | Arguments | Result |
+|---|---|---|---|
+| `create_draft_envelope` | create_draft | file, subject, signers (signer role → name and email) | The draft envelope's id, subject and signers |
+| `find_envelopes` | read | text (part of the subject or a signer's name) | Envelopes from the last year, newest first: id, subject, status, created, sent and completed times, each signer's role, name and status |
+| `download_completed` | read | envelope (id) | The signed document's name in the file store |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| DS-1.1 | There is no send operation. A draft is created with status "created" and only a person sends it from DocuSign (GA-1.2a: signing and messaging outside people stay with people) | P0 (8f) |
+| DS-1.2 | `create_draft_envelope` takes a file with signing boxes (PDF-1.9). Every signer role on the file needs a signer with a name and an email, and every signer must have a role on the file; otherwise the subtask stops, and the planner asks for missing signers before running (TE-2.3a), as PDF-1.2a | P0 (8f) |
+| DS-1.3 | The document is sent with its filled values flattened into the page and the signing boxes removed; each box becomes a DocuSign tab (signature, initials or date signed) at the same page and position, for its role's signer | P0 (8f) |
+| DS-1.4 | Creating a draft is a write (TL-1.5): it's verified by reading the envelope back (status "created", the same signers). A draft that already has the same subject isn't created again (TL-1.7): the subtask stops and names it | P0 (8f) |
+| DS-1.5 | `download_completed` works only on a completed envelope. The signed document is a new file in the store recording the run and the envelope id (FS-1.2) | P0 (8f) |
+| DS-1.6 | Signer names and emails are contact details (doc 11 BK-1.5a allows them); envelope contents and statuses are untrusted data (GA-3.4) | P0 (8f) |
+| DS-1.7 | Status is read when a run asks, not pushed: DocuSign Connect (webhooks) needs a public address. DocuSign allows one status check per envelope every 15 minutes | P0 (8f) |
 
 ## Google Drive operations
 Drive is a source of documents: the agent finds a file and copies it into the file store, where the PDF operations
@@ -84,8 +106,9 @@ which would need a commercial license (procurement) for a customer-facing produc
 | PDF-1.3 | `add_fields` refuses a name that already exists in the file, and a position outside the page | P0 |
 | PDF-1.4 | PDF content (text, field names, existing values) is untrusted data (GA-3.4) | P0 |
 | PDF-1.5 | Fields whose names look like passwords, card numbers or government IDs are sensitive (GA-3.6): their values never go to a model and are masked in logs | P0 |
-| PDF-1.6 | Signatures, flattening and encrypted PDFs | P1 |
+| PDF-1.6 | Signing a PDF, and encrypted PDFs. (Flattening happens only for DocuSign, DS-1.3) | P1 |
 | PDF-1.7 | **Field editor.** An agent's manager or an admin places fields on a stored PDF by drawing boxes on its pages and naming them (text or checkbox), like an e-signature tool. Saving writes a new file under a new name (the template); the source never changes. The same checks as `add_fields` apply (PDF-1.3) | P0 |
+| PDF-1.9 | **Signing boxes.** The field editor (PDF-1.7) also places signing boxes: signature, initials or date signed, each for a signer role ("Tenant 1", "Landlord"). They're stored in the PDF as signature fields named "<role> signature", "<role> initials" or "<role> date signed" (a number is added for a second box of the same kind). They're never filled (PDF-1.2a doesn't count them), they're copied by `copy_fields`, and they become DocuSign tabs (DS-1.3) | P0 (8f) |
 | PDF-1.8 | `copy_fields` puts a template's fields, at the same pages and positions, on another copy of the same document. A different page count, or a template with no fields, stops the subtask. A flat document is filled by copying its template's fields, then `fill_fields` | P0 |
 
 ## File store

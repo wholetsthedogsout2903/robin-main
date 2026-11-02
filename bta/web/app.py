@@ -378,8 +378,9 @@ def credentials_page(request: Request, message: str = ""):
     channel_rows = [{"type": t, "account": connected.get(t), "supported": t in BUILT_CHANNELS} for t in CHANNEL_TYPES]
     from bta.accounts import connected as connected_accounts
     google = connected_accounts.account(agent.customer_id, "google")
+    docusign = connected_accounts.account(agent.customer_id, "docusign")
     return render(request, "credentials.html", user, rows=rows, message=message, channel_rows=channel_rows,
-                  google=google)
+                  google=google, docusign=docusign)
 
 
 @app.get("/connect/google")
@@ -424,6 +425,38 @@ def _google_callback_path() -> str:
 
 
 app.add_api_route(_google_callback_path(), connect_google_callback, methods=["GET"])
+
+
+@app.get("/connect/docusign")
+def connect_docusign(request: Request):
+    """CA-1.9: send the customer to DocuSign's sign-in and consent page."""
+    from bta.accounts import connected
+    user = require(request)
+    try:
+        return RedirectResponse(connected.start_docusign_consent(user.id), status_code=303)
+    except connected.NotConnected as e:
+        return RedirectResponse(f"/credentials?message={e}", status_code=303)
+
+
+@app.get("/connect/docusign/callback")
+def connect_docusign_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    """DocuSign sends the customer back here; the pending consent is found by its state (as Google's)."""
+    from bta.accounts import connected
+    agent, _ = agent_and_role()
+
+    def done(title: str, detail: str, status: int = 200) -> HTMLResponse:
+        return HTMLResponse(f"<!doctype html><title>{html.escape(title)}</title><body style='font-family:sans-serif;"
+                            f"margin:2em'><h1>{html.escape(title)}</h1><p>{html.escape(detail)}</p>"
+                            "<p><a href='/credentials'>Back to Credentials and channels</a></p>", status_code=status)
+    if error:
+        return done("DocuSign sign-in was cancelled", f"DocuSign said: {error}", 400)
+    try:
+        acct = connected.finish_docusign_consent(agent, state, code)
+    except Exception as e:  # never shows tokens
+        print(f"[connect docusign] failed: {type(e).__name__}: {e}", flush=True)
+        return done("DocuSign sign-in failed", f"{type(e).__name__}: {str(e)[:300]}", 400)
+    return done("DocuSign connected", f"{acct['account']} is connected. The agent can prepare draft envelopes; "
+                                      "sending them stays with you.")
 
 
 @app.post("/credentials/{site_id}")

@@ -1,0 +1,30 @@
+# SP-1.6 / TL-1.1: service profile for DocuSign (doc 10 DS-1, milestone 8f). The agent prepares envelopes; a person
+# sends them. There is no send operation (DS-1.1). Bump `version` on every change (SP-1.3).
+id: docusign
+name: DocuSign
+version: 1   # v1: create_draft_envelope, find_envelopes, download_completed
+provider: docusign                 # the customer's connected DocuSign account (CA-1.9)
+automation_status: approved        # DocuSign's eSignature API, used as documented
+notes: |
+  For getting a document signed. The file must have signing boxes placed in the field editor: its form fields list
+  them as type "signature" with a signer role (e.g. "Tenant 1", "Landlord"). Fill the document's other fields first
+  with pdf fill_fields, then create_draft_envelope on the filled file, with one signer (name and email) for every
+  signer role on the file and no others. A signing box is never filled. The envelope is a draft: a person checks it
+  and sends it from DocuSign, so a run never reports a document as sent or signed because it created a draft.
+  Signer names and emails come from business knowledge or the prompt; if neither has them, ask.
+  find_envelopes answers "has it been signed?": match by part of the subject or a signer's name. download_completed
+  takes an envelope id from find_envelopes and saves the signed copy to the file store; it outputs "file".
+operations:
+  create_draft_envelope:
+    action_type: create_draft
+    irreversible: true             # TL-1.5: a write; read back after creating (DS-1.4)
+    args:
+      file: "the filled PDF's name in the file store, or {{subtask:<i>.file}}"
+      subject: "the envelope's subject, e.g. Lease: <property> <unit>"
+      signers: 'JSON object: signer role -> {"name": "...", "email": "..."}, one per signer role on the file'
+  find_envelopes:
+    action_type: read
+    args: {text: "part of the envelope's subject or a signer's name"}
+  download_completed:
+    action_type: read              # nothing in DocuSign changes; the copy is a new file in the store (FS-1.2)
+    args: {envelope: "the envelope id"}

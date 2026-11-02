@@ -1,4 +1,4 @@
-"""Connected accounts (doc 10): OAuth grants a customer gives once. Google is the only provider (CA-1.7).
+"""Connected accounts (doc 10): OAuth grants a customer gives once. Google, and DocuSign (CA-1.9).
 
 Tokens live in the secrets store (CA-1.3); only a reference row is kept in the app database. Callers get an
 authorized HTTP session, never the token itself.
@@ -6,7 +6,9 @@ authorized HTTP session, never the token itself.
 
 import json
 import os
+import secrets
 import time
+import urllib.parse
 
 from bta import db
 from bta.accounts import credentials
@@ -84,14 +86,17 @@ def save_google(agent: Agent, token: dict, entered_by: str) -> dict:
     """CA-1.3: the token goes to the secrets store; only a reference row is kept."""
     address = _google_address(token)
     credentials.save_connected_token(agent.id, agent.customer_id, "google", token, entered_by)
-    path = credentials.connected_path(agent.customer_id, "google")
+    return _save_row(agent.customer_id, "google", address, " ".join(sorted(GOOGLE_SCOPES)))
+
+
+def _save_row(customer_id: str, provider: str, address: str, scopes: str) -> dict:
     db.execute(
         "INSERT INTO connected_accounts (customer_id, provider, account, scopes, secret_path, status, updated_at) "
-        "VALUES (?, 'google', ?, ?, ?, 'connected', ?) ON CONFLICT(customer_id, provider) DO UPDATE SET "
+        "VALUES (?, ?, ?, ?, ?, 'connected', ?) ON CONFLICT(customer_id, provider) DO UPDATE SET "
         "account = excluded.account, scopes = excluded.scopes, secret_path = excluded.secret_path, "
         "status = 'connected', updated_at = excluded.updated_at",
-        agent.customer_id, address, " ".join(sorted(GOOGLE_SCOPES)), path, db.now())
-    return account(agent.customer_id, "google")
+        customer_id, provider, address, scopes, credentials.connected_path(customer_id, provider), db.now())
+    return account(customer_id, provider)
 
 
 def _session_from(token: dict):
@@ -129,3 +134,101 @@ def check_google(agent: Agent) -> str:
         raise NotConnected(f"Google returned HTTP {r.status_code}")
     set_status(agent.customer_id, "google", "connected")
     return r.json()["emailAddress"]
+
+
+# --- DocuSign (CA-1.9): Authorization Code Grant. The customer signs in to their own DocuSign account and approves
+# autotab-lite's app; envelopes are then created in that account. ------------------------------------------------
+
+DOCUSIGN_SCOPES = "signature extended"  # extended: the refresh token is renewed on use instead of expiring
+_PENDING_DS: dict[str, tuple[str, float]] = {}
+
+
+def _docusign_app() -> tuple[dict, str, str]:
+    """autotab-lite's DocuSign app: settings, its integration key, and its secret key (from a git-ignored file)."""
+    cfg = settings().docusign_oauth
+    path = ROOT / cfg.get("client_file", "")
+    if not cfg.get("client_file") or not path.exists():
+        raise NotConnected("autotab-lite's DocuSign app isn't configured (settings.yaml docusign_oauth)")
+    app = json.loads(path.read_text())
+    return cfg, app["integration_key"], app["secret_key"]
+
+
+def start_docusign_consent(user_id: str) -> str:
+    """Returns DocuSign's consent address to send the customer to."""
+    cfg, key, _ = _docusign_app()
+    now = time.time()
+    for k in [k for k, v in _PENDING_DS.items() if now - v[1] > 600]:
+        _PENDING_DS.pop(k)
+    state = secrets.token_urlsafe(24)
+    _PENDING_DS[state] = (user_id, now)
+    return f"{cfg['auth_server']}/oauth/auth?" + urllib.parse.urlencode({
+        "response_type": "code", "scope": DOCUSIGN_SCOPES, "client_id": key, "redirect_uri": cfg["redirect_uri"],
+        "state": state})
+
+
+def _docusign_token(form: dict) -> dict:
+    import requests
+    cfg, key, secret = _docusign_app()
+    r = requests.post(f"{cfg['auth_server']}/oauth/token", data=form, auth=(key, secret), timeout=20)
+    if not r.ok:
+        raise NotConnected(f"DocuSign refused the sign-in (HTTP {r.status_code})")
+    t = r.json()
+    return {"access_token": t["access_token"], "refresh_token": t.get("refresh_token", form.get("refresh_token")),
+            "expires_at": time.time() + int(t.get("expires_in", 3600))}
+
+
+def _docusign_user(access_token: str) -> dict:
+    import requests
+    cfg, _, _ = _docusign_app()
+    r = requests.get(f"{cfg['auth_server']}/oauth/userinfo", headers={"Authorization": f"Bearer {access_token}"},
+                     timeout=20)
+    if not r.ok:
+        raise NotConnected(f"DocuSign returned HTTP {r.status_code}")
+    return r.json()
+
+
+def finish_docusign_consent(agent: Agent, state: str, code: str) -> dict:
+    pending = _PENDING_DS.pop(state, None)
+    if pending is None or time.time() - pending[1] > 600:
+        raise NotConnected("that DocuSign sign-in expired or wasn't started here; try again")
+    token = _docusign_token({"grant_type": "authorization_code", "code": code})
+    user = _docusign_user(token["access_token"])
+    accounts = user.get("accounts") or []
+    acct = next((a for a in accounts if a.get("is_default")), accounts[0] if accounts else None)
+    if acct is None:
+        raise NotConnected("that DocuSign user has no eSignature account")
+    token.update(account_id=acct["account_id"], base_uri=acct["base_uri"])
+    credentials.save_connected_token(agent.id, agent.customer_id, "docusign", token, pending[0])
+    return _save_row(agent.customer_id, "docusign", f"{user.get('email', '')} ({acct.get('account_name', '')})",
+                     DOCUSIGN_SCOPES)
+
+
+def docusign_session(agent: Agent, run_id: str | None):
+    """CA-1.3: an authorized session and the account's API address. The token is refreshed when it's about to
+    expire; a refused refresh marks the account failing (CA-1.5)."""
+    import requests
+    token = credentials.connected_token(agent.id, agent.customer_id, "docusign", run_id)
+    if not token:
+        raise NotConnected("no DocuSign account connected; connect it on the Credentials and channels page")
+    if token["expires_at"] - 120 < time.time():
+        try:
+            fresh = _docusign_token({"grant_type": "refresh_token", "refresh_token": token["refresh_token"]})
+        except NotConnected:
+            set_status(agent.customer_id, "docusign", "failing")
+            raise NotConnected("DocuSign no longer accepts the connected account; connect it again")
+        token.update(fresh)
+        credentials.save_connected_token(agent.id, agent.customer_id, "docusign", token, "token_refresh")
+    session = requests.Session()
+    session.headers["Authorization"] = f"Bearer {token['access_token']}"
+    return session, f"{token['base_uri']}/restapi/v2.1/accounts/{token['account_id']}"
+
+
+def check_docusign(agent: Agent) -> str:
+    """CA-1.4: confirms access and returns the account, without reading envelopes."""
+    session, base = docusign_session(agent, None)
+    r = session.get(base, timeout=20)
+    if not r.ok:
+        set_status(agent.customer_id, "docusign", "failing")
+        raise NotConnected(f"DocuSign returned HTTP {r.status_code}")
+    set_status(agent.customer_id, "docusign", "connected")
+    return r.json().get("accountName", "")

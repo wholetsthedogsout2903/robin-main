@@ -84,7 +84,7 @@ Every record belongs to one **Customer**. The current build has a single custome
 - **SiteProfile:** id, version, domains, login_config (incl. mode and headless), verification_config, notes, navigation notes, irreversible_markers, action_markers, manual_entry_allowed, automation_status
 - **ServiceProfile:** id, version, provider (google, or local for services run in-process), auth_config, operations with action types and argument schemas
 - **CredentialRef:** agent_id, site_id, secret_path, source, account_type, updated_at. Stores a reference only, never the secret.
-- **ConnectedAccount:** customer_id, provider (google), account (email address), scopes, secret_path, status, updated_at. Reference only, never the token.
+- **ConnectedAccount:** customer_id, provider (google, docusign), account (email address), scopes, secret_path, status, updated_at. Reference only, never the token.
 - **ChannelAccount:** agent_id, type (email; sms, slack and others are P1 (interface)), address, direction (receive, send), secret_path, status, updated_at. Reference only, never the secret.
 - **VerificationEvent:** run_id, site_id, trigger (sign-in or mid-task), channel_type, outcome, timestamps. Never the code.
 - **KnowledgeEntry:** id, user_id, name, type, site_tags, content, formula_spec, version, updated_at, last_used_at
