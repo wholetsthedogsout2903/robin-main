@@ -352,6 +352,52 @@ def _change_questions(ctx: RunContext, plan: Plan) -> list[QuestionItem]:
     return asks
 
 
+def _form_fields(ref: str, plan: Plan, stored: dict[str, list[str]]) -> list[str] | None:
+    """The form field names a file will have when a step uses it: a stored file's, or those an earlier pdf step gives
+    the file it makes. None when they can't be known before running."""
+    m = re.fullmatch(r"\{\{\s*subtask:(\d+)\.file\s*\}\}", ref.strip())
+    if not m:
+        return stored.get(ref.strip())
+    i = int(m.group(1))
+    if i >= len(plan.subtasks) or plan.subtasks[i].service_id != "pdf":
+        return None
+    s = plan.subtasks[i]
+    args = {a.name: a.value for a in s.args}
+    if s.operation == "copy_fields":
+        return stored.get(args.get("fields_from", ""))
+    if s.operation == "fill_fields":
+        return _form_fields(args.get("file", ""), plan, stored)
+    if s.operation == "add_fields":
+        base = _form_fields(args.get("file", ""), plan, stored)
+        try:
+            added = [f["name"] for f in json.loads(args.get("fields", "[]"))]
+        except (ValueError, TypeError, KeyError):
+            return None
+        return None if base is None else base + added
+    return None
+
+
+def _fill_questions(plan: Plan, file_index: list[dict]) -> list[QuestionItem]:
+    """PDF-1.2a / TE-2.3a: a form field the plan gives no value and doesn't leave for a person is a question before
+    running, so a fill is never reported done with fields silently empty."""
+    stored = {f["name"]: f["form_fields"] for f in file_index if "form_fields" in f}
+    asks = []
+    for s in plan.subtasks:
+        if s.service_id != "pdf" or s.operation != "fill_fields" or s.input_source:
+            continue
+        args = {a.name: a.value for a in s.args}
+        fields = _form_fields(args.get("file", ""), plan, stored)
+        try:
+            values = {k for k, v in json.loads(args.get("values") or "{}").items() if str(v).strip()}
+            leave = set(json.loads(args.get("leave_blank") or "[]"))
+        except (ValueError, TypeError, AttributeError):
+            continue  # the tool's own check reports a malformed argument
+        for name in [f for f in fields or [] if f not in values and f not in leave]:
+            asks.append(QuestionItem(text=f"What should the form field '{name}' say? (Or say a person fills it in "
+                                          "by hand.)", resolves=f"form field {name}"))
+    return asks
+
+
 async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     """Execution flow step 2 (plan) and step 3 (validate). Nothing here touches a site (TE-2.5)."""
     entries = knowledge.latest(ctx.user_id)
@@ -365,6 +411,7 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
             usable.append(e)
     records = _usable_records(ctx)
     pack = industry_pack()
+    file_index = _file_index(ctx)
     context = {
         "services": service_profiles(),
         "business_index": business.planner_index(records, ctx.role.knowledge_collections)
@@ -373,7 +420,7 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
                  "rule_templates": [t.model_dump() for t in pack.rule_templates]},
         "answers": answers,
         "agent_brief": f"{ctx.agent.name}, with capabilities {', '.join(ctx.agent.capabilities)}",
-        "files": _file_index(ctx),  # FS-1.1: the prompt names files
+        "files": file_index,  # FS-1.1: the prompt names files
         "logins": _login_labels(ctx),  # CR-1.1a: the labels of sites with several logins, never their values
     }
 
@@ -399,8 +446,8 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     db.update("runs", {"id": ctx.run_id}, validation_result={"ok": not errors, "errors": errors})
     if errors:
         raise StopRun("validation_failed", "; ".join(errors))  # TE-2.5
-    change_asks = _change_questions(ctx, plan)
-    if change_asks:  # BK-5.2
+    change_asks = _change_questions(ctx, plan) + _fill_questions(plan, file_index)
+    if change_asks:  # BK-5.2, PDF-1.2a
         if questions.can_ask(ctx.run_id):
             raise questions.AskQuestions(change_asks)
         raise StopRun("missing_info", "the requested change is incomplete: " + "; ".join(q.text for q in change_asks))

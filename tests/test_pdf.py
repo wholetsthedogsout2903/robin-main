@@ -11,7 +11,7 @@ from pypdf.generic import DictionaryObject, NameObject, StreamObject
 
 from bta import db
 from bta.tools import files
-from bta.engine import orchestrator
+from bta.engine import orchestrator, questions
 from bta.tools import executor as tools
 from bta.config import agent_and_role
 from bta.engine.planner import Conflicts, Plan
@@ -114,7 +114,8 @@ def test_FS_1_2_TE_3_8_a_run_adds_then_fills_and_the_files_record_it(store, fake
                                                {"name": "fields", "value": json.dumps(FIELDS)}]},
         {"kind": "tool", "site_id": None, "service_id": "pdf", "operation": "fill_fields", "goal": "Fill the fields",
          "success_criteria": "filled",
-         "args": [{"name": "file", "value": "{{subtask:0.file}}"}, {"name": "values", "value": '{"Amount": "1.00"}'}]}])})
+         "args": [{"name": "file", "value": "{{subtask:0.file}}"}, {"name": "values", "value": '{"Amount": "1.00"}'},
+                  {"name": "leave_blank", "value": '["Agree"]'}]}])})
     run_id = orchestrator.submit("test", "alice")
     asyncio.run(orchestrator.execute(run_id))
     r = db.get_run(run_id)
@@ -124,6 +125,36 @@ def test_FS_1_2_TE_3_8_a_run_adds_then_fills_and_the_files_record_it(store, fake
     assert r["report"]["files"] == [f["name"] for f in made]
     final = files.resolve(store.customer_id, made[1]["name"])
     assert PdfReader(io.BytesIO(files.read(final))).get_fields()["Amount"]["/V"] == "1.00"
+
+
+def test_PDF_1_2a_a_fill_covers_every_field_or_names_it_left_for_a_person(store):
+    added = op(store, "add_fields", file="form.pdf", fields=FIELDS)
+    with pytest.raises(tools.ToolError, match="no value for field.*'Agree'"):
+        op(store, "fill_fields", file=added["file"], values={"Amount": "1.00"})
+    with pytest.raises(tools.ToolError, match="no value for field.*'Agree'"):
+        op(store, "fill_fields", file=added["file"], values={"Amount": "1.00", "Agree": "  "})
+    with pytest.raises(tools.ToolError, match="leave_blank names no field 'Nope'"):
+        op(store, "fill_fields", file=added["file"], values={"Amount": "1.00"}, leave_blank=["Agree", "Nope"])
+    out = op(store, "fill_fields", file=added["file"], values={"Amount": "1.00"}, leave_blank=["Agree"])
+    assert out["left_blank"] == ["Agree"]
+
+
+def test_PDF_1_2a_TE_2_3a_a_field_with_no_value_is_a_question_before_running(store, fake_llm):
+    template = op(store, "add_fields", file="form.pdf", fields=FIELDS)["file"]
+    fake_llm.responses.update({"Conflicts": Conflicts(conflicts=[]), "Plan": Plan(status="ok", subtasks=[
+        {"kind": "tool", "site_id": None, "service_id": "pdf", "operation": "copy_fields", "goal": "Copy",
+         "success_criteria": "copied", "args": [{"name": "file", "value": "form.pdf"},
+                                                {"name": "fields_from", "value": template}]},
+        {"kind": "tool", "site_id": None, "service_id": "pdf", "operation": "fill_fields", "goal": "Fill",
+         "success_criteria": "filled",
+         "args": [{"name": "file", "value": "{{subtask:0.file}}"}, {"name": "values", "value": '{"Amount": "1.00"}'}]}])})
+    run_id = orchestrator.submit("test", "alice")
+    asyncio.run(orchestrator.execute(run_id))
+    r = db.get_run(run_id)
+    assert r["status"] == "waiting_for_answer"
+    asked = [q["text"] for q in questions.pending(run_id)["items"]]
+    assert any("'Agree'" in q for q in asked) and not any("'Amount'" in q for q in asked), asked
+    assert not [f for f in files.listing(store.customer_id) if f["run_id"] == run_id]  # nothing ran
 
 
 def test_PDF_1_8_copy_fields_puts_a_templates_fields_on_a_flat_copy(store, tmp_path):

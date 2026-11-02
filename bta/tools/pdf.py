@@ -46,9 +46,12 @@ def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
             data = add_fields(reader, template_fields(template, len(reader.pages)))
             return _saved(agent, f, data, "with fields", run_id, list_fields(PdfReader(io.BytesIO(data))))
         if operation == "fill_fields":
-            values = _json_arg(args["values"], dict)
-            data = fill_fields(reader, {k: str(v) for k, v in values.items()})
-            return _saved(agent, f, data, "filled", run_id, list_fields(PdfReader(io.BytesIO(data))))
+            values = {k: str(v) for k, v in _json_arg(args["values"], dict).items() if str(v).strip()}
+            leave = [str(n) for n in _json_arg(args.get("leave_blank") or "[]", list)]
+            check_coverage([x["name"] for x in list_fields(reader)], values, leave)
+            data = fill_fields(reader, values)
+            return {**_saved(agent, f, data, "filled", run_id, list_fields(PdfReader(io.BytesIO(data)))),
+                    "left_blank": leave}
     except (PdfError, files.FileError) as e:
         raise _tool_error(e)
     raise _tool_error(PdfError(f"'{operation}' is not an operation of PDF"))
@@ -246,6 +249,21 @@ def replace_fields(reader: PdfReader, fields: list[dict]) -> bytes:
     out = io.BytesIO()
     writer.write(out)
     return add_fields(PdfReader(io.BytesIO(out.getvalue())), fields)
+
+
+def check_coverage(fields: list[str], values: dict[str, str], leave_blank: list[str]) -> None:
+    """PDF-1.2a: every field gets a value or is named as left for a person (an ID number, a signature). A fill never
+    leaves a field empty silently."""
+    unknown = [n for n in values if n not in fields]
+    if unknown:  # PDF-1.2: reported first, as the more specific mistake
+        raise PdfError(f"no field named {', '.join(repr(k) for k in unknown)} in the file")
+    unknown = [n for n in leave_blank if n not in fields]
+    if unknown:
+        raise PdfError(f"leave_blank names no field {', '.join(repr(n) for n in unknown)} in the file")
+    missing = [n for n in fields if n not in values and n not in leave_blank]
+    if missing:
+        raise PdfError(f"no value for field(s) {', '.join(repr(n) for n in missing)}; give each a value or list it in "
+                       "leave_blank")
 
 
 def fill_fields(reader: PdfReader, values: dict[str, str]) -> bytes:

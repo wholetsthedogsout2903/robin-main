@@ -112,7 +112,7 @@ class GuardedTools(Tools):
             return g.halt(StopRun("forbidden_action", "the agent tried to type into a sensitive field"))  # GA-3.6
 
         kind = {"click": "click", "input": "type", "select_dropdown": "select", "navigate": "navigate"}.get(name, name)
-        page_url = await g.ctx.runtime.url()
+        page_url = await g.ctx.runtime.url() if g.ctx.runtime else ""  # GA-3.3b: read-only pages
         c = classify(kind, text=text, tag=tag, attrs=attrs, url=params.get("url"), site=g.site,  # GA-3.2
                      page_url=page_url)
         if c.action_type is None:  # GA-3.3. The element's kind and page (never its values) help write a site marker

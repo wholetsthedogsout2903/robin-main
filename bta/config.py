@@ -173,7 +173,7 @@ class Operation(BaseModel):
     action_type: ActionType          # GA-1.9
     scope: str = ""                  # the connected-account scope it needs (CA-1.2); none for local services
     irreversible: bool = False       # TL-1.5: reserved, checkpointed before the call, verified by reading back
-    args: dict[str, str]             # argument name -> description; all required (TL-1.2)
+    args: dict[str, str]             # argument name -> description; required unless it ends "optional" (TL-1.2)
 
 
 class ServiceProfile(BaseModel):

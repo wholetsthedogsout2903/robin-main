@@ -35,7 +35,8 @@ def check(role: Role, service_id: str, operation: str, args: dict) -> list[str]:
     op = p.operations.get(operation)
     if op is None:
         return errors + [f"'{operation}' is not an operation of {p.name}"]
-    missing = [a for a in op.args if not str(args.get(a) or "").strip()]
+    missing = [a for a, desc in op.args.items() if not str(args.get(a) or "").strip()
+               and not str(desc).rstrip().endswith("optional")]  # a profile marks an optional argument so
     extra = [a for a in args if a not in op.args]
     if missing:
         errors.append(f"{p.name} {operation}: missing argument(s) {', '.join(missing)}")
