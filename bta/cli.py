@@ -96,6 +96,21 @@ def cmd_records(args) -> None:
     from bta.knowledge import business
     db.init()
     agent, _ = agent_and_role()
+    if args.action == "onboarding":
+        from bta.knowledge import onboarding
+        groups = onboarding.completeness(agent.customer_id)
+        if not groups:
+            print("No onboarding checklist in the industry pack, or no records yet.")
+        for g in groups:
+            print(f"{g['group']}: {g['summary']}")
+            for x in g["gaps"]:
+                print(f"  - {x.question}")
+        imports = (onboarding.checklist().imports if onboarding.checklist() else [])
+        if imports:
+            print("\nImports (BK-6.2), run as a task:")
+            for imp in imports:
+                print(f"  {imp.name}: uv run bta run --user {agent.manager_id} \"{imp.prompt.strip()}\"")
+        return
     if args.action == "import":
         changes = business.changes_from_file(agent.customer_id, args.file, args.collection)
         try:
@@ -409,7 +424,8 @@ def main() -> None:
     s.set_defaults(fn=cmd_replan)
 
     s = sub.add_parser("records", help="business knowledge records and proposals (doc 11)")
-    s.add_argument("action", choices=["list", "history", "import"])
+    s.add_argument("action", choices=["list", "history", "import", "onboarding"],
+                   help="onboarding: what the checklist still lacks, per group record (BK-6.3, BK-6.4)")
     s.add_argument("--collection")
     s.add_argument("--record", help="record id, for history")
     s.add_argument("--file", help="CSV or YAML file, for import (BK-1.3)")

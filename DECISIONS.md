@@ -235,3 +235,32 @@ along with the GA-1.3 defaults. Change this per role.
   see the values and DocuSign doesn't turn leftover form fields into tabs.
 - The duplicate check (DS-1.4) is by exact subject among drafts only: a sent or completed envelope with the same
   subject doesn't block a new draft (a renewal).
+
+## Onboarding, contacts and leases (milestone 8d, part 1, 2026-11-03)
+- Built: Contact and Lease (BK-1.5a), the checklist and imports (BK-6.1 to BK-6.4), answers kept (BK-6.5), one value
+  per question (TE-2.3a). Observations (BK-7) are the second part of 8d.
+- A collection that holds facts about people is marked `people_facts` in the pack (contact, lease, note). Code rejects
+  a value that looks like a government ID, a bank or card account number, or a date of birth in any of its fields
+  (`find_personal_ids`: keywords plus number shapes; a 10- or 11-digit number is taken as a phone number). An import
+  leaves that field out and keeps the rest of the record; a manager's entry is refused with the reason.
+- A lease's tenants are a new field type, `links` (several records of one collection), stored as a list of ids.
+  Names in it are separated by ";" or new lines, since company names hold commas.
+- The checklist is pack config: per collection, the fields each record needs and the linked records it must have
+  (a property's units, an occupied unit's active lease). Completeness is grouped by `group_by` (property): a record
+  belongs to the group its links lead to. A record with none is shown under "(no property)".
+- The planner sees a record's missing checklist facts as `missing` in the record index, and is told to ask for one
+  the task needs. Gaps aren't turned into questions by code: whether a task needs a fact is the planner's call.
+- Imports are pack-configured prompts run as ordinary read-only task runs (BK-6.2), started from the onboarding view
+  by the manager or from the CLI. A subtask's `propose_records` now names one or more collections. Its rows are
+  mapped to changes by a model that sees the existing records' names, so "9537 McDougall St, Hamtramck" updates the
+  record named "9537 McDougall" instead of adding a duplicate. The mapped changes are kept on the run and drafted as
+  one change set when the run completes. What doesn't check out is dropped and listed in the report; an add of a
+  record that exists becomes an update. A run that stops before the end proposes nothing (it can be resumed).
+- Onboarding answers map to changes by code, one input per value (a field of a record, or each field of a missing
+  linked record). The manager's answers are applied (BK-5.3); a member's wait for review.
+- BK-6.5: after each answered round, before re-planning, a model picks the long-term facts in the answers and maps
+  them to changes; code checks them. An answer from the agent's manager or an admin is applied (BK-5.3: they stated
+  the facts directly), so the next run doesn't ask; the run log names the change set so it can be undone. Anyone
+  else's waits for review. A failure here is logged and never stops the run.
+- One value per question is a planner rule. The 5-question limit stays (TE-2.3a); more missing values are asked in
+  the second round, and onboarding is what keeps the count low.

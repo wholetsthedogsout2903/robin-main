@@ -185,7 +185,8 @@ Not billing the same bill twice next month needs TE-2.11 (P1 (interface)).
 
 ## Seeding for the first launch tasks
 Superseded for new customers by onboarding (BK-6); kept as the record of how the first customer was seeded.
-- **Properties:** from the Apartments.com "list properties" run (12 properties), proposed in bulk (BK-3.4) and
-  accepted by the manager.
+- **Properties:** the Apartments.com "list properties" run read 12 properties, but they were never proposed as
+  records. Only the properties a task needed were entered, one request at a time (2 of 12 by 2026-11-03). Onboarding's
+  import (BK-6.2) replaces this.
 - **Units and utility accounts:** from the utility sheet's headers and the DTE accounts, entered by import (BK-1.3).
 - **Split rule:** written with the user from the sheet's history and formulas (OQ-11).

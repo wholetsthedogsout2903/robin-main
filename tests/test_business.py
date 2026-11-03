@@ -299,6 +299,14 @@ def test_TE_2_3a_unanswered_questions_expire_into_a_stop(llm):
     assert r["status"] == "stopped" and r["stop_reason"] == "no_answer" and r["report"]
 
 
+def test_GA_3_8_TE_2_3a_a_waiting_run_can_be_stopped(llm):
+    llm.responses["Plan"] = vague()
+    r = run()
+    orchestrator.request_stop(r["id"], "alice")
+    r = db.get_run(r["id"])
+    assert r["status"] == "stopped" and r["stop_reason"] == "user_stop" and r["report"]
+
+
 def test_TE_2_3a_a_waiting_run_doesnt_hold_the_agent(llm):
     llm.responses["Plan"] = vague()
     run()

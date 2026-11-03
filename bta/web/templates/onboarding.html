@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+<h1>Knowledge</h1>
+<p><a href="/knowledge">Mine</a> · <a href="/knowledge/business">Business</a> · <b>Onboarding</b></p>
+<p class="muted">What the agents need to know about each record before tasks can rely on
+it. Fill it from the systems you already use first, then answer what's left. Answers become a change set; the
+manager's own answers are saved straight away.</p>
+{% if message %}<p class="{{ 'ok' if message.startswith('Saved') else 'error' }}">{{ message }}</p>{% endif %}
+
+{% if imports %}<h2>Import from your systems</h2>
+<table>{% for imp in imports %}<tr><td><b>{{ imp.name }}</b><br><span class="muted">{{ imp.prompt }}</span></td>
+<td>{% if can_decide %}<form method="post" action="/knowledge/onboarding/import/{{ loop.index0 }}"><button>Run import</button></form>
+{% else %}<span class="muted">The manager runs imports</span>{% endif %}</td></tr>{% endfor %}</table>
+<p class="muted">An import reads only. What it finds comes back as one change set on the Business page for review.</p>{% endif %}
+
+<h2>What's still missing</h2>
+<form method="post" action="/knowledge/onboarding/answers">
+{% for g in groups %}<h3>{{ g.group }} <span class="muted">— {{ g.summary }}</span></h3>
+{% if g.gaps %}<table>{% for x in g.gaps %}<tr><td>{{ x.question }}</td><td>
+{% if x.field %}{% if x.options %}<select name="{{ x.key }}"><option value=""></option>{% for o in x.options %}<option>{{ o }}</option>{% endfor %}</select>
+{% else %}<input name="{{ x.key }}" size="40">{% endif %}
+{% else %}{% for f, fd in x.inputs %}<label>{{ f|replace('_', ' ') }}{% if fd.required %} *{% endif %}
+{% if fd.options %}<select name="{{ x.key }}:{{ f }}"><option value=""></option>{% for o in fd.options %}<option>{{ o }}</option>{% endfor %}</select>
+{% else %}<input name="{{ x.key }}:{{ f }}" size="30"{% if fd.type == 'links' %} placeholder="names, separated by ;"{% endif %}>{% endif %}</label><br>{% endfor %}{% endif %}
+</td></tr>{% endfor %}</table>{% else %}<p class="muted">Complete.</p>{% endif %}
+{% else %}<p class="muted">No records yet. Run an import first.</p>{% endfor %}
+{% if groups %}<p><button>Save answers</button> <span class="muted">Leave anything you don't know blank. Never enter ID
+numbers, bank account numbers or dates of birth: they're rejected.</span></p>{% endif %}
+</form>
+{% endblock %}

@@ -9,6 +9,7 @@ collections:
     fields:
       name: {type: string, required: true}
       address: {type: string}
+      owner: {type: link, to: party}
   item:
     label: Item
     key: [place, label]
@@ -30,9 +31,28 @@ collections:
     fields:
       name: {type: string, required: true}
       formula: {type: formula, required: true}
+  party:
+    label: Party
+    key: [name]
+    people_facts: true
+    fields:
+      name: {type: string, required: true}
+      email: {type: string}
+  agreement:
+    label: Agreement
+    key: [item, start]
+    people_facts: true
+    fields:
+      item: {type: link, to: item, required: true}
+      start: {type: string, required: true}
+      parties: {type: links, to: party}
+      amount: {type: number}
+      terms: {type: text}
+      status: {type: choice, options: [active, ended], default: active}
   note:
     label: Note
     key: [title]
+    people_facts: true
     fields:
       title: {type: string, required: true}
       text: {type: text, required: true}
@@ -45,6 +65,21 @@ collections:
       site_or_service: {type: string}
 glossary:
   portal: The site named by the System record with purpose "portal".
+onboarding:
+  group_by: place
+  checklist:
+    - collection: place
+      fields: [owner]
+      children: [{collection: item, link: place}]
+    - collection: item
+      fields: [size]
+      children: [{collection: agreement, link: item, when: {state: active}, match: {status: active}}]
+    - collection: agreement
+      when: {status: active}
+      fields: [parties, amount]
+  imports:
+    - name: Portal
+      prompt: From the portal, list every place with its items, and propose them as place and item records.
 rule_templates:
   - name: Proportional share
     description: Each row gets amount × weight ÷ total weight.

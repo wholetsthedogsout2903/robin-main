@@ -72,6 +72,7 @@ def build(run_id: str) -> dict:
             for q, a in zip(row["items"], row["answers"] or [None] * len(row["items"]))],  # TE-2.3b
         "change_sets": flags.get("change_sets", []),
         "proposals": flags.get("proposals", []),
+        "proposal_issues": [m for x in flags.get("proposal_issues", []) for m in (x if isinstance(x, list) else [x])],
         "flagged_records": flags.get("flagged_records", []),
         "replanned": [h["replaced_subtask"] + 1 for h in run["plan_history"] or []],  # TE-5.8
         "files": [f["name"] for f in db.query("SELECT name FROM files WHERE run_id = ? ORDER BY created_at", run_id)],
@@ -113,6 +114,8 @@ def as_text(rep: dict) -> str:
         lines.append(f"Change set: {cs}")
     for p in rep.get("proposals", []):
         lines.append(f"Proposal for the manager: {p}")
+    for m in rep.get("proposal_issues", []):  # BK-6.2: what an import left out, and why
+        lines.append(f"Left out of the proposed records: {m}")
     if rep.get("replanned"):
         lines.append("Re-planned subtask(s): " + ", ".join(str(n) for n in rep["replanned"]))
     for f in rep.get("files", []):

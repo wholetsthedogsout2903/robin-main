@@ -253,10 +253,10 @@ def service_profiles() -> dict[str, ServiceProfile]:
 
 class FieldDef(BaseModel):
     """BK-1.2: one field of a business knowledge collection."""
-    type: Literal["string", "text", "number", "choice", "link", "formula", "account_number", "login"] = "string"
+    type: Literal["string", "text", "number", "choice", "link", "links", "formula", "account_number", "login"] = "string"
     required: bool = False
     options: list[str] = []          # choice fields
-    to: str | None = None            # link fields: the collection linked to
+    to: str | None = None            # link and links fields: the collection linked to
     default: str | None = None
     planner_visible: bool = False    # BK-2.1a: a descriptive field the planner may read (never an account number)
 
@@ -265,6 +265,36 @@ class Collection(BaseModel):
     label: str
     fields: dict[str, FieldDef]
     key: list[str]                   # fields that name a record ("2L" of "12 Elm St"); links use the target's name
+    people_facts: bool = False       # BK-1.5a: holds facts about people, so ID, bank and birth-date values are rejected
+
+
+class ChecklistChild(BaseModel):
+    """BK-6.1: a record needs at least one linked record of another collection (a property's units)."""
+    collection: str
+    link: str                        # the child's link field that points to the record
+    when: dict[str, str] = {}        # only when the record's fields have these values (an occupied unit)
+    match: dict[str, str] = {}       # only children with these values count (an active lease)
+
+
+class ChecklistItem(BaseModel):
+    """BK-6.1: what every record of a collection needs before tasks can rely on it."""
+    collection: str
+    when: dict[str, str] = {}        # only records with these values
+    fields: list[str] = []
+    children: list[ChecklistChild] = []
+
+
+class OnboardingImport(BaseModel):
+    """BK-6.2: a run that reads a connected system and proposes records in bulk."""
+    name: str
+    prompt: str
+
+
+class Onboarding(BaseModel):
+    """BK-6: the pack's onboarding checklist and the imports that fill it first."""
+    group_by: str                    # completeness is shown per record of this collection (BK-6.4)
+    checklist: list[ChecklistItem]
+    imports: list[OnboardingImport] = []
 
 
 class RuleTemplate(BaseModel):
@@ -281,6 +311,7 @@ class IndustryPack(BaseModel):
     collections: dict[str, Collection]
     glossary: dict[str, str] = {}
     rule_templates: list[RuleTemplate] = []
+    onboarding: Onboarding | None = None
 
 
 @lru_cache

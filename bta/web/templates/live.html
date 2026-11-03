@@ -3,7 +3,7 @@
 {% block body %}
 <h1>Live run <span class="badge {{ run.status }}">{{ run.status }}</span></h1>
 <p><a href="/runs/{{ run.id }}">Run details</a> · {{ run.prompt[:200] }}</p>
-{% if run.status in ('queued', 'running') and run.user_id == user.id %}
+{% if run.status in ('queued', 'running', 'waiting_for_answer') and run.user_id == user.id %}
 <form method="post" action="/runs/{{ run.id }}/stop"><button>Stop</button>
 {% if run.stop_requested %}<span class="muted">Stopping…</span>{% endif %}</form>{% endif %}
 {% if run.status == 'stopped' %}<p class="error">Stopped: {{ run.stop_reason }} — {{ run.stop_detail }}</p>{% endif %}

@@ -4,7 +4,7 @@ resolves user and business knowledge, or asks a short batch of questions when th
 import json
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from bta.engine import llm
 from bta.config import ACTION_TYPES, ActionType, Role, ServiceProfile, SiteProfile
@@ -63,7 +63,7 @@ class SubtaskPlan(BaseModel):
     locate_by: list[str] = []             # TE-2.10: input row fields that identify the existing record
     records: list[str] = []               # BK-2.4: business records this subtask needs, by name
     match_records: MatchRecords | None = None
-    propose_records: str | None = None    # BK-3.4: output rows become proposed records of this collection
+    propose_records: list[str] = []       # BK-3.4 / BK-6.2: output rows become proposed records of these collections
     input_source: str | None = None       # "prompt:<table>" or "subtask:<index>"; rows are processed one by one
     output_fields: list[Column] = []      # TE-2.1: expected output schema (a list of rows with these fields)
     success_criteria: str
@@ -73,6 +73,11 @@ class SubtaskPlan(BaseModel):
     knowledge: list[str] = []             # entry names this subtask relies on (UK-2.2)
     formula: str | None = None            # calculate subtasks: name of the stored formula (UK-2.3)
     formula_args: list[FormulaArg] = []
+
+    @field_validator("propose_records", mode="before")
+    @classmethod
+    def _one_or_many(cls, v):
+        return [v] if isinstance(v, str) else (v or [])  # plans saved before it was a list
 
 
 class Plan(BaseModel):
@@ -103,6 +108,13 @@ Questions (TE-2.3a, TE-2.3):
   return status "needs_info", list each missing item in missing_info, and ask about it in questions: at most 5,
   each specific, naming what it resolves, with options when the answer is one of known values (record names,
   choices). Don't ask about anything the prompt, the answers, or business or user knowledge already settles.
+- Each question asks for exactly one value (one amount, one name, one address, one choice). Never bundle several
+  values into one question. If more than 5 values are missing, ask the 5 the plan depends on most; the rest are asked
+  in the next round.
+- A value the task's own source shows (the applicant, unit or amount on the application it reads) isn't missing:
+  plan the read instead of asking.
+- A business record's "missing" lists onboarding facts nobody has recorded yet (BK-6.4). If the task needs one of
+  them, ask for it; never plan around it or guess it.
 - A value covered by a "default" knowledge entry is not missing. Only plan to read a value from a site or service
   when the prompt or knowledge says it comes from there. Don't plan a lookup to fill in a value the user didn't give.
 - If the prompt refers to user knowledge that is not in the knowledge index ("my usual formula"), or a reference
@@ -157,7 +169,9 @@ Subtasks:
 - match_records: when a subtask's output rows carry an external identifier of business records (an account
   number shown on a site), name the collection, the system and the output field, so code matches them (BK-2.5).
 - propose_records: when the task's whole job is to gather facts for business knowledge (e.g. "list all
-  properties"), name the collection; the output rows become proposed records for the manager (BK-3.4).
+  properties", an onboarding import), name the collections the subtask's rows hold facts for; the output rows become
+  proposed records, reviewed by the manager as one import at the end of the run (BK-3.4, BK-6.2). Output fields
+  should carry every fact the rows show for those collections, and the names that link them (each unit's property).
 - action_types: every action type the subtask needs, from {list(ACTION_TYPES)}. Reading or navigating is
   "read". Typing into a form is "edit". Clicking a submit or create button is "submit". A tool operation's type is
   listed with it. Plan the actions the task needs even if the role forbids them; the validator rejects forbidden

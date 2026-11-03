@@ -1,4 +1,5 @@
-"""NF-1: the simplest role check that separates user, manager, and admin. Users live in config/users.yaml."""
+"""NF-1: the simplest role check that separates member and admin, plus "is this agent's manager". Users live in
+config/users.yaml."""
 
 import hashlib
 import hmac

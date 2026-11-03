@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.templating import Jinja2Templates
 
 from bta import db
-from bta.knowledge import business
+from bta.knowledge import business, onboarding
 from bta.accounts import credentials
 from bta.tools import files
 from bta.knowledge import user as knowledge
@@ -541,6 +541,63 @@ def business_page(request: Request, message: str = ""):
     return render(request, "business.html", user, records=shown, change_sets=sets, message=message,
                   proposals=business.proposals(agent.customer_id),
                   can_decide=business.can_decide(user.id, agent.customer_id))
+
+
+@app.get("/knowledge/onboarding", response_class=HTMLResponse)
+def onboarding_page(request: Request, message: str = ""):
+    """BK-6.3 / BK-6.4: what the checklist still lacks, per group record, as questions answered in one place."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    ob = onboarding.checklist()
+    groups = onboarding.completeness(agent.customer_id)
+    links = {(i.collection, ch.collection): ch.link for i in (ob.checklist if ob else []) for ch in i.children}
+    for g in groups:
+        for x in g["gaps"]:
+            x.__dict__["inputs"] = [(f, business.collection(x.child).fields[f]) for f in
+                                    onboarding.child_fields(x.child, links[(x.collection, x.child)])] if x.child else []
+    return render(request, "onboarding.html", user, groups=groups, imports=ob.imports if ob else [], message=message,
+                  can_decide=business.can_decide(user.id, agent.customer_id))
+
+
+@app.post("/knowledge/onboarding/answers")
+async def onboarding_answers(request: Request):
+    """BK-6.3: the answers become one change set (BK-5). The manager's own answers are applied (BK-5.3); anyone
+    else's wait for the manager's review."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    form = await request.form()
+    answers = {k: str(v) for k, v in form.items() if k.startswith(("field:", "child:")) and str(v).strip()}
+    if not answers:
+        return RedirectResponse("/knowledge/onboarding?message=Nothing+was+answered", status_code=303)
+    changes = onboarding.answers_to_changes(answers, business.latest(agent.customer_id))
+    try:
+        cs_id, issues = business.draft(agent.customer_id, changes, user.id, None, {"source": "onboarding answers"})
+    except business.BusinessError as e:
+        return RedirectResponse(f"/knowledge/onboarding?message={html.escape(str(e))}", status_code=303)
+    if issues:
+        text = "Not saved: " + "; ".join(i.message for i in issues[:5])
+        return RedirectResponse(f"/knowledge/onboarding?message={html.escape(text)}", status_code=303)
+    if business.can_decide(user.id, agent.customer_id):
+        business.apply(cs_id, user.id)
+        return RedirectResponse(f"/knowledge/onboarding?message=Saved+as+change+set+{cs_id}", status_code=303)
+    db.notify(agent.manager_id, None, "change_set", f"Change set {cs_id} (onboarding answers) waits for your review.")
+    return RedirectResponse(f"/knowledge/onboarding?message=Saved+as+change+set+{cs_id}%2C+which+waits+for+the+manager",
+                            status_code=303)
+
+
+@app.post("/knowledge/onboarding/import/{n}")
+def onboarding_import(request: Request, n: int):
+    """BK-6.2: start one of the pack's imports as a task run; its rows come back as one change set to review."""
+    user = require_field_placer(request)
+    ob = onboarding.checklist()
+    if ob is None or not 0 <= n < len(ob.imports):
+        raise HTTPException(status_code=404)
+    try:
+        run_id = orchestrator.submit(ob.imports[n].prompt.strip(), user.id)
+    except orchestrator.PromptRejected as e:
+        return RedirectResponse(f"/knowledge/onboarding?message={html.escape(str(e))}", status_code=303)
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
 
 
 @app.post("/knowledge/changes/{cs_id}/{how}")

@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 5   # v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 6   # v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 collections:
   property:
@@ -15,6 +15,8 @@ collections:
       city: {type: string}
       type: {type: choice, options: [single family, duplex, multiplex, apartment building, commercial, other]}
       status: {type: choice, options: [active, sold], default: active}
+      owner: {type: link, to: contact}             # who owns it: the landlord on its leases
+      responsible_party: {type: link, to: contact} # who manages it for the owner, if not the owner
   unit:
     label: Unit
     key: [property, label]
@@ -23,7 +25,7 @@ collections:
       label: {type: string, required: true}       # "2L", "Unit 1F"
       bedrooms: {type: number}
       square_feet: {type: number}
-      status: {type: choice, options: [occupied, vacant], required: true}   # TODO(OQ-12): no tenant facts
+      status: {type: choice, options: [occupied, vacant], required: true}
   utility_account:
     label: Utility account
     key: [provider, service, service_address]
@@ -55,6 +57,37 @@ collections:
       when: {type: text, required: true, planner_visible: true}         # the situation it applies to
       steps: {type: text, required: true, planner_visible: true}
       property: {type: link, to: property, planner_visible: true}       # empty: every property
+  # BK-1.5a: people facts are limited to names, roles, contact details and lease terms. Never government ID numbers,
+  # bank or card account numbers, dates of birth, income, or credit or background results.
+  contact:
+    label: Contact
+    key: [name]
+    people_facts: true
+    fields:
+      name: {type: string, required: true}         # a person's or company's name, e.g. "Example Holdings, LLC"
+      kind: {type: choice, options: [person, company, LLC, trust], default: person}
+      roles: {type: string}                        # e.g. "owner", "tenant", "vendor"
+      mailing_address: {type: string}
+      phone: {type: string}
+      email: {type: string}
+  lease:
+    label: Lease
+    key: [unit, start_date]
+    people_facts: true
+    fields:
+      unit: {type: link, to: unit, required: true}
+      start_date: {type: string, required: true}
+      end_date: {type: string}                     # empty: month to month
+      tenants: {type: links, to: contact}
+      monthly_rent: {type: number}
+      rent_due_day: {type: number}
+      security_deposit: {type: number}
+      deposit_held_at: {type: string}              # the bank's name and address, never an account number
+      utilities_arrangement: {type: text}          # e.g. "owner covers water up to a set amount a month"
+      cleaning_fee: {type: number}
+      key_replacement_fee: {type: number}
+      late_fee: {type: string}
+      status: {type: choice, options: [active, ended], default: active}
   rule:
     label: Rule
     key: [name]
@@ -66,6 +99,7 @@ collections:
   note:
     label: Note
     key: [title]
+    people_facts: true
     fields:
       title: {type: string, required: true}
       text: {type: text, required: true}
@@ -93,6 +127,40 @@ glossary:
   charge format: "How the customer posts a utility bill-back to the rent portal (the amount, due date and memo to use). A task that posts such charges follows the Charge format record for that service (and property, if one names it), and carries every value it needs (e.g. the bill's due date) through to the posting step."
   playbook: "How this customer does a recurring job. When a task matches a Playbook record's 'when' (for that property, or every property), plan by its steps; the prompt still wins where they conflict."
   utility account: An account with a utility provider, covering a building or a unit, identified by its account number.
+  landlord: The party a lease names as landlord, the property's owner (its owner Contact) unless the lease says otherwise.
+  lease terms: A lease's rent, due day, deposit and where it's held, fees and utilities arrangement, from its Lease record.
+
+# BK-6: what the common tasks need to know about each property, filled from connected systems first, then by asking.
+onboarding:
+  group_by: property
+  checklist:
+    - collection: property
+      fields: [address, owner]
+      children: [{collection: unit, link: property}]
+    - collection: unit
+      fields: [status]
+      children: [{collection: lease, link: unit, when: {status: occupied}, match: {status: active}}]
+    - collection: lease
+      when: {status: active}
+      fields: [tenants, monthly_rent, security_deposit, deposit_held_at]
+    - collection: utility_account
+      fields: [property, login]
+  imports:
+    - name: Properties and units from the rent portal
+      prompt: >-
+        Read only. From the rent portal, list every property under management with its address and city, then each
+        property's units with their label and whether each is occupied or vacant. Propose them as property and unit
+        records.
+    - name: Leases and tenants from the rent portal
+      prompt: >-
+        Read only. From the rent portal, read the current lease of each occupied unit: the tenants' names, email
+        addresses and phone numbers, the start and end dates, the monthly rent and the security deposit. Propose them
+        as lease and contact records. Don't read or copy ID numbers, bank details or dates of birth.
+    - name: Utility accounts from each utility login
+      prompt: >-
+        Read only. From each utility site login the business has, list every account with its account number,
+        service (electric, gas, water) and service address, and the login it's under. Propose them as utility account
+        records.
 
 rule_templates:
   - name: Split by square footage

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from bta import db
 from bta.knowledge import user as knowledge
 from bta.config import Collection, Role, SiteProfile, agents, industry_pack, users
-from bta.safety.sensitive import find_secrets
+from bta.safety.sensitive import find_personal_ids, find_secrets
 
 
 class BusinessError(Exception):
@@ -34,7 +34,7 @@ class Change(BaseModel):
 class Issue(BaseModel):
     """Something code found wrong with a change. BK-5.2: these become questions when a person can answer them."""
     item: int                            # 0-based index of the change
-    kind: Literal["missing", "invalid", "ambiguous", "not_found", "duplicate", "secret"]
+    kind: Literal["missing", "invalid", "ambiguous", "not_found", "duplicate", "secret", "personal"]
     field: str | None = None
     message: str
     options: list[str] = []
@@ -98,6 +98,8 @@ def shown_fields(record: dict, index: dict[str, dict]) -> dict:
         if fd.type == "link":
             linked = index.get(v) or get(v)
             out[k] = name(linked, index) if linked else v
+        elif fd.type == "links":
+            out[k] = "; ".join(name(index.get(x) or get(x), index) if (index.get(x) or get(x)) else x for x in v)
         elif fd.type == "account_number":
             out[k] = mask(v)
         elif fd.type == "formula":
@@ -150,9 +152,12 @@ def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -
 
 def planner_index(records: list[dict], collections: list[str]) -> dict:
     """BK-2.1: the readable collections' schemas, record names and external identifiers, the signature of each
-    formula, and the fields a collection marks planner_visible (BK-2.1a). Not every field."""
+    formula, and the fields a collection marks planner_visible (BK-2.1a). Not every field. A record's "missing" lists
+    the onboarding checklist facts it lacks (BK-6.4)."""
+    from bta.knowledge import onboarding
     pack = industry_pack()
     index = by_id(records)
+    lacking = onboarding.missing(records)  # BK-6.4
     return {
         "collections": {k: {"label": c.label, "fields": {f: d.type + (f" ({', '.join(d.options)})" if d.options else "")
                                                           + (f" → {d.to}" if d.to else "") + (" required" if d.required else "")
@@ -160,7 +165,8 @@ def planner_index(records: list[dict], collections: list[str]) -> dict:
                         for k, c in pack.collections.items() if k in collections},
         "records": [{"collection": r["collection"], "name": name(r, index),
                      **({"external_ids": r["external_ids"]} if r["external_ids"] else {}),
-                     **_formula_signatures(r, pack), **_visible_fields(r, pack, index)} for r in records],
+                     **_formula_signatures(r, pack), **_visible_fields(r, pack, index),
+                     **({"missing": lacking[r["id"]]} if r["id"] in lacking else {})} for r in records],
     }
 
 
@@ -255,6 +261,21 @@ def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> t
             else:
                 issues.append(Issue(item=i, kind="ambiguous", field=k, message=f"'{v}' matches more than one "
                                     f"{collection(fd.to).label.lower()}", options=[name(r, index) for r in found]))
+        elif fd.type == "links":
+            ids = []
+            for ref in _link_list(v):
+                found = [r for r in records if r["id"] == ref] or resolve(ref, records, fd.to)
+                if len(found) == 1:
+                    ids.append(found[0]["id"])
+                else:
+                    issues.append(Issue(item=i, kind="not_found" if not found else "ambiguous", field=k,
+                                        message=f"no {collection(fd.to).label.lower()} matches '{ref}' (for '{k}')"
+                                        if not found else f"'{ref}' matches more than one {collection(fd.to).label.lower()}",
+                                        options=[name(r, index) for r in found]))
+            if ids:
+                out[k] = list(dict.fromkeys(ids))
+            elif fd.required and not any(x.field == k for x in issues):
+                issues.append(Issue(item=i, kind="missing", field=k, message=f"{c.label}: '{k}' is required"))
         elif fd.type == "formula":
             try:
                 spec = _with_template_examples(knowledge.FormulaSpec(**(json.loads(v) if isinstance(v, str) else v)))
@@ -270,7 +291,24 @@ def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> t
             if fd.type != "account_number" and find_secrets(str(v)):  # BK-1.5
                 issues.append(Issue(item=i, kind="secret", field=k,
                                     message=f"'{k}' looks like it holds a secret; records can't hold credentials"))
+            elif c.people_facts and find_personal_ids(str(v)):  # BK-1.5a
+                issues.append(Issue(item=i, kind="personal", field=k,
+                                    message=f"'{k}' looks like a {find_personal_ids(str(v))[0].replace('_', ' ')}; "
+                                    f"{c.label.lower()} records never hold one (a person fills it in by hand)"))
     return out, issues
+
+
+def _link_list(v) -> list[str]:
+    """A links field's value: a list, a JSON list, or names separated by ';' or new lines (names can hold commas)."""
+    if isinstance(v, list):
+        return [str(x).strip() for x in v if str(x).strip()]
+    text = str(v).strip()
+    if text.startswith("["):
+        try:
+            return [str(x).strip() for x in json.loads(text) if str(x).strip()]
+        except ValueError:
+            pass
+    return [p.strip() for p in re.split(r"[;\n]", text) if p.strip()]
 
 
 # --- change sets (BK-5) -----------------------------------------------------------------------------------------
@@ -350,6 +388,65 @@ def draft(customer_id: str, changes: list[Change], requested_by: str, run_id: st
     return cs_id, []
 
 
+def in_link_order(changes: list[Change]) -> list[Change]:
+    """Changes ordered so a record is added before the records that link to it (a place before its items)."""
+    pack = industry_pack().collections
+    order: list[str] = []
+
+    def visit(name_: str, seen: tuple = ()) -> None:
+        if name_ in order or name_ in seen or name_ not in pack:
+            return
+        for fd in pack[name_].fields.values():
+            if fd.to:
+                visit(fd.to, seen + (name_,))
+        order.append(name_)
+    for ch in changes:
+        visit(ch.collection)
+    return sorted(changes, key=lambda ch: order.index(ch.collection) if ch.collection in order else len(order))
+
+
+def draft_valid(customer_id: str, changes: list[Change], requested_by: str, run_id: str | None, origin: dict
+                ) -> tuple[str | None, list[Issue]]:
+    """BK-3.4 / BK-6.2: a bulk import drafts what checks out and reports the rest, instead of nothing. An add of a
+    record that exists becomes an update of it; a field a person's record can't hold (BK-1.5a) is left out."""
+    changes = in_link_order(changes)
+    skipped: list[Issue] = []
+    for _ in range(len(changes) + 1):
+        _, issues = check_changes(customer_id, changes)
+        if not issues:
+            break
+        by_item: dict[int, list[Issue]] = {}
+        for x in issues:
+            by_item.setdefault(x.item, []).append(x)
+        kept = []
+        for i, ch in enumerate(changes):
+            subject = ch.record or " / ".join(str(ch.fields.get(k, "?")) for k in collection(ch.collection).key) \
+                if ch.collection in industry_pack().collections else ch.collection
+            found = [x.model_copy(update={"message": f"{subject}: {x.message}"}) for x in by_item.get(i, [])]
+            if not found:
+                kept.append(ch)
+            elif all(x.kind == "personal" for x in found):
+                skipped += found  # the value is never stored; the rest of the record is
+                kept.append(ch.model_copy(update={"fields": {k: v for k, v in ch.fields.items()
+                                                             if k not in {x.field for x in found}}}))
+            elif ch.op == "add" and any(x.kind == "duplicate" for x in found) and len(found) == 1:
+                c = collection(ch.collection)
+                kept.append(ch.model_copy(update={"op": "update", "record": " / ".join(
+                    str(ch.fields.get(k, "")) for k in c.key)}))
+            else:
+                skipped += found
+        changes = kept
+    else:
+        return None, skipped
+    if not changes:
+        return None, skipped
+    try:
+        cs_id, issues = draft(customer_id, changes, requested_by, run_id, origin)
+    except BusinessError:
+        return None, skipped  # nothing would change
+    return cs_id, skipped + issues
+
+
 def change_set(cs_id: str) -> dict | None:
     return db.one("SELECT * FROM change_sets WHERE id = ?", cs_id)
 
@@ -396,6 +493,8 @@ def apply(cs_id: str, actor: str) -> list[str]:
         for k, fd in c.fields.items():  # links to records added earlier in this set
             if fd.type == "link" and fields.get(k) in new_ids:
                 fields[k] = new_ids[fields[k]]
+            elif fd.type == "links" and isinstance(fields.get(k), list):
+                fields[k] = [new_ids.get(x, x) for x in fields[k]]
         if it["op"] == "add":
             rid = db.new_id()
             new_ids[it["record_id"]] = rid

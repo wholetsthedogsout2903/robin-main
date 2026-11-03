@@ -51,6 +51,28 @@ def find_secrets(text: str) -> list[str]:
     return kinds
 
 
+_PERSONAL = {
+    "government_id": re.compile(
+        r"(\b(driver'?s?\s+licen[cs]e|licen[cs]e\s*(no|number)|passport|social\s+(security|insurance)|ssn|sin"
+        r"|government\s+id|national\s+id|tax\s+id)\b|\b(dl|licen[cs]e)\s*#)\W{0,5}(no\.?|number|#)?\W{0,3}[A-Z0-9-]*\d[A-Z0-9 -]{3,}", re.I),
+    "bank_account": re.compile(
+        r"\b(account|acct|a/c|routing|transit|iban|chequing|checking|savings)\b\W{0,5}(no\.?|number|#)?\W{0,3}"
+        r"\d[\d -]{4,}\d", re.I),
+    "date_of_birth": re.compile(r"\b(dob|d\.o\.b\.?|date\s+of\s+birth|birth\s*date|birthday|born)\b", re.I),
+}
+_LONG_NUMBER = re.compile(r"(?<![\d-])\d{9}(?!\d)|(?<![\d-])\d{12,18}(?![\d-])")  # not a 10/11-digit phone
+
+
+def find_personal_ids(text: str) -> list[str]:
+    """BK-1.5a: the kinds of personal identifier in `text` (government ID, bank or card account number, date of
+    birth), on top of find_secrets. Never the value."""
+    kinds = [k for k in find_secrets(text) if k in ("ssn", "sin", "card_number")]
+    kinds += [k for k, p in _PERSONAL.items() if p.search(text)]
+    if "bank_account" not in kinds and _LONG_NUMBER.search(text):
+        kinds.append("bank_account")
+    return list(dict.fromkeys(kinds))
+
+
 def scrub(text: str) -> str:
     """Replace anything that looks like a secret with [REDACTED] before it is logged (CR-2.2)."""
     for p in _PATTERNS.values():
