@@ -586,7 +586,7 @@ async def onboarding_answers(request: Request):
 
 
 @app.post("/knowledge/onboarding/import/{n}")
-def onboarding_import(request: Request, n: int):
+async def onboarding_import(request: Request, n: int):
     """BK-6.2: start one of the pack's imports as a task run; its rows come back as one change set to review."""
     user = require_field_placer(request)
     ob = onboarding.checklist()

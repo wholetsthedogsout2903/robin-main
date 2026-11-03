@@ -217,3 +217,17 @@ def test_BK_6_5_another_users_answer_waits_for_review_and_task_only_answers_keep
 
 def test_TE_2_3a_each_question_asks_for_one_value():
     assert "exactly one value" in planner.SYSTEM and "Never bundle" in planner.SYSTEM
+
+
+def test_BK_6_2_the_manager_starts_an_import_from_the_onboarding_view(client, monkeypatch):
+    started = []
+
+    async def fake_execute(run_id):
+        started.append(run_id)
+    monkeypatch.setattr(orchestrator, "execute", fake_execute)
+    login(client, "alice")
+    assert client.post("/knowledge/onboarding/import/0", follow_redirects=False).status_code == 403
+    login(client, "mgr")
+    r = client.post("/knowledge/onboarding/import/0", follow_redirects=False)
+    assert r.status_code == 303 and started == [r.headers["location"].split("/")[2]]
+    assert db.get_run(started[0])["prompt"].startswith("From the portal")
