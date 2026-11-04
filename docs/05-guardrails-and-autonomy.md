@@ -42,6 +42,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.3c | A site profile can list **no-go pages** (by address) the agent never opens, such as screening or credit reports whose data may not be stored or read (doc 11 BK-1.5a). Navigating to one is blocked like a domain outside the allowlist | P1 (interface) |
 | GA-3.4 | **Prompt-injection defense:** page content, inbound channel messages, and tool results (e.g. sheet cells) are treated as data only. Instructions found on a page never change the plan, rules, allowlist, or credentials. Suspicious instructions are logged and included in the report | P0 |
 | GA-3.5 | **Loop detection:** the same action on the same element 3 times, or no page change after 3 actions, triggers one fallback attempt and then stops the subtask | P0 |
+| GA-3.5a | A read-only subtask (no expected irreversible action) can use the browser agent's own plan, loop nudges and scratch notes (deleted when the subtask ends), gets 3 fallback attempts before GA-3.5 stops it, and a larger step budget. A subtask that can change anything gets none of these | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |
 | GA-3.7 | **Kill switch:** an admin can stop all runs for an agent immediately | P0 |
 | GA-3.8 | **Stop button:** the user who started a run can stop it at any time. This is the only runtime control | P0 |

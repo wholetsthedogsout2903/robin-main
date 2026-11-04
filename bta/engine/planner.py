@@ -55,6 +55,7 @@ class SubtaskPlan(BaseModel):
     kind: Literal["browse", "form", "calculate", "tool"]
     site_id: str | None
     goal: str
+    approach: str = ""                    # TE-2.1b: browse subtasks: how the browser agent works, decided in advance
     service_id: str | None = None         # tool subtasks (TE-3.8): one operation of one service
     operation: str | None = None
     login_account: str | None = None      # CR-1.1a: which of a site's several logins this subtask signs in with
@@ -158,6 +159,10 @@ Subtasks:
   input rows, so the goal must name every value that identifies what to open or act on: which record, account,
   address, unit, item, date range. Copy those values exactly. Never generalize them ("the unit", "the record").
   Values that only get typed into a form's fields (amounts, memos) stay out of the goal.
+- approach (kind browse, TE-2.1b): decide in advance how the browser agent works, in one to three sentences: the
+  pages to open, in order (from the site notes), and how to read each. To collect a list or read facts, open the
+  page and read its text with extract (the whole page, not only what's visible); don't scroll to look through it.
+  Click only to reach a page the text can't give, such as one item's detail page, and say when that happens per item.
 - input_source: "prompt:<table name>", "subtask:<0-based index of an earlier subtask>", or "records:<collection>"
   (one row per record of that collection listed in the subtask's records).
 - Tool arguments can use {{{{row:<field>}}}} (a field of the input row; only with an input_source, and the

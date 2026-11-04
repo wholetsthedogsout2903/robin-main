@@ -17,6 +17,7 @@
 |---|---|---|
 | TE-2.1 | The planner breaks the prompt into ordered subtasks. Each subtask has one target (a site or a tool service; another agent is P1 (interface)) and a goal, inputs, an expected output schema, and success criteria | P0 |
 | TE-2.1a | A subtask's goal names every value from the prompt that identifies what to open or act on (which record, account, unit, item). It never generalizes them ("the unit"), because the browser agent sees only the goal | P0 |
+| TE-2.1b | A browse subtask carries an approach decided by the planner: the pages to open, in order, and how to read each. A list or a set of facts is read from the page's text, not by scrolling through it | P0 |
 | TE-2.2 | The planner tags every expected irreversible action | P0 |
 | TE-2.3 | If the prompt is ambiguous or missing data the task needs, the planner never fills the gap with an assumption. It asks (TE-2.3a), or the run stops with a report explaining what's missing | P0 |
 | TE-2.3a | **Questions before execution.** When the gaps can be answered by a person, the run asks the requester instead of stopping: one batch of at most 5 specific questions (multiple choice where the answer is one of known options), each asking for one value and naming what it resolves. The run waits (`waiting_for_answer`) and plans again with the prompt plus the answers. Questions are asked only before any site, sheet, file or record is touched. At most 2 rounds per run; no answer within the wait (default 48 hours) stops the run with a report | P0 |

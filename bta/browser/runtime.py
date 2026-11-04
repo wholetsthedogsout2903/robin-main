@@ -50,7 +50,10 @@ REDACT_JS = "() => {" + _FIELD_HELPERS + """
   return n;
 }"""
 
-PAGE_TEXT_JS = "() => {" + _FIELD_HELPERS + """
+# TE-6.1: the verifier checks a whole list against this text; 12,000 characters cut a long list short.
+PAGE_TEXT_CHARS = 60000
+
+PAGE_TEXT_JS = "() => {const PAGE_TEXT_CHARS = " + str(PAGE_TEXT_CHARS) + ";" + _FIELD_HELPERS + """
   const values = [];
   for (const el of document.querySelectorAll('input, textarea, select')) {
     if (el.type === 'hidden' || isSensitive(el)) continue;
@@ -58,7 +61,7 @@ PAGE_TEXT_JS = "() => {" + _FIELD_HELPERS + """
     if (v) values.push(`[field "${labelOf(el)}" = ${v}]`);
   }
   return JSON.stringify({url: location.href, title: document.title,
-                         text: (document.body?.innerText || '').slice(0, 12000), fields: values});
+                         text: (document.body?.innerText || '').slice(0, PAGE_TEXT_CHARS), fields: values});
 }"""
 
 # TE-4.1: every form field's label, name, type, required flag, and options.

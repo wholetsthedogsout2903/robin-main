@@ -211,7 +211,8 @@ def test_BK_5_5_facts_read_from_a_source_wait_for_review_even_for_the_manager(ll
         {"kind": "tool", "site_id": None, "service_id": "business_knowledge", "operation": "draft_change",
          "goal": "Add the places", "success_criteria": "drafted", "input_source": "subtask:0",
          "args": [{"name": "changes", "value": "from input rows"}]}])
-    llm.responses["ChangeMapping"] = orchestrator.ChangeMapping(changes=[change("add", "place", name="P")])
+    from tests.test_onboarding import mapping
+    llm.responses["ChangeMapping"] = mapping(change("add", "place", name="P"))
     r = run(user="mgr", agent=KEEPER)
     assert r["status"] == "completed", r["stop_detail"]
     assert business.change_sets(CUSTOMER)[0]["status"] == "waiting_for_review"
@@ -411,6 +412,7 @@ def test_BK_2_4_BK_4_4_a_subtask_gets_only_its_records_with_masked_fields():
     recs = orchestrator._subtask_records(s, records)
     text = orchestrator._task_text(s, None, [], recs, site_profiles()["ledger"])
     assert "Q / r" in text and "••••5678" in text and "12345678" not in text and "Q / s" not in text
+    assert "leave it empty" in text  # a field the page doesn't show isn't searched for until a loop stops the run
 
 
 def test_BK_3_2_BK_3_3_an_unknown_external_id_is_proposed_and_stops_the_step(llm):

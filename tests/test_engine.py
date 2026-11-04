@@ -764,13 +764,13 @@ class FakeSession:
         return self.node
 
 
-def guarded(make_ctx, irreversible=()):
+def guarded(make_ctx, irreversible=(), read_only=False):
     from bta.config import site_profiles
     from bta.browser.executor import Guard, GuardedTools
     ctx = make_ctx()
     ctx.forbidden = {"delete", "pay", "publish", "change_settings", "send"}
     ctx.allowed_domains = ["billing.localhost"]
-    guard = Guard(ctx, 0, site_profiles()["billing"], ctx.forbidden, list(irreversible), "criteria")
+    guard = Guard(ctx, 0, site_profiles()["billing"], ctx.forbidden, list(irreversible), "criteria", read_only)
     tools = GuardedTools(guard)
     return ctx, guard, tools, tools.registry.create_action_model()
 
@@ -799,6 +799,15 @@ async def test_GA_3_1_navigation_outside_allowlist_is_blocked_and_logged(make_ct
     result = await tools.act(Action(navigate={"url": "http://evil.localhost:8001/collect"}), FakeSession(None))
     assert "Navigation blocked" in result.error
     assert any("outside the allowed sites" in e["detail"] for e in db.events(ctx.run_id))
+
+
+def test_GA_3_5a_only_a_read_only_subtask_keeps_scratch_notes(make_ctx):
+    from bta.safety.guardrails import NOTE_ACTIONS
+    def actions(**kw):
+        return set(guarded(make_ctx, **kw)[2].registry.registry.actions)
+    assert not set(NOTE_ACTIONS) & actions()
+    assert not set(NOTE_ACTIONS) & actions(irreversible=["Create charge"], read_only=True)  # can change something
+    assert set(NOTE_ACTIONS) <= actions(read_only=True)
 
 
 async def test_GA_3_8_GA_3_7_controls_are_checked_before_every_action(make_ctx):
@@ -838,6 +847,33 @@ async def test_TE_3_7_VF_1_2_executor_hands_a_challenge_to_the_verification_serv
     result = await tools.act(Action(click={"index": 1}), FakeSession(FakeNode("a", "Charges", href="/charges")))
     assert calls == ["mid-task"] and guard.stop is None
     assert "the system completed it" in result.extracted_content  # the model is told, but never answers it
+
+
+async def test_UO_1_1_CR_2_2_what_an_extract_returned_is_logged_scrubbed_and_kept_for_the_verifier(make_ctx,
+                                                                                               monkeypatch):
+    from browser_use.agent.views import ActionResult
+    from browser_use.tools.service import Tools
+    from bta.accounts import verification
+    ctx, guard, tools, Action = guarded(make_ctx, read_only=True)
+
+    class Runtime:
+        async def url(self):
+            return BILLING + "/charges"
+
+        async def signature(self):
+            return "same"
+
+    async def parent_act(self, action, browser_session, *args, **kwargs):
+        return ActionResult(extracted_content="Item A, Item B; key sk-live-abcdefghijklmnopqrstuvwx")
+
+    async def absent(c, site):
+        return False
+    ctx.runtime = Runtime()
+    monkeypatch.setattr(Tools, "act", parent_act)
+    monkeypatch.setattr(verification, "present", absent)
+    await tools.act(Action(extract={"query": "list the items"}), FakeSession(None))
+    [logged] = [e["detail"] for e in db.events(ctx.run_id) if e["type"] == "extracted"]
+    assert "Item A, Item B" in logged and "sk-live" not in logged and guard.extracted == [logged]
 
 
 class FakeAgent:

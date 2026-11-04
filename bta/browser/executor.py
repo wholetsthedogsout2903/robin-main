@@ -4,6 +4,7 @@ context (TE-3.1). Every action passes through GuardedTools.act, which enforces t
 import asyncio
 import json
 import re
+import tempfile
 
 from browser_use import Agent
 from browser_use.agent.views import ActionResult
@@ -13,13 +14,14 @@ from pydantic import BaseModel, create_model
 from bta.engine import llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
-from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, LoopDetector, classify,
-                            domain_allowed)
+from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, LoopDetector,
+                                  classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
-from bta.safety.sensitive import SENSITIVE_FIELD_HINT
+from bta.safety.sensitive import SENSITIVE_FIELD_HINT, scrub
 from bta.engine.verifier import scan_injections, verify
 
 _READ_ONLY = {"extract", "wait", "done", "screenshot", "dropdown_options"}
+EXTRACT_LOG_CHARS = 20000  # an extract's result and the final rows, as logged
 _PY_TYPES = {"string": str, "number": float, "boolean": bool}
 
 
@@ -27,13 +29,16 @@ class Guard:
     """Per-subtask guardrail state. `stop` holds the first stop condition hit; the agent is then halted."""
 
     def __init__(self, ctx: RunContext, idx: int, site: SiteProfile, forbidden: set[str],
-                 irreversible_expected: list[str], success_criteria: str):
+                 irreversible_expected: list[str], success_criteria: str, read_only: bool = False):
         self.ctx, self.idx, self.site = ctx, idx, site
         self.forbidden = forbidden
         self.irreversible_expected = irreversible_expected
         self.success_criteria = success_criteria
+        self.read_only = read_only and not irreversible_expected  # GA-3.5a
         t = settings().thresholds
-        self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"])
+        self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"],
+                                 t["loop_fallbacks_read_only"] if self.read_only else 1)
+        self.extracted: list[str] = []  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
 
     async def should_stop(self) -> bool:
@@ -81,14 +86,19 @@ def _describe(name: str, params: dict, text: str) -> str:
             return f"Scrolled {'down' if params.get('down', True) else 'up'}"
         case "extract":
             return f"Read the page: {params.get('query', '')[:80]}"
+        case "write_file" | "replace_file":
+            return f"Noted in {params.get('file_name')}: {str(params.get('content') or params.get('new_str') or '')[:300]}"
+        case "read_file":
+            return f"Read its notes in {params.get('file_name')}"
         case "done":
-            return f"Finished: {str(params.get('text') or params.get('data') or '')[:160]}"
+            return f"Finished: {str(params.get('text') or params.get('data') or '')[:EXTRACT_LOG_CHARS]}"
     return name.replace("_", " ").capitalize()
 
 
 class GuardedTools(Tools):
     def __init__(self, guard: Guard, **kwargs):
-        super().__init__(exclude_actions=list(EXCLUDED_ACTIONS), **kwargs)
+        notes = NOTE_ACTIONS if guard.read_only else []
+        super().__init__(exclude_actions=[a for a in EXCLUDED_ACTIONS if a not in notes], **kwargs)
         self.guard = guard
 
     async def act(self, action, browser_session, *args, **kwargs) -> ActionResult:
@@ -99,6 +109,10 @@ class GuardedTools(Tools):
         name, params = items[0]
         if await g.should_stop():
             return ActionResult(error="The run is stopping.")
+        if name in NOTE_ACTIONS and g.read_only:  # GA-3.5a: scratch notes, not the browser
+            result = await super().act(action, browser_session, *args, **kwargs)
+            g.ctx.emit(g.idx, "action", scrub(_describe(name, params, "")))
+            return result
         if name not in ALLOWED_ACTIONS:  # TE-3.3
             return g.halt(StopRun("unclassifiable_action", f"action '{name}' isn't permitted"))
 
@@ -135,6 +149,10 @@ class GuardedTools(Tools):
         before = await g.ctx.runtime.signature()
         result = await super().act(action, browser_session, *args, **kwargs)
         g.ctx.emit(g.idx, "action", _describe(name, params, text) + (f" ({c.reason})" if c.irreversible else ""))
+        if name == "extract" and result.extracted_content:  # UO-1.1, CR-2.2: what the agent read, scrubbed
+            read = scrub(result.extracted_content)[:EXTRACT_LOG_CHARS]
+            g.extracted.append(read)
+            g.ctx.emit(g.idx, "extracted", read)
 
         url = await g.ctx.runtime.url()
         if not domain_allowed(url, g.ctx.allowed_domains):
@@ -204,6 +222,8 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         await ctx.snapshot(guard.idx, "Live view")
 
     executor_llm = llm.chat("executor", ctx.meter)
+    notes = tempfile.TemporaryDirectory(prefix="bta-notes-") if guard.read_only else None
+    max_steps = b["read_only_max_steps"] if guard.read_only else b["subtask_max_steps"]
     agent = Agent(
         task=task,
         llm=executor_llm,
@@ -215,8 +235,11 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         max_actions_per_step=1,     # every action is classified and checked on its own
         max_failures=3,
         use_judge=False,
-        enable_planning=False,      # our planner plans; the executor runs one subtask
-        loop_detection_enabled=False,  # GA-3.5 is enforced by GuardedTools
+        # GA-3.5a: a read-only subtask uses Browser Use's own plan, loop nudges and scratch notes for long reads;
+        # GA-3.5 (GuardedTools) still stops it. A subtask that can change anything gets none of them.
+        enable_planning=guard.read_only,
+        loop_detection_enabled=guard.read_only,
+        file_system_path=notes.name if notes else None,
         directly_open_url=False,
         extend_system_message=INJECTION_RULES,
         register_should_stop_callback=guard.should_stop,
@@ -226,7 +249,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
     )
     try:
         history = await asyncio.wait_for(  # TE-3.5: time budget
-            agent.run(max_steps=b["subtask_max_steps"], on_step_start=on_step_start, on_step_end=on_step_end),
+            agent.run(max_steps=max_steps, on_step_start=on_step_start, on_step_end=on_step_end),
             timeout=b["subtask_max_seconds"],
         )
     except asyncio.TimeoutError:
@@ -235,6 +258,8 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
     finally:
         ctx.save_flags()
+        if notes:
+            notes.cleanup()
     if guard.stop:
         raise guard.stop
     if await guard.should_stop():
@@ -242,7 +267,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
     if not history.is_done():
         if ctx.meter.exceeded:
             raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
-        raise StopRun("budget_steps", f"subtask didn't finish within {b['subtask_max_steps']} steps")
+        raise StopRun("budget_steps", f"subtask didn't finish within {max_steps} steps")
     final = history.final_result() or ""
     if not history.is_successful():
         raise StopRun("executor_could_not_complete", final[:500])

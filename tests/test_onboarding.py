@@ -25,7 +25,9 @@ def llm(fake_llm):
 
 
 def mapping(*changes) -> ChangeMapping:
-    return ChangeMapping(changes=list(changes))
+    """A model's mapping of the given changes, in the name/value shape it returns them in."""
+    return ChangeMapping(changes=[{**c.model_dump(exclude={"fields", "external_ids"}),
+                                   "fields": [{"name": k, "value": v} for k, v in c.fields.items()]} for c in changes])
 
 
 # --- BK-1.5a: facts about people ----------------------------------------------------------------------------------
@@ -148,6 +150,22 @@ def sheet_subtask(propose: list[str], range_: str) -> dict:
     return {"kind": "tool", "site_id": None, "service_id": "google_sheets", "operation": "read_range",
             "goal": "Read the source", "success_criteria": "read", "propose_records": propose,
             "args": [{"name": "spreadsheet", "value": SHEET_URL}, {"name": "range", "value": range_}]}
+
+
+def test_BK_6_2_BK_6_5_a_model_returns_changes_with_named_fields_not_a_free_form_object():
+    """Structured output leaves a free-form object empty, so every field a model fills has a fixed shape."""
+    def objects(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object" and "properties" not in node:
+                yield node
+            for v in node.values():
+                yield from objects(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from objects(v)
+    assert not list(objects(ChangeMapping.model_json_schema()))
+    m = mapping(business.Change(op="add", collection="party", fields={"name": "A", "email": "a@example.test"}))
+    assert m.as_changes()[0].fields == {"name": "A", "email": "a@example.test"}
 
 
 def test_BK_6_2_an_import_run_proposes_one_change_set_across_its_subtasks(llm, google):

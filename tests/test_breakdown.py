@@ -281,10 +281,10 @@ def test_TL_1_8_GA_1_9_local_services_and_per_service_narrowing():
 
 
 def test_BK_3_4_a_fact_gathering_run_proposes_its_rows_as_records(fake_llm, google):
-    from bta.engine.orchestrator import ChangeMapping
     from bta.engine.planner import Conflicts
+    from tests.test_onboarding import mapping
     fake_llm.responses.update({"Plan": sheet_plan(propose_records="place"), "Conflicts": Conflicts(conflicts=[]),
-                               "ChangeMapping": ChangeMapping(changes=[
+                               "ChangeMapping": mapping(*[
                                    business.Change(op="add", collection="place", fields={"name": n, "address": a})
                                    for n, a in (("P", "1 Road"), ("Q", "2 Road"))])})
     google.append(FakeSession([FakeResponse(200, {"values": [["Name", "Address"], ["P", "1 Road"], ["Q", "2 Road"]]})]))

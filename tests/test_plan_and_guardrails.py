@@ -334,6 +334,21 @@ def test_GA_3_5_loop_detection_one_fallback_then_stop():
     assert [loop.record(f"click:{i}", changed=False) for i in range(3)] == [None, None, "fallback"]
 
 
+def test_GA_3_5a_a_read_only_subtask_gets_more_fallbacks_before_a_loop_stops_it():
+    loop = LoopDetector(same_action=3, no_change=3, fallbacks=2)
+    assert [loop.record("scroll", changed=False) for _ in range(9)] == [None, None, "fallback"] * 2 + [None, None, "stop"]
+
+
+def test_TE_2_1b_a_browse_subtasks_approach_reaches_the_browser_agent():
+    from bta.config import site_profiles
+    from bta.engine import orchestrator
+    from bta.engine.planner import SubtaskPlan
+    s = SubtaskPlan(kind="browse", site_id="ledger", goal="List items", success_criteria="x",
+                    approach="Open the list page and read its text with extract.")
+    assert "Approach: Open the list page and read its text with extract." in \
+        orchestrator._task_text(s, None, [], [], site_profiles()["ledger"])
+
+
 def test_TE_2_1_TE_2_2_plan_subtasks_have_site_goal_inputs_schema_criteria_and_irreversible_tags():
     from bta.engine.planner import SubtaskPlan
     fields = set(SubtaskPlan.model_fields)
@@ -468,3 +483,17 @@ def test_TE_5_2_an_optional_output_field_may_be_empty_but_a_required_one_may_not
     assert validate_rows([{"amount": "10.00"}], fields) == []
     assert validate_rows([{"period": "x"}], fields) == ["row 1: missing 'amount'"]
     assert validate_rows([{"amount": "ten"}], fields) == ["row 1: 'amount' is not a number"]
+
+
+def test_TE_2_4_a_hand_written_subtask_is_validated_and_runs_without_the_planner(seeded_credentials):
+    from bta import db
+    from bta.engine import orchestrator
+    from bta.engine.planner import SubtaskPlan
+    s = SubtaskPlan(kind="browse", site_id="ledger", goal="List items", success_criteria="listed", action_types=["read"])
+    run_id = orchestrator.submit_subtask(s, "alice")
+    run = db.get_run(run_id)
+    assert run["plan"]["subtasks"][0]["goal"] == "List items" and run["flags"] == {"hand_written": True}
+    assert [t["status"] for t in db.subtasks(run_id)] == ["pending"]
+    db.update("runs", {"id": run_id}, status="stopped")
+    with pytest.raises(orchestrator.PromptRejected):
+        orchestrator.submit_subtask(s.model_copy(update={"site_id": "nowhere"}), "alice")

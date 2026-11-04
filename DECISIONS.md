@@ -264,3 +264,20 @@ along with the GA-1.3 defaults. Change this per role.
   else's waits for review. A failure here is logged and never stops the run.
 - One value per question is a planner rule. The 5-question limit stays (TE-2.3a); more missing values are asked in
   the second round, and onboarding is what keeps the count low.
+
+## Long reads: the planner's approach and read-only browse (2026-11-04)
+- Seen on a real portal: an import read a long grid of properties in one browse subtask by scrolling, lost track of
+  what it had read, and was stopped by loop detection. Browser Use has planning, loop nudges, scratch files and
+  whole-page `extract` for this; we had turned them off for every subtask.
+- TE-2.1b: the planner now writes an `approach` for a browse subtask (pages in order, read the text with extract,
+  click only to reach a page the text can't give). It's passed to the browser agent under the goal.
+- GA-3.5a: a browse subtask with no expected irreversible action turns on Browser Use's planning, loop nudges and
+  scratch notes (a temporary folder deleted when the subtask ends; the notes are page text, which is already
+  redacted). GA-3.5 still applies, with 3 fallbacks instead of 1, and the step budget is `read_only_max_steps` (60).
+  Every action is still classified and checked one at a time; a write is blocked the same way.
+- The change mapping a model returns (imports, kept answers) lists fields as name/value pairs: Gemini's structured
+  output leaves a free-form object empty, so every proposed record came back with no fields.
+- A browse step leaves a field empty and says so when the page doesn't show it, instead of searching other pages.
+- `bta browse <site> "<goal>" [--approach …] [--field …] [--show]` runs one hand-written browse subtask the way a
+  planned one runs (the same validation, task text, guards, read-only mode and report), with no planner call. It's a
+  development tool like `bta tool`: for trying a goal and approach on a real site before teaching the planner.

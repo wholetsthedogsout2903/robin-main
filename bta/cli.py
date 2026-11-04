@@ -40,6 +40,34 @@ def cmd_run(args) -> None:
     _print_outcome(run_id, asyncio.run(orchestrator.execute(run_id)))
 
 
+def cmd_browse(args) -> None:
+    """One browse subtask written by hand, run as the planner's would be. --show prints the browser agent's task
+    text (without the subtask's records and knowledge, which a run adds) and runs nothing."""
+    from bta import db
+    from bta.config import site_profiles
+    from bta.engine import orchestrator
+    from bta.engine.planner import SubtaskPlan
+    db.init()
+    fields = []
+    for f in args.field or []:
+        name, _, kind = f.partition(":")
+        fields.append({"name": name, "type": kind.rstrip("?") or "string", "optional": f.endswith("?")})
+    s = SubtaskPlan(kind="browse", site_id=args.site, goal=args.goal, approach=args.approach or "",
+                    output_fields=fields, login_account=args.login, action_types=["read"],
+                    success_criteria=args.success or f"The goal is done: {args.goal}")
+    if args.site not in site_profiles():
+        sys.exit(f"There's no site '{args.site}'. Sites: {', '.join(site_profiles())}")
+    if args.show:
+        print(orchestrator._task_text(s, None, [], [], site_profiles()[args.site]))
+        return
+    try:
+        run_id = orchestrator.submit_subtask(s, args.user, args.agent)
+    except orchestrator.PromptRejected as e:
+        sys.exit(f"Rejected: {e}")
+    print(f"Run {run_id} started")
+    _print_outcome(run_id, asyncio.run(orchestrator.execute(run_id)))
+
+
 def cmd_answer(args) -> None:
     """TE-2.3a / TE-2.3b: answer a waiting run's questions, then it plans again and runs."""
     from bta import db
@@ -405,6 +433,19 @@ def main() -> None:
     s.add_argument("--user", default="alice")
     s.add_argument("--agent", help="the agent to send it to (default: the first in config/agent.yaml)")
     s.set_defaults(fn=cmd_run)
+
+    s = sub.add_parser("browse", help="run one browse subtask written by hand, as the planner would hand it to the "
+                                      "browser agent (read only)")
+    s.add_argument("site")
+    s.add_argument("goal")
+    s.add_argument("--approach", help="how the browser agent works: pages in order, how to read each (TE-2.1b)")
+    s.add_argument("--field", action="append", help="an output field: name, name:number or name? (optional); repeatable")
+    s.add_argument("--success", help="success criteria (default: the goal is done)")
+    s.add_argument("--login", help="the site login to use, for a site with several")
+    s.add_argument("--show", action="store_true", help="print the task text the browser agent gets, and stop")
+    s.add_argument("--user", default="alice")
+    s.add_argument("--agent", help="the agent to send it to (default: the first in config/agent.yaml)")
+    s.set_defaults(fn=cmd_browse)
 
     s = sub.add_parser("answer", help="answer a waiting run's questions (TE-2.3a)")
     s.add_argument("run_id")

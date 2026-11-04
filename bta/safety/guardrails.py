@@ -16,6 +16,9 @@ ALLOWED_ACTIONS = {
 }
 EXCLUDED_ACTIONS = ["search", "go_back", "upload_file", "close", "search_page", "find_elements", "send_keys",
                     "find_text", "save_as_pdf", "write_file", "replace_file", "read_file", "evaluate"]
+# GA-3.5a: a read-only subtask keeps notes in Browser Use's scratch files (its plan, what it has collected). They
+# never touch the site or the customer's files, and they're deleted when the subtask ends.
+NOTE_ACTIONS = ["write_file", "replace_file", "read_file"]
 
 IRREVERSIBLE_TYPES = {"submit", "send", "delete", "pay", "publish"}
 
@@ -147,14 +150,14 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
 
 
 class LoopDetector:
-    """GA-3.5: the same action on the same element N times, or no page change after N actions, triggers one
-    fallback attempt. The next trigger stops the subtask."""
+    """GA-3.5: the same action on the same element N times, or no page change after N actions, triggers a
+    fallback attempt (one, or more for a read-only subtask, GA-3.5a). The next trigger after those stops it."""
 
-    def __init__(self, same_action: int = 3, no_change: int = 3):
-        self.same_action, self.no_change = same_action, no_change
+    def __init__(self, same_action: int = 3, no_change: int = 3, fallbacks: int = 1):
+        self.same_action, self.no_change, self.fallbacks = same_action, no_change, fallbacks
         self.counts: Counter = Counter()
         self.unchanged = 0
-        self.fallback_used = False
+        self.fallbacks_used = 0
 
     def record(self, action_key: str, changed: bool) -> str | None:
         """Returns None, "fallback", or "stop"."""
@@ -163,9 +166,9 @@ class LoopDetector:
         if self.counts[action_key] >= self.same_action or self.unchanged >= self.no_change:
             self.counts.clear()
             self.unchanged = 0
-            if self.fallback_used:
+            if self.fallbacks_used >= self.fallbacks:
                 return "stop"
-            self.fallback_used = True
+            self.fallbacks_used += 1
             return "fallback"
         return None
 

@@ -17,11 +17,13 @@ models:
 
 budgets:
   subtask_max_steps: 25      # TE-3.5
+  read_only_max_steps: 60    # TE-3.5, GA-3.5a: a read-only browse subtask (long lists take more steps)
   subtask_max_seconds: 300   # TE-3.5
 
 thresholds:
   loop_same_action: 3        # GA-3.5: same action on same element N times
   loop_no_change: 3          # GA-3.5: no page change after N actions
+  loop_fallbacks_read_only: 3  # GA-3.5a: fallback attempts a read-only subtask gets before a loop stops it
   login_max_attempts: 2      # LG-1.5
   reversible_retries: 1      # TE-6.3
 
