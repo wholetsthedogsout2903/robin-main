@@ -281,3 +281,10 @@ along with the GA-1.3 defaults. Change this per role.
 - `bta browse <site> "<goal>" [--approach …] [--field …] [--show]` runs one hand-written browse subtask the way a
   planned one runs (the same validation, task text, guards, read-only mode and report), with no planner call. It's a
   development tool like `bta tool`: for trying a goal and approach on a real site before teaching the planner.
+- UK-3.3: an email address isn't a site. The safety check strips addresses before looking for hosts, so a contact's
+  email domain doesn't get the record ignored.
+- BK-2.1a: the planner index shows link fields (the linked record's name, already in the index) and, as `has`, the
+  names of a record's fields that have a value, never the values. The planner follows a place to its owner and uses
+  `{{record:…}}` for a stored value instead of asking for it.
+- BK-1.5a: the planner never asks for a government ID number, a bank or card number, or a date of birth; a form field
+  for one is left blank for a person (pdf `leave_blank`).

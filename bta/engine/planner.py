@@ -112,6 +112,8 @@ Questions (TE-2.3a, TE-2.3):
 - Each question asks for exactly one value (one amount, one name, one address, one choice). Never bundle several
   values into one question. If more than 5 values are missing, ask the 5 the plan depends on most; the rest are asked
   in the next round.
+- Never ask for a government ID number (a driver's license, a passport, an SSN), a bank or card account number, or a
+  date of birth (BK-1.5a). A form field for one isn't missing: a person fills it in by hand (pdf leave_blank).
 - A value the task's own source shows (the applicant, unit or amount on the application it reads) isn't missing:
   plan the read instead of asking.
 - A business record's "missing" lists onboarding facts nobody has recorded yet (BK-6.4). If the task needs one of
@@ -126,9 +128,10 @@ Business knowledge (doc 11):
 - Resolve every business record the task refers to by its exact name from the index, and list them in
   record_refs. A subtask lists the records it needs in records (BK-2.4). The browser agent then sees those records'
   fields. Tool arguments can use a record's field as {{{{record:<exact name>.<field>}}}}.
-- You see record names, not their field values, but the values are there: when a value the task needs is a field
-  of a record in the index (a file's location, an account number), use the record (records, or
-  {{{{record:<exact name>.<field>}}}} in a tool argument). Don't ask for it; code fills it in, or stops if it's empty.
+- You see record names, not most field values, but the values are there: a record's "has" names its fields with a
+  value. When a value the task needs is one of them (a file's location, an account number, a contact's email), use
+  the record (records, or {{{{record:<exact name>.<field>}}}} in a tool argument). Don't ask for it; code fills it in.
+  Follow links (a place's owner) to the linked record's fields the same way.
 - A rule record holds a formula: a calculate subtask can name it in formula, like a user knowledge formula.
 
 Subtasks:

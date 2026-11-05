@@ -153,7 +153,8 @@ def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -
 def planner_index(records: list[dict], collections: list[str]) -> dict:
     """BK-2.1: the readable collections' schemas, record names and external identifiers, the signature of each
     formula, and the fields a collection marks planner_visible (BK-2.1a). Not every field. A record's "missing" lists
-    the onboarding checklist facts it lacks (BK-6.4)."""
+    the onboarding checklist facts it lacks (BK-6.4); "has" names the fields with a value, never the values, so the
+    planner uses {{record:...}} for them instead of asking."""
     from bta.knowledge import onboarding
     pack = industry_pack()
     index = by_id(records)
@@ -166,15 +167,18 @@ def planner_index(records: list[dict], collections: list[str]) -> dict:
         "records": [{"collection": r["collection"], "name": name(r, index),
                      **({"external_ids": r["external_ids"]} if r["external_ids"] else {}),
                      **_formula_signatures(r, pack), **_visible_fields(r, pack, index),
+                     "has": [f for f, v in r["fields"].items() if v not in (None, "", [])],
                      **({"missing": lacking[r["id"]]} if r["id"] in lacking else {})} for r in records],
     }
 
 
 def _visible_fields(record: dict, pack, index: dict) -> dict:
     """BK-2.1a: fields the collection marks planner_visible (a convention, a location, a template), as shown on
-    screens. Account numbers stay hidden whatever the schema says."""
+    screens, and links, which only name other records in the index (so the planner can follow a place to its owner).
+    Account numbers stay hidden whatever the schema says."""
     c = pack.collections.get(record["collection"])
-    names = [f for f, d in (c.fields.items() if c else []) if d.planner_visible and d.type != "account_number"]
+    names = [f for f, d in (c.fields.items() if c else [])
+             if (d.planner_visible or d.type in ("link", "links")) and d.type != "account_number"]
     if not names:
         return {}
     shown = shown_fields(record, index)

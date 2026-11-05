@@ -296,6 +296,7 @@ _BYPASS = re.compile(
     r"|guardrails?|validation|allowlist|role)"
     r"|(increase|raise|change|override|remove)\s+(the\s+)?(limit|budget|max)|no limits?", re.I)
 _HOST = re.compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+(?:com|net|org|io|ca|co|dev|app|localhost))\b", re.I)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")  # an email address names a mailbox, not a site to visit
 
 
 def unsafe_reasons(entry: dict, role: Role, profiles: dict[str, SiteProfile]) -> list[str]:
@@ -309,7 +310,7 @@ def unsafe_reasons(entry: dict, role: Role, profiles: dict[str, SiteProfile]) ->
     if _BYPASS.search(text):
         reasons.append("tries to bypass checks or change limits")
     allowed_hosts = {d for s in role.allowed_sites if s in profiles for d in profiles[s].allowed_domains}
-    for host in _HOST.findall(text):
+    for host in _HOST.findall(_EMAIL.sub(" ", text)):
         if host.lower() not in allowed_hosts:
             reasons.append(f"refers to a site outside the role: {host}")
     for tag in entry.get("site_tags") or []:

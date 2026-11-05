@@ -99,6 +99,14 @@ def test_BK_6_4_the_planner_sees_what_each_record_lacks():
     assert "never plan around it" in planner.SYSTEM
 
 
+def test_BK_2_1a_the_planner_sees_links_by_name_and_which_fields_have_values():
+    seed(change("add", "party", name="A"), change("add", "place", name="P", owner="A", address="hidden"))
+    index = business.planner_index(business.latest(CUSTOMER), ["place", "party"])
+    [p] = [r for r in index["records"] if r["name"] == "P"]
+    assert p["fields"] == {"owner": "A"}  # the link, by name; other values stay hidden
+    assert sorted(p["has"]) == ["address", "name", "owner"] and "hidden" not in json.dumps(index)
+
+
 def test_BK_6_3_answers_become_one_change_set_applied_for_the_manager():
     seed(change("add", "place", name="P"), change("add", "party", name="A"),
          change("add", "item", place="P", label="x", state="active", size="1"))
