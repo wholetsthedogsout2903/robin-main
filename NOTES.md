@@ -82,6 +82,8 @@ milestone (phase 6) is **verification + the email channel**; many customers are 
 
 ## Next
 
+(As of 2026-10-30. Superseded by the Todo list at the end.)
+
 1. ~~Google OAuth client and connection~~ Done: the demo account connected through the new **Connect Google
    account** button (Credentials and channels screen). Lessons: the client's redirect URI must match exactly
    (`http://`, not `https://`, for localhost); the session cookie must be `SameSite=Lax` to survive Google's
@@ -126,7 +128,55 @@ unbilled-water catch-up. Lessons at the platform level, not per workflow.
 9. **A playbook is only worth more than a note if it's a plan template.** As free text it's a note the planner
    can see; the planner still makes up the subtasks each time, and the same prompt gave different plans.
 
-### Todo
+## 2026-11-02: Member and admin roles, DocuSign (8f), conversation layer parked (8e)
+
+- Two app roles, member and admin; managing an agent is its `manager_id`. Details in DECISIONS.md.
+- DocuSign: connected from the Credentials page; signing boxes are placed in the field editor; the agent creates
+  draft envelopes only and a person sends them (DS-1.1).
+- Texts and email as one conversation layer (8e): specced, parked until an SMS provider is procured (OQ-8, OQ-16).
+
+## 2026-11-03: Onboarding, contacts and leases (8d part 1)
+
+- Contact and Lease collections (pack v6), the onboarding checklist and view, imports from the rent portal, and
+  long-term facts in answers kept as change sets. Observations (BK-7) are part 2.
+- The first Apartments.com import scrolled a long grid of properties, lost track and was stopped by loop detection.
+
+## 2026-11-04: Long reads, the properties import
+
+- Browser Use's own tools for long reads (planning, loop nudges, scratch files, whole-page `extract`) are now on for
+  read-only browse steps, and the planner writes an approach for each browse step. Details in DECISIONS.md.
+- `bta browse` runs one hand-written browse step, for trying a goal and approach on a real site.
+- The verifier read only the first 12,000 characters of the page and saw 3 of 12 properties; now 60,000, plus the
+  executor's extract as an unverified claim.
+- Apartments.com properties: 3 of 3 runs read all 12 properties after the changes. Saved as change set
+  `e2be01f216c6` (applied): 12 properties, named by address without the street type, and the landlord LLC contact.
+- Units weren't imported: each property's "Edit Listing | N Units" link is classified publish and blocked.
+
+## 2026-11-05: Rental certificate and DocuSign for 932 Marywood
+
+Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for signatures".
+- First tries used up the two question rounds (TE-2.3a, at most 5 questions each) and stopped. Causes, all fixed
+  in `6e6bc61`:
+  - The safety check read a contact's email domain as a site and ignored the landlord contact.
+  - The planner couldn't see that a property links to its owner, or which fields a record has filled in, so it
+    asked for stored facts. It now sees links by name and the names of filled fields (never the values).
+  - It asked for driver's license numbers. ID numbers are now never asked; a person fills them in.
+- The web server had been running since 2026-11-03, so answers given on the run page hit old bugs and weren't kept.
+  They were replayed into knowledge with a one-off script (change sets `02c71ea62824`, `c2cd3f52e150`: the owner,
+  a second signer, the address).
+- Now one round of five facts nobody has recorded (property type, bedrooms, parking, short-term rental, responsible
+  agent). Run `21018feba5aa` is waiting for those answers.
+- Lesson: question rounds are scarce. Every fact the planner can't see costs one, so anything stored must be
+  visible to it, at least by name.
+
+## 2026-11-05: General platform copy
+
+- `~/Development/browser-task-agent` (commit `181f480`, from `6e6bc61`): the platform without the property pack,
+  the real sites, customer knowledge, these notes or eval results. It ships a neutral `general` pack. This repo
+  keeps the customer work. Platform fixes made in one need porting to the other.
+
+## Todo
+
 
 Marked **[spec]** where a spec change is needed first. Ordered by value within each group.
 
@@ -156,7 +206,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Procurement ticket for an SMS provider; start US carrier registration early (weeks); Canadian numbers (OQ-8).
 - [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel,
       site codes by text (doc 09 CV-1, SM-1).
-- [ ] Record which login each utility account uses as a customer fact, set when the account is added.
+- [x] Record which login each utility account uses as a customer fact (pack v3: `login` field).
 - [ ] Remind the user to rotate the DWSD personal-linh password (it was found in a data breach).
 
 **Planner, knowledge and playbooks**
@@ -179,9 +229,27 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Save a step's output before checking and post-processing it, so a later failure doesn't lose it.
 - [ ] Track tokens per step and per model, and show cost on the run page.
 
-**Open from today's runs**
+**Open from the 2026-11-01 runs**
 - [ ] 1959 Lawrence: post the 14 unbilled water bills ($1,143.14) once the memo and due dates are decided. Clarify
       the inconsistent month naming in earlier memos.
 - [ ] McDougall: fix the due dates of the two posted bills (11/08/2026) by hand.
 - [ ] Review and apply change set `8b4b83da4265` (3311 Burlingame DWSD account).
 - [ ] Units, occupancy and split rules for 3311 Burlingame and 2277 Lawrence.
+
+**Property workflows (2026-11-05)**
+- [ ] Answer run `21018feba5aa` (`uv run bta answer 21018feba5aa`), then check the filled certificate and the draft
+      envelope. A person sends it.
+- [ ] Confirm who signs for 932 Marywood: the answers named a person as owner, while the landlord on other leases is
+      the LLC contact.
+- [ ] Restart `bta serve`; it runs code from 2026-11-03.
+- [ ] Units for the 12 properties: decide between a site marker that makes the "Edit Listing | N Units" link a read,
+      or entering units by hand in the onboarding view. Owners are missing for 11 of 12 properties.
+- [ ] A single-family home has no unit label, but the checklist wants a unit per property and a unit needs a
+      status: decide how a single-family property is recorded (keeping the answer failed on this).
+- [ ] Run the leases import (the pack's second import).
+- [ ] Apartments.com, DTE, BS&A and DWSD terms reviews (TODO(ToS) in the site profiles) before any customer use.
+
+**Platform, seen on 2026-11-05**
+- [ ] When keeping a round's answers fails, offer a retry (today a one-off script replayed them).
+- [ ] Observations (BK-7, 8d part 2).
+- [ ] Port platform fixes between this repo and browser-task-agent, or decide which one leads.

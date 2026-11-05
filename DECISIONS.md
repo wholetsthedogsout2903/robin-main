@@ -288,3 +288,9 @@ along with the GA-1.3 defaults. Change this per role.
   `{{record:…}}` for a stored value instead of asking for it.
 - BK-1.5a: the planner never asks for a government ID number, a bank or card number, or a date of birth; a form field
   for one is left blank for a person (pdf `leave_blank`).
+
+## General platform copy (2026-11-05)
+- The platform without this customer lives in `~/Development/browser-task-agent`, made from `6e6bc61` with fresh
+  history: a neutral `general` industry pack, the sandbox sites only, neutral docs and evals. This repo keeps the
+  property pack, the real site profiles and the customer's data. Neither repo pulls from the other; a platform fix
+  is ported by hand.
