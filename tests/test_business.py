@@ -117,6 +117,29 @@ def test_BK_1_2_an_update_can_clear_an_optional_field_but_not_a_required_one():
     assert [i.kind for i in issues] == ["missing"]
 
 
+def test_BK_1_2b_facts_are_merged_by_name_never_replaced():
+    [rid] = seed(change("add", "place", name="P", facts=json.dumps({"f1": "v1", "f2": "v2"})))
+    seed(change("update", "place", "P", facts=json.dumps({"f2": "v2b", "f3": "v3"})))
+    assert business.get(rid)["fields"]["facts"] == {"f1": "v1", "f2": "v2b", "f3": "v3"}
+    seed(business.Change(op="update", collection="place", record="P", fields={"facts": json.dumps({"f1": None})}))
+    assert business.get(rid)["fields"]["facts"] == {"f2": "v2b", "f3": "v3"}
+    index = business.by_id(business.latest(CUSTOMER))
+    assert business.shown_fields(business.get(rid), index)["facts"] == "f2: v2b; f3: v3"
+    [shown] = [r for r in business.planner_index(business.latest(CUSTOMER), ["place"])["records"]]
+    assert shown["fields"]["facts"] == "f2: v2b; f3: v3"  # planner_visible
+
+
+def test_BK_1_2b_facts_never_hold_an_id_or_a_secret_and_must_be_named():
+    seed(change("add", "place", name="P"))
+    _, issues = business.check_changes(CUSTOMER, [change("update", "place", "P", facts=json.dumps({"f": "DOB 01/02/1990"})),
+                                                  change("update", "place", "P", facts="not an object")])
+    assert [i.kind for i in issues] == ["personal", "invalid"]
+    cs_id, issues = business.draft_valid(CUSTOMER, [change("update", "place", "P", address="a",
+                                                           facts=json.dumps({"f": "DOB 01/02/1990"}))], "mgr", None, {})
+    [item] = business.change_set(cs_id)["items"]
+    assert item["after"] == {"name": "P", "address": "a"}  # the rest of the change is kept (BK-6.5)
+
+
 def test_BK_2_1a_the_planner_reads_visible_fields_but_never_account_numbers(monkeypatch):
     from bta.config import FieldDef
     pack = business.industry_pack()

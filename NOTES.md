@@ -169,6 +169,56 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - Lesson: question rounds are scarce. Every fact the planner can't see costs one, so anything stored must be
   visible to it, at least by name.
 
+## 2026-11-05 (afternoon): The certificate stalls again; recovering facts from DocuSign
+
+- Run `21018feba5aa` got both rounds answered, then stopped (`missing_info`): sizes of bedrooms 2 and 3, and the
+  responsible party's zip code. Three bedrooms need six sizes, so two rounds of five can't cover the form.
+- Only the contact answers were kept (change set `26e2c467932d`). The rest had nowhere to go: "Single Family Property"
+  didn't match the pack's `single family` choice; bedrooms live on a unit and the property has none; parking,
+  short-term rental and room sizes have no field. A fresh run (`68e662024868`) asked the same five questions again.
+- The zip code is already in the LLC's `mailing_address`; the planner sees field names only, so it asked anyway.
+- Separate issues, both on the todo list: keeping answers that have no field (BK-7), and recovering facts from
+  documents already signed.
+
+**DocuSign as a source of past facts**
+- Reading already works for a completed envelope: `find_envelopes` → `download_completed` → pdf `extract_text`. A
+  signed copy has every filled value printed on the page, so no new DocuSign operation is needed to read it.
+- The connected account is the developer sandbox (`account-d`): no past envelopes. A real account needs go-live
+  (OQ-17): DocuSign reviews the app's successful sandbox calls, the key is promoted, and on the production key we add
+  the redirect URI and a new secret. Then `auth_server: https://account.docusign.com` and reconnect. The account's
+  plan must allow connected apps, and the account's owner (the customer) decides on connecting it.
+- **Option: an internal (private) integration.** Register the app as an integration used only by the account's own
+  organization, and go live on that. To confirm with DocuSign what it changes in the review.
+- Leases won't have room sizes; DocuSign recovery helps with contacts, addresses and lease terms.
+- Sandbox test of the loop, before go-live: the agent fills the Formal Lease template with made-up values and
+  creates a draft; a person sends and signs it in the sandbox; the agent finds it, saves the signed copy and reads
+  the fields back. These calls also count toward the go-live review. Never put real tenant data in the sandbox.
+- The planner doesn't look in past envelopes before asking; it needs a line in the DocuSign service notes. Values
+  read from a past document are untrusted (DS-1.6) and become proposed record changes for review, not facts.
+
+## 2026-11-09: Royal Oak certificate fills; facts; prompts as files
+
+- Run `68e662024868` filled the certificate (19 of 37 fields) and stopped at DocuSign: the template has no signing
+  boxes. Fixes that got it there, in order:
+  - Answers were lost when one value didn't check out: "Single Family Property" isn't the pack's `single family`,
+    and the whole property update was dropped with it. Now a bad value drops only its field (BK-6.5), and the model
+    that keeps answers sees each choice field's options.
+- Review of the filled PDF: 14 fields were blank for want of a value (city, state, zip, room sizes). Causes:
+  - The planner sees field names, not values, so it put the whole one-line address in the street box and couldn't
+    split it. Addresses are now planner-visible (pack v7) and the planner splits them; the state is the zip's.
+  - `leave_blank` was a free choice: the planner used it for values it didn't have, where the run before had stopped
+    on the same fields. It's now only for ID numbers, signatures, signing dates and fields that don't apply; anything
+    else is asked (PDF-1.2a).
+  - Answers with no field were dropped (parking, short-term rental, room sizes). Different cities have different
+    forms, so a property now has **facts** (BK-1.2b): named facts merged by name, planner-visible. The earlier
+    answers were imported as facts (change set `8745159c1ecf`).
+- Driver's license numbers stay unasked and unstored (BK-1.5a): a government ID. The way to get them onto a form is a
+  DocuSign text tab the signer fills in.
+- With those, run `63dc0ff95de2` asks exactly the five values nobody has given: the 2nd and 3rd bedrooms' sizes and
+  the maximum number of occupants. It waits for those answers.
+- Prompts moved out of the code into `bta/prompts/`, one file each with a README (model slot, caller, requirements).
+  Four prompts had property examples; they now use the general platform copy's neutral wording.
+
 ## 2026-11-05: General platform copy
 
 - `~/Development/browser-task-agent` (commit `181f480`, from `6e6bc61`): the platform without the property pack,
@@ -237,11 +287,12 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Units, occupancy and split rules for 3311 Burlingame and 2277 Lawrence.
 
 **Property workflows (2026-11-05)**
-- [ ] Answer run `21018feba5aa` (`uv run bta answer 21018feba5aa`), then check the filled certificate and the draft
-      envelope. A person sends it.
-- [ ] Confirm who signs for 932 Marywood: the answers named a person as owner, while the landlord on other leases is
-      the LLC contact.
-- [ ] Restart `bta serve`; it runs code from 2026-11-03.
+- [x] Answer run `21018feba5aa`: answered both rounds; it stopped on bedroom sizes and a zip code (see above).
+- [x] Confirm who signs for 932 Marywood: the LLC contact is the responsible party.
+- [x] Restart `bta serve`.
+- [ ] Royal Oak certificate: answer run `63dc0ff95de2` (room sizes, maximum occupants). Place signing boxes on the
+      template first if the run should also create the DocuSign draft; otherwise it stops at that step.
+- [ ] Check the filled certificate: addresses split into street, city, state and zip.
 - [ ] Units for the 12 properties: decide between a site marker that makes the "Edit Listing | N Units" link a read,
       or entering units by hand in the onboarding view. Owners are missing for 11 of 12 properties.
 - [ ] A single-family home has no unit label, but the checklist wants a unit per property and a unit needs a
@@ -253,3 +304,21 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] When keeping a round's answers fails, offer a retry (today a one-off script replayed them).
 - [ ] Observations (BK-7, 8d part 2).
 - [ ] Port platform fixes between this repo and browser-task-agent, or decide which one leads.
+- [x] The planner can't tell that a stored address holds a zip code: addresses are planner-visible (pack v7).
+- [ ] The run report lists the fields a fill left blank (PDF-1.2a says so; not built), so a person knows what to
+      write in by hand.
+- [ ] Port to browser-task-agent: facts (BK-1.2b), bad values dropped per field, choice options for the mappers,
+      the leave_blank rule, prompts as files.
+
+**DocuSign (with OQ-17)**
+- [ ] Sandbox test of the recovery loop: a draft from the Formal Lease template with made-up values, sent and signed
+      by a person, found, saved and read back. Parked 2026-11-05. Before it: the template has 12 text fields and no
+      signing boxes, so place them in the field editor (e.g. Landlord signature and date signed, Tenant 1
+      signature); pick the test signer's email; a person clicks Send in the sandbox (DS-1.1).
+- [ ] Consider sending filled values as DocuSign text tabs instead of flattening them (DS-1.3): `form_data` then
+      returns them by field name, which is easier to read back than page text. A signer-filled text tab is also how
+      ID numbers (driver's licenses) get onto a form without the agent seeing them. [spec]
+- [ ] DocuSign service notes: look in completed envelopes before asking for a fact a signed document would hold;
+      what's read comes back as proposed record changes.
+- [ ] Go-live: check the internal (private) integration option with DocuSign, the account's plan, and the owner's
+      consent; then the production key, redirect URI and secret, and `auth_server`.

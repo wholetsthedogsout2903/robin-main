@@ -104,9 +104,24 @@ def shown_fields(record: dict, index: dict[str, dict]) -> dict:
             out[k] = mask(v)
         elif fd.type == "formula":
             out[k] = knowledge.readable(knowledge.FormulaSpec(**v))
+        elif fd.type == "facts":
+            out[k] = facts_text(v)
         else:
             out[k] = v
     return out
+
+
+def facts_text(facts: dict) -> str:
+    """BK-1.2b: a facts field as one line, "name: value; name: value"."""
+    return "; ".join(f"{k}: {v}" for k, v in facts.items())
+
+
+def _facts(v) -> dict:
+    """A facts value: an object, or JSON text of one. A null value removes that fact (merged in check_changes)."""
+    d = json.loads(v) if isinstance(v, str) else v
+    if not isinstance(d, dict):
+        raise ValueError("it must be an object of fact names to values")
+    return {str(k).strip(): (None if x is None else str(x).strip()) for k, x in d.items() if str(k).strip()}
 
 
 def _norm(s: str) -> str:
@@ -150,6 +165,12 @@ def unsafe_reasons(record: dict, role: Role, profiles: dict[str, SiteProfile]) -
     return knowledge.unsafe_reasons({"name": "", "content": text, "site_tags": []}, role, profiles)
 
 
+def field_types(c: Collection) -> dict[str, str]:
+    """How a model sees a collection's fields: type, a choice's options, a link's collection, required."""
+    return {f: d.type + (f" ({', '.join(d.options)})" if d.options else "") + (f" → {d.to}" if d.to else "")
+            + (" required" if d.required else "") for f, d in c.fields.items()}
+
+
 def planner_index(records: list[dict], collections: list[str]) -> dict:
     """BK-2.1: the readable collections' schemas, record names and external identifiers, the signature of each
     formula, and the fields a collection marks planner_visible (BK-2.1a). Not every field. A record's "missing" lists
@@ -160,9 +181,7 @@ def planner_index(records: list[dict], collections: list[str]) -> dict:
     index = by_id(records)
     lacking = onboarding.missing(records)  # BK-6.4
     return {
-        "collections": {k: {"label": c.label, "fields": {f: d.type + (f" ({', '.join(d.options)})" if d.options else "")
-                                                          + (f" → {d.to}" if d.to else "") + (" required" if d.required else "")
-                                                          for f, d in c.fields.items()}}
+        "collections": {k: {"label": c.label, "fields": field_types(c)}
                         for k, c in pack.collections.items() if k in collections},
         "records": [{"collection": r["collection"], "name": name(r, index),
                      **({"external_ids": r["external_ids"]} if r["external_ids"] else {}),
@@ -280,6 +299,22 @@ def check_fields(i: int, coll_name: str, fields: dict, records: list[dict]) -> t
                 out[k] = list(dict.fromkeys(ids))
             elif fd.required and not any(x.field == k for x in issues):
                 issues.append(Issue(item=i, kind="missing", field=k, message=f"{c.label}: '{k}' is required"))
+        elif fd.type == "facts":
+            try:
+                facts = {n: x for n, x in _facts(v).items() if x}
+            except ValueError as e:
+                issues.append(Issue(item=i, kind="invalid", field=k, message=f"'{k}' holds named facts: {e}"))
+                continue
+            if facts:
+                out[k] = facts
+            text = facts_text(facts)
+            if find_secrets(text):  # BK-1.5
+                issues.append(Issue(item=i, kind="secret", field=k,
+                                    message=f"'{k}' looks like it holds a secret; records can't hold credentials"))
+            elif find_personal_ids(text):  # BK-1.5a: free-form facts never hold an ID, whatever the collection
+                issues.append(Issue(item=i, kind="personal", field=k,
+                                    message=f"'{k}' looks like it holds a {find_personal_ids(text)[0].replace('_', ' ')}; "
+                                    "records never hold one (a person fills it in by hand)"))
         elif fd.type == "formula":
             try:
                 spec = _with_template_examples(knowledge.FormulaSpec(**(json.loads(v) if isinstance(v, str) else v)))
@@ -349,6 +384,13 @@ def check_changes(customer_id: str, changes: list[Change]) -> tuple[list[dict], 
                           "external_ids": existing["external_ids"] or {}, "name": name(existing, by_id(records))})
             continue
         merged = {**(existing["fields"] if existing else {}), **ch.fields}
+        for k, v in ch.fields.items():  # BK-1.2b: new facts are merged into the record's by name, never replace them
+            fd = c.fields.get(k)
+            if fd is not None and fd.type == "facts" and v is not None:
+                try:
+                    merged[k] = {**((existing or {}).get("fields", {}).get(k) or {}), **_facts(v)}
+                except ValueError:
+                    pass  # check_fields reports it
         merged = {k: v for k, v in merged.items() if v is not None}  # a required field cleared is reported missing
         fields, problems = check_fields(i, ch.collection, merged, records)
         issues += problems
@@ -409,10 +451,15 @@ def in_link_order(changes: list[Change]) -> list[Change]:
     return sorted(changes, key=lambda ch: order.index(ch.collection) if ch.collection in order else len(order))
 
 
+# Issues about one field's value: that field is left out and the rest of the change is kept.
+_FIELD_KINDS = {"personal", "invalid", "not_found", "ambiguous"}
+
+
 def draft_valid(customer_id: str, changes: list[Change], requested_by: str, run_id: str | None, origin: dict
                 ) -> tuple[str | None, list[Issue]]:
     """BK-3.4 / BK-6.2: a bulk import drafts what checks out and reports the rest, instead of nothing. An add of a
-    record that exists becomes an update of it; a field a person's record can't hold (BK-1.5a) is left out."""
+    record that exists becomes an update of it; a field a person's record can't hold (BK-1.5a), or a value that
+    doesn't check out (BK-6.5), is left out and the rest of the record is kept."""
     changes = in_link_order(changes)
     skipped: list[Issue] = []
     for _ in range(len(changes) + 1):
@@ -429,10 +476,11 @@ def draft_valid(customer_id: str, changes: list[Change], requested_by: str, run_
             found = [x.model_copy(update={"message": f"{subject}: {x.message}"}) for x in by_item.get(i, [])]
             if not found:
                 kept.append(ch)
-            elif all(x.kind == "personal" for x in found):
-                skipped += found  # the value is never stored; the rest of the record is
-                kept.append(ch.model_copy(update={"fields": {k: v for k, v in ch.fields.items()
-                                                             if k not in {x.field for x in found}}}))
+            elif all(x.kind in _FIELD_KINDS and x.field in ch.fields for x in found):
+                skipped += found  # the bad values are left out; the rest of the record is kept
+                rest = {k: v for k, v in ch.fields.items() if k not in {x.field for x in found}}
+                if rest or ch.op != "update":
+                    kept.append(ch.model_copy(update={"fields": rest}))
             elif ch.op == "add" and any(x.kind == "duplicate" for x in found) and len(found) == 1:
                 c = collection(ch.collection)
                 kept.append(ch.model_copy(update={"op": "update", "record": " / ".join(

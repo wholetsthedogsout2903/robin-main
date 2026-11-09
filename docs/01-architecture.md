@@ -71,6 +71,9 @@ them; a task agent's mismatch reaches the knowledge agent as a proposal (BK-3.2)
 ## Model configuration
 - Pinned model versions for the planner, executor, form mapper, and verifier.
 - Models are set in config, not hardcoded.
+- Prompts are files, not code: one per prompt in `bta/prompts/`, listed with their model slot and caller in its
+  README. Code only fills a prompt's placeholders. Prompts are part of the platform and never name a customer, site
+  or industry concept; those reach a model in the user message, from config.
 - Any model change requires a full eval-set run and a comparison against the baseline before release.
 
 ## Data model (minimum)

@@ -253,7 +253,8 @@ def service_profiles() -> dict[str, ServiceProfile]:
 
 class FieldDef(BaseModel):
     """BK-1.2: one field of a business knowledge collection."""
-    type: Literal["string", "text", "number", "choice", "link", "links", "formula", "account_number", "login"] = "string"
+    type: Literal["string", "text", "number", "choice", "link", "links", "formula", "account_number", "login",
+                  "facts"] = "string"   # facts: named facts with no field of their own, merged by name (BK-1.2b)
     required: bool = False
     options: list[str] = []          # choice fields
     to: str | None = None            # link and links fields: the collection linked to

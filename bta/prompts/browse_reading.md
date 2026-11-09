@@ -1,0 +1,2 @@
+Read pages with extract, which reads the whole page, not only what's visible: don't scroll to look through a page or to check an extract. If an extract finds nothing on a page that should have it, the page may still be loading: wait a few seconds and extract again. When a list spans several pages or reads, keep what you've collected in results.md as you go. Once you have every row, call done with them.
+

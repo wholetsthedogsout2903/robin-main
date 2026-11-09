@@ -22,6 +22,7 @@ from bta.engine import llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
 from bta.engine.run_context import RunContext, StopRun
+from bta import prompts
 
 # LG-1.6: anything that looks like one of these stops the run. The agent never tries to get past them.
 BLOCKER_TEXT = [
@@ -110,14 +111,6 @@ def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str, account: s
     return StopRun(reason, f"{site.name}{who}: {kind.replace('_', ' ')}")
 
 
-AGENT_LOGIN_TASK = """Sign in to {name}.
-Go to {login_url}. If the page already shows you're signed in, stop with done and say so: never sign out.
-Otherwise sign in with the email or username site_username and the password site_password, typed into
-the site's own sign-in form (it may be inside an embedded frame). Never use "Continue with Google", "Continue with
-Apple", other single sign-on buttons, "Forgot password" or "create an account". Click the sign-in button exactly
-once and never retry. Never try to solve a CAPTCHA or other security check. After clicking, wait until the page
-shows a signed-in page, an error message, or a request for a verification code, then stop with done and say which.
-Never type a verification code yourself."""
 AGENT_LOGIN_MAX_STEPS = 12
 SESSION_CHECK_SECONDS = 10
 AGENT_LOGIN_SECONDS = 180
@@ -163,7 +156,7 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
     with credentials.fetch(ctx.agent.id, credentials.key(site.id, account), ctx.run_id) as creds:  # CR-2.4
         values = {"site_username": creds.username, "site_password": creds.password}
     model = llm.chat("executor", ctx.meter)
-    agent = Agent(task=AGENT_LOGIN_TASK.format(name=site.name, login_url=lc.login_url), llm=model,
+    agent = Agent(task=prompts.load("agent_login", name=site.name, login_url=lc.login_url), llm=model,
                   page_extraction_llm=model, browser_session=ctx.runtime.session,
                   sensitive_data={_domain_pattern(d): values for d in site.allowed_domains},
                   # LG-1.1a: needed to see an embedded form load. Password fields render masked; the username can

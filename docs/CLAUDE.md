@@ -63,6 +63,8 @@ Don't start UI work until the Phase 2 eval results beat the baseline.
   - The assumed industry (property management) lives in its industry pack (`config/industries/`): collection
     schemas, glossary, rule templates. `bta/` reads whatever pack is configured and never names an industry's
     concepts. Tests use a neutral test pack.
+- Every model prompt is a file in `bta/prompts/` (one per prompt, listed in its README), never a string in the code.
+  Examples in a prompt are neutral, like the code.
 - Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
 - Each P0 requirement gets at least one test. Each eval case in EV-1 and EV-2 to EV-2f is runnable from the CLI.
 - Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.

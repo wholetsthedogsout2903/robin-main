@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 6   # v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 7   # v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 collections:
   property:
@@ -11,12 +11,13 @@ collections:
     key: [name]
     fields:
       name: {type: string, required: true}        # how the business refers to it, e.g. "7700-7702 Reuter"
-      address: {type: string, required: true}
-      city: {type: string}
-      type: {type: choice, options: [single family, duplex, multiplex, apartment building, commercial, other]}
+      address: {type: string, required: true, planner_visible: true}
+      city: {type: string, planner_visible: true}
+      type: {type: choice, options: [single family, duplex, multiplex, apartment building, commercial, other], planner_visible: true}
       status: {type: choice, options: [active, sold], default: active}
       owner: {type: link, to: contact}             # who owns it: the landlord on its leases
       responsible_party: {type: link, to: contact} # who manages it for the owner, if not the owner
+      facts: {type: facts, planner_visible: true}  # anything else a form asks: parking spaces, room sizes, occupancy
   unit:
     label: Unit
     key: [property, label]
@@ -67,7 +68,7 @@ collections:
       name: {type: string, required: true}         # a person's or company's name, e.g. "Example Holdings, LLC"
       kind: {type: choice, options: [person, company, LLC, trust], default: person}
       roles: {type: string}                        # e.g. "owner", "tenant", "vendor"
-      mailing_address: {type: string}
+      mailing_address: {type: string, planner_visible: true}
       phone: {type: string}
       email: {type: string}
   lease:

@@ -97,6 +97,7 @@ code, not by a model's guess.
 |---|---|---|
 | BK-1.1 | Records belong to one customer. The agent's manager (and admins) can create, edit and retire records; other users can view them and propose changes | P0 |
 | BK-1.2 | Records are checked against their collection's schema on save; links must point to existing records | P0 |
+| BK-1.2b | **Facts.** A collection may have a facts field: named facts no other field holds (a form's question the schema didn't foresee, which differs by city and form). A change adds or replaces facts by name and never drops the others; a null value removes one. Facts never hold an ID number or a secret (BK-1.5, BK-1.5a). Answers kept under BK-6.5 use it when no field fits | P0 |
 | BK-1.3 | Bulk import from a CSV or YAML file (admin CLI first), shown as a preview of adds and changes before it's saved | P0 |
 | BK-1.4 | Every change creates a new version, with who made it and its source; retired records stay for history and old runs | P0 |
 | BK-1.5 | Records are scanned like knowledge entries (UK-1.5): passwords, tokens, card numbers, SINs and SSNs are rejected. Account numbers are allowed but shown masked (last 4) in screens, logs and reports | P0 |

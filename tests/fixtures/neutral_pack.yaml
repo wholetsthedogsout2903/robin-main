@@ -10,6 +10,7 @@ collections:
       name: {type: string, required: true}
       address: {type: string}
       owner: {type: link, to: party}
+      facts: {type: facts, planner_visible: true}
   item:
     label: Item
     key: [place, label]

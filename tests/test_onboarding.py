@@ -241,8 +241,31 @@ def test_BK_6_5_another_users_answer_waits_for_review_and_task_only_answers_keep
     assert not r["flags"].get("change_sets") and r["flags"]["remembered_rounds"] == [1]
 
 
+def test_BK_6_5_a_bad_value_is_left_out_and_the_rest_of_the_answer_is_kept(llm, place_and_party):
+    seed(change("add", "item", place="P", label="x", state="active"))
+    r = answered_run(llm, "mgr", "mgr", mapping(business.Change(op="update", collection="item", record="P / x",
+                                                                fields={"state": "not an option", "size": "3"})))
+    [cs_id] = r["flags"]["change_sets"]
+    [item] = business.change_set(cs_id)["items"]
+    assert item["after"]["size"] == "3" and item["after"]["state"] == "active"
+    events = db.query("SELECT detail FROM events WHERE run_id = ? AND type = 'proposal'", r["id"])
+    assert any("isn't one of the options for 'state'" in e["detail"] for e in events)
+
+
+def test_BK_6_5_the_answer_mapper_sees_each_choice_fields_options(llm, place_and_party):
+    seed(change("add", "item", place="P", label="x", state="active"))
+    answered_run(llm, "mgr", "mgr", mapping())
+    [text] = [text for _, text in llm.calls if "long-term facts" in text]
+    assert "choice (active, idle)" in text
+
+
 def test_TE_2_3a_each_question_asks_for_one_value():
     assert "exactly one value" in planner.SYSTEM and "Never bundle" in planner.SYSTEM
+
+
+def test_PDF_1_2a_a_field_without_a_value_is_asked_for_not_left_blank():
+    assert "Never leave a field blank because you don't have its value" in planner.SYSTEM
+    assert "write each part into the argument directly" in planner.SYSTEM
 
 
 def test_BK_6_2_the_manager_starts_an_import_from_the_onboarding_view(client, monkeypatch):

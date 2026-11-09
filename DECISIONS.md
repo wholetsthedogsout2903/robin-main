@@ -294,3 +294,28 @@ along with the GA-1.3 defaults. Change this per role.
   history: a neutral `general` industry pack, the sandbox sites only, neutral docs and evals. This repo keeps the
   property pack, the real site profiles and the customer's data. Neither repo pulls from the other; a platform fix
   is ported by hand.
+
+## Answers kept as knowledge (2026-11-09)
+- BK-6.5 / BK-3.4: when a drafted change has a bad value for one field (not an option, not a number, no such record
+  or field), that field is left out and reported, and the rest of the change is kept. Before, the whole change was
+  dropped, so one mis-spelled choice lost every other fact in a round's answers.
+- The models that map answers and imported rows to changes see each choice field's options, as the planner does.
+- PDF-1.2a: the planner leaves a form field blank only for an ID number, a signature or a signing date, or when the
+  field doesn't apply. A field it has no value for is asked for (a run left 14 fields blank for want of values).
+- Splitting a value into a form's parts (street, city, state, zip) is the planner's job, from the value itself, so the
+  property pack (v7) makes addresses planner-visible instead of storing them in parts. The state is the zip code's.
+- Driver's license numbers stay out of prompts and storage (BK-1.5a). The way to get them onto a form without the
+  agent seeing them is a DocuSign text tab the signer fills in (see the DS-1.3 todo in NOTES.md).
+- BK-1.2b: a `facts` field type (named facts, merged by name) instead of a free-text notes field, so keeping one
+  answer never rewrites or loses another and the planner sees each fact by name. Property has one (pack v7, planner
+  visible); other collections can add it when a form needs it. Property `type` is planner-visible too.
+
+## Prompts as files (2026-11-09)
+- Every model prompt moved from Python strings to `bta/prompts/<name>.md`, one per prompt, with a README listing
+  each one's model slot, caller and requirements. `bta.prompts.load(name, **values)` fills `$placeholders`
+  (`string.Template`, since prompts hold JSON braces and `{{record:…}}`). The move was checked to load byte-for-byte
+  the same text; a test fails if a prompt constant reappears in the code.
+- They stay in `bta/`, not `config/`: they're platform behavior, the same for every customer and pack. Customer and
+  industry detail reaches a model only in the user message.
+- Moving them exposed property-management examples in four prompts (property, unit, lease, tenant). They now use the
+  general platform copy's neutral wording.

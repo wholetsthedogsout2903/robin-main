@@ -2,7 +2,7 @@
 # change their input file; add_fields and fill_fields write a new file (PDF-1.1). Bump `version` on every change.
 id: pdf
 name: PDF
-version: 4   # v4: fill_fields covers every field: a value, or leave_blank for a person. v3: copy_fields (a template's fields onto a new copy). v2: notes say how to refer to a new file and to field names. v1: first
+version: 5   # v5: leave_blank only for ID numbers, signatures, signing dates and fields that don't apply. v4: fill_fields covers every field: a value, or leave_blank for a person. v3: copy_fields (a template's fields onto a new copy). v2: notes say how to refer to a new file and to field names. v1: first
 provider: local
 automation_status: approved        # pypdf, BSD license; runs in-process
 notes: |
@@ -13,7 +13,8 @@ notes: |
   with the new file's name ("file"); a later subtask uses it as {{subtask:<i>.file}}. The planner is told each stored
   PDF's field names; fill_fields stops if a name doesn't exist, so use the names given rather than asking.
   fill_fields must cover every field of the file: a value from a record, an earlier subtask, the prompt or an answer,
-  or the field's name in leave_blank when only a person can fill it (an ID number, a signature, the signing date).
+  or the field's name in leave_blank when only a person can fill it (an ID number, a signature, the signing date) or
+  it doesn't apply. A field whose value you don't have isn't left blank: it's asked for.
   A field with no known value is a question to ask before running (TE-2.3a), never an empty field.
 operations:
   list_fields:
@@ -39,4 +40,4 @@ operations:
     args:
       file: "file name in the file store"
       values: 'JSON object of field name to value, e.g. {"Amount": "12.50", "Agree": "yes"}'
-      leave_blank: 'JSON list of field names a person fills in by hand (ID numbers, signatures, signing dates); optional'
+      leave_blank: 'JSON list of field names a person fills in by hand (ID numbers, signatures, signing dates) or that don''t apply; optional'
