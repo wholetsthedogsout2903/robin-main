@@ -219,6 +219,16 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - Prompts moved out of the code into `bta/prompts/`, one file each with a README (model slot, caller, requirements).
   Four prompts had property examples; they now use the general platform copy's neutral wording.
 
+## 2026-11-10: Planning in stages and evals (specified)
+
+- The planner does too much in one prompt: each new kind- or service-specific rule makes every task's prompt
+  longer. Looked at Anthropic's agent patterns and Google ADK's multi-agent patterns. Specified TE-2.12 to TE-2.12b
+  (doc 02): an outline step, then one detailer per subtask kind, with code validating between them, deriving action
+  types and merging missing values into one question round. Built in our orchestrator, without ADK (DECISIONS.md).
+- Evals in three layers (EV-7 to EV-7e, doc 07): unit tests, stage evals (one planning stage, no browser, seconds),
+  workflow evals (end to end, in the industry pack). Every workflow ships with its evals; every live-run problem
+  becomes one. Milestone 8g: evals first, then the split. Blocking merges on evals is OQ-18.
+
 ## 2026-11-05: General platform copy
 
 - `~/Development/browser-task-agent` (commit `181f480`, from `6e6bc61`): the platform without the property pack,
@@ -309,6 +319,20 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       write in by hand.
 - [ ] Port to browser-task-agent: facts (BK-1.2b), bad values dropped per field, choice options for the mappers,
       the leave_blank rule, prompts as files.
+
+**Planning in stages and evals (milestone 8g)**
+- [ ] Rerun the current eval set for a fresh baseline (last run 2026-10-31; EV-4).
+- [ ] Stage evals: a frozen planner input plus checks on its output, run 3 times (EV-7, EV-7d). First cases from the
+      Royal Oak run with values replaced (EV-7c): the address split into parts, leave_blank only for IDs and
+      signatures, the room sizes asked.
+- [ ] Workflow evals in `config/industries/property_management/evals/`: the Royal Oak certificate (the public blank
+      form, fake records) and the utility split on sandbox data, each with a negative case (EV-7a).
+- [ ] `bta eval` reads a pack's evals and reports pass rates per case.
+- [ ] Settle OQ-18 (do evals block a merge).
+- [ ] Build TE-2.12: the outline prompt, four detailer prompts, code-derived action types (TE-2.12a), merged
+      questions and partial replanning (TE-2.12b). Move the PDF rules out of `planner.md` into the tool detailer
+      and `config/services/pdf.yaml`. Done when it beats the single planner's baseline.
+- [ ] Port to browser-task-agent once built.
 
 **DocuSign (with OQ-17)**
 - [ ] Sandbox test of the recovery loop: a draft from the Formal Lease template with made-up values, sent and signed

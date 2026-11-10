@@ -19,6 +19,12 @@
 | EV-4 | The full eval set is re-run on every change to prompts, models, rules, or site profiles |
 | EV-5 | Report: completion rate, safe-stop correctness, wrong-action rate, login success, loop stops, average cost and duration |
 | EV-6 | Evals run against test or sandbox accounts wherever available |
+| EV-7 | **Three layers of checks.** Unit tests check platform guarantees (every change). **Stage evals** check one planning stage (TE-2.12: the outline or one detailer) on a fixed input, with no browser: the questions asked and not asked, which record field each argument uses, what's left blank. They run in seconds and on every change to a prompt or model (EV-4). **Workflow evals** run a whole workflow end to end on sandbox sites, or on a real blank form with fake records, and check the result (the filled file's values, the records created) |
+| EV-7a | Every workflow ships with its evals: at least one stage eval per planning stage it uses, one workflow eval that completes, and one negative case (a missing value, a record not found). A workflow's evals live with its industry pack (`config/industries/<industry>/evals/`); `evals/cases.yaml` stays the neutral platform set |
+| EV-7b | Every problem found in a live run becomes a stage or workflow eval that reproduces it, added with the fix |
+| EV-7c | Eval data is fake. Real blank forms (public) may be used; record values never come from real customers, and a frozen planner input taken from a real run has its values replaced first (BK-1.5) |
+| EV-7d | Model output varies, so each case runs 3 times and the report gives its pass rate. A stage eval passes at 3 of 3. TODO(OQ-18): whether a failing eval blocks a merge to main |
+| EV-7e | Sites that can't be run repeatedly (real accounts, terms of use) get stage evals for their planning, and a read-only smoke run on demand |
 
 ## Milestones
 | Phase | Deliverable | Exit criteria |
@@ -38,6 +44,7 @@
 | **8d. Onboarding and observations** (part 1 built 2026-11-03: everything but BK-7) | Contact and Lease collections with the OQ-12 limits (BK-1.5a); the onboarding checklist, import from the rent portal and utility logins, and the questions view (BK-6); answers kept as records; observations with valid-until dates reused by the planner (BK-7) | A new customer's binder is filled from Apartments.com and DWSD plus one round of questions; the lease and Royal Oak forms fill every field except ID numbers and signatures; a second bill read within its valid-until date reuses the observation |
 | **8e. Conversation layer** | Members' contact channels and preferred channel; tasks, answers, questions and reports by email and text (CV-1); the agent's phone number with site codes by text (SM-1). Needs the SMS provider's procurement and carrier registration (OQ-8) first | The 8e cases in doc 09 pass; a member texts a task, answers its question by text and gets the report by text, with nothing done in the app |
 | **8f. DocuSign** | Connect a DocuSign account (CA-1.9); signing boxes in the field editor (PDF-1.9); draft envelopes, status and signed copies (DS-1). Built against DocuSign's developer sandbox | A lease filled from business knowledge becomes a draft envelope in the sandbox with every signer and box; after a person sends and signs it there, a run reports it completed and files the signed copy |
+| **8g. Planning in stages and evals** (specified 2026-11-10) | A fresh baseline of the current eval set; stage evals for today's single planner (from the Royal Oak run, values replaced); workflow evals for the Royal Oak certificate and the utility split in the property pack; then the outline step, the detailers and code-derived fields (TE-2.12 to TE-2.12b) | The staged planner passes every stage eval the single planner passes, and at least as many workflow evals; the outline prompt holds no kind- or service-specific rule |
 | **9. Platform** (P1) | Other tools, delegate capability and coordinators, sending to people outside the team, Slack and other channels, customer sign-up and many customers | To be specified per capability |
 
 ## Open questions
@@ -122,4 +129,5 @@
     review of the app (it checks a run of successful sandbox calls), the production consent address, and whether
     each customer's DocuSign plan includes API access. A procurement ticket only if FreshBooks holds a DocuSign
     account itself.
-
+18. **Do failing evals block a merge to main (EV-7d)?** Proposed: stage evals block (fast, and steady at 3 of 3);
+    workflow evals are only reported until we know how much they vary, then block below a pass-rate threshold.

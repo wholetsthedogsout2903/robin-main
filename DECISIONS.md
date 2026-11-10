@@ -319,3 +319,21 @@ along with the GA-1.3 defaults. Change this per role.
   industry detail reaches a model only in the user message.
 - Moving them exposed property-management examples in four prompts (property, unit, lease, tenant). They now use the
   general platform copy's neutral wording.
+
+## Planning in stages; evals in three layers (2026-11-10, specified, not built)
+- The planner prompt (99 lines) does five jobs in one call: questions, record resolution, breakdown, each kind's
+  details, and safety tags. Every new rule for one kind or service (the PDF address and leave_blank rules) landed in
+  the prompt every task reads. TE-2.12 splits it: an outline step, code validation, one detailer per subtask in
+  parallel, then code merges their missing values into one question round (TE-2.12b), still before anything is
+  touched. Code derives action types, irreversible actions and the question cap (TE-2.12a).
+- Patterns, not a framework. This is Anthropic's prompt chaining and orchestrator-workers, and Google ADK's
+  SequentialAgent then ParallelAgent. ADK itself would replace `llm.structured`, the meter, guardrails and the event
+  log for a shape that's three functions in `planner.py`, and the repo keeps dependencies minimal.
+- Detailers are split by subtask kind (four prompts), not per service. A service adds its own rules through its
+  profile in `config/services/` (as `pdf.yaml` already does), so a new service needs no new prompt.
+- Costs accepted: 1 + N model calls per plan instead of 1 (cheap on flash, run in parallel); a detailer sees less
+  than the single planner did, so its input must carry the subtask, its records' "has" and the operation's schema.
+- Evals come first (EV-7): the set was last run on 2026-10-31 despite many prompt changes since (EV-4), which is how
+  the Royal Oak fill problems reached a live run. A fresh baseline and stage evals for today's planner go in before
+  the split, so the split is measured against them. Workflow evals live with the industry pack (EV-7a), keeping
+  `evals/cases.yaml` neutral. Whether failures block a merge is OQ-18.

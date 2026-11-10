@@ -48,6 +48,7 @@ Follow the phases in 07-evaluation-and-rollout:
 6. Phase 7: the connected Google account and Google Sheets (doc 10).
 7. Phase 8: business knowledge (doc 11), before the utility split's later steps.
 8. Phases 8a to 8c: the knowledge agent and industry pack, breakdown and recovery, PDF tools.
+9. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 
@@ -67,6 +68,9 @@ Don't start UI work until the Phase 2 eval results beat the baseline.
   Examples in a prompt are neutral, like the code.
 - Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
 - Each P0 requirement gets at least one test. Each eval case in EV-1 and EV-2 to EV-2f is runnable from the CLI.
+- A new workflow ships with its evals (EV-7a), and a problem found in a live run gets an eval with its fix (EV-7b).
+  A rule for one subtask kind or service goes in that kind's detailer prompt or the service profile, never in the
+  outline planner's prompt (TE-2.12).
 - Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.
 - Calculations always run in deterministic code (TE-2.7, UK-2.3), never in an LLM.
 - Keep dependencies to a minimum. Don't add new paid third-party services; they require procurement approval.

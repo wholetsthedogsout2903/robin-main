@@ -33,7 +33,7 @@ them; a task agent's mismatch reaches the knowledge agent as a proposal (BK-3.2)
 |---|---|
 | **Web UI** | Prompt entry, credential setup, run monitoring, history, admin |
 | **Orchestrator** | Runs subtasks in sequence, carries state between them, saves checkpoints, enforces guardrails |
-| **Planner (LLM)** | Turns the prompt (and any answers to its questions) into a structured subtask plan, or into a short list of questions when the request is too vague (TE-2.3a) |
+| **Planner (LLM)** | Turns the prompt (and any answers to its questions) into a structured subtask plan, or into a short list of questions when the request is too vague (TE-2.3a). It works in stages (TE-2.12): an outline step, then one detailer per subtask with its kind's own prompt; code validates between them and merges their missing values into one round of questions |
 | **Plan validator** | Automated (non-LLM) check of the plan against the agent's role, site and service profiles, and the granularity rules (TE-2.9) |
 | **Credential service** | Fetches credentials and channel secrets from the secrets store, generates TOTP codes |
 | **Login runner** | Signs in using site profiles: by deterministic code, or (per site) Browser Use with credential placeholders, with the outcome always decided by code (doc 03) |
