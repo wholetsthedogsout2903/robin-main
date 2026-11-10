@@ -92,7 +92,7 @@ placeholder.
   by itself. The profile stays `pending_tos_review` (runs are
   rejected) until someone reviews the Terms of Use. The role allows edit/submit in general, so the profile maps
   every write on this site to a forbidden action type to keep it read-only.
-- **Spec v3 (2026-10-30).** See NOTES.md. Existing requirement IDs are unchanged; LG-1.4a's text moved to doc 09
+- **Spec v3 (2026-10-30).** See notes/progress.md. Existing requirement IDs are unchanged; LG-1.4a's text moved to doc 09
   (VF-2) with a pointer left in doc 03. Code still cites LG-1.4a until phase 6 replaces it with the Verification
   service.
 - Chrome is closed gracefully before it's killed, so session cookies are written to the persistent profile
@@ -305,7 +305,7 @@ along with the GA-1.3 defaults. Change this per role.
 - Splitting a value into a form's parts (street, city, state, zip) is the planner's job, from the value itself, so the
   property pack (v7) makes addresses planner-visible instead of storing them in parts. The state is the zip code's.
 - Driver's license numbers stay out of prompts and storage (BK-1.5a). The way to get them onto a form without the
-  agent seeing them is a DocuSign text tab the signer fills in (see the DS-1.3 todo in NOTES.md).
+  agent seeing them is a DocuSign text tab the signer fills in (see the DS-1.3 todo in notes/todo.md).
 - BK-1.2b: a `facts` field type (named facts, merged by name) instead of a free-text notes field, so keeping one
   answer never rewrites or loses another and the planner sees each fact by name. Property has one (pack v7, planner
   visible); other collections can add it when a form needs it. Property `type` is planner-visible too.

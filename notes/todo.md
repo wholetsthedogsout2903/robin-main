@@ -1,0 +1,123 @@
+# Todo
+
+The open work. What's been done is in [`progress.md`](progress.md); each workflow's status is in
+[`workflows.md`](workflows.md).
+
+Marked **[spec]** where a spec change is needed first. Ordered by value within each group.
+
+**Navigation and site knowledge**
+- [ ] **[spec]** Turn a stopped run, or a user's "it's under History", into a proposed site-note change for an
+      operator to review, instead of a hand edit (lesson 1). Split site knowledge (operator-reviewed, every
+      customer) from customer knowledge (manager-reviewed).
+- [ ] Prefer structured routes in site notes: direct addresses and named controls over prose. Convert DWSD and
+      Apartments.com notes.
+- [ ] **[spec]** Build FS-1.5: save PDFs and CSVs a site downloads to the file store and read them in code
+      (spec'd for PDFs; extend it to CSV exports).
+
+**Guardrails**
+- [ ] **[spec]** An unknown control pauses and asks the manager instead of stopping; the answer becomes a site
+      marker. (Conflicts with "no approvals during a run": decide first.)
+- [ ] Verify a download by checking the saved file (name, rows, the right unit), not a screenshot.
+- [ ] Mask account numbers in run logs, step outputs and screenshots (BK-1.5 covers records only).
+- [ ] Remove the false knowledge-conflict noise ("Unit 1" vs "single family" property type).
+
+**Ownership and permissions (with OQ-14)**
+- [ ] **[spec]** Permission model: grants per resource (this folder, this mailbox label, this login), who grants
+      them (customer admin vs platform operator), and the agent's own identity separate from a person's accounts.
+- [ ] **[spec]** Writes per operation, decided one at a time: Drive upload, sending email (P1 today).
+
+**People and conversation (milestone 8e, parked 2026-11-02)**
+- [ ] Settle OQ-16: spoofed-sender handling, the agent's email address, mute and quiet hours.
+- [ ] Procurement ticket for an SMS provider; start US carrier registration early (weeks); Canadian numbers (OQ-8).
+- [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel,
+      site codes by text (doc 09 CV-1, SM-1).
+- [x] Record which login each utility account uses as a customer fact (pack v3: `login` field).
+- [ ] Remind the user to rotate the DWSD personal-linh password (it was found in a data breach).
+
+**Planner, knowledge and playbooks**
+- [ ] **[spec]** Structured playbooks: steps as subtask kinds with inputs, outputs and parameters, filled in by
+      the planner instead of designed by it. Start by saving a successful run's plan as a draft playbook for the
+      manager to review.
+- [ ] Check records against their source before saving; never save a guess as a fact (the unit label).
+- [ ] When a request has two reasonable meanings (who "owes" whom), the planner asks instead of picking one.
+- [ ] Planner retries once with the validator's errors before stopping (same prompt, different plans).
+
+**Data operations**
+- [ ] **[spec]** General data operations as deterministic tools: filter rows (by date or value), match two lists
+      (by amount and order, or by key) and sum. Covers the unbilled-bills comparison.
+
+**Runs, cost and observability**
+- [ ] Keep a site's session between runs instead of signing in every time; restart the browser only on browser
+      errors.
+- [ ] **[spec]** Reuse a recent output from an earlier run, recording its source and age, instead of reading it
+      again.
+- [ ] Save a step's output before checking and post-processing it, so a later failure doesn't lose it.
+- [ ] Track tokens per step and per model, and show cost on the run page.
+
+**Open from the 2026-11-01 runs**
+- [ ] 1959 Lawrence: post the 14 unbilled water bills ($1,143.14) once the memo and due dates are decided. Clarify
+      the inconsistent month naming in earlier memos.
+- [ ] McDougall: fix the due dates of the two posted bills (11/08/2026) by hand.
+- [ ] Review and apply change set `8b4b83da4265` (3311 Burlingame DWSD account).
+- [ ] Units, occupancy and split rules for 3311 Burlingame and 2277 Lawrence.
+
+**Property workflows (2026-11-05)**
+- [x] Answer run `21018feba5aa`: answered both rounds; it stopped on bedroom sizes and a zip code (see above).
+- [x] Confirm who signs for 932 Marywood: the LLC contact is the responsible party.
+- [x] Restart `bta serve`.
+- [ ] Royal Oak certificate: answer run `63dc0ff95de2` (room sizes, maximum occupants). Place signing boxes on the
+      template first if the run should also create the DocuSign draft; otherwise it stops at that step.
+- [ ] Check the filled certificate: addresses split into street, city, state and zip.
+- [ ] Units for the 12 properties: decide between a site marker that makes the "Edit Listing | N Units" link a read,
+      or entering units by hand in the onboarding view. Owners are missing for 11 of 12 properties.
+- [ ] A single-family home has no unit label, but the checklist wants a unit per property and a unit needs a
+      status: decide how a single-family property is recorded (keeping the answer failed on this).
+- [ ] Run the leases import (the pack's second import).
+- [ ] Apartments.com, DTE, BS&A and DWSD terms reviews (TODO(ToS) in the site profiles) before any customer use.
+
+**Platform, seen on 2026-11-05**
+- [ ] When keeping a round's answers fails, offer a retry (today a one-off script replayed them).
+- [ ] Observations (BK-7, 8d part 2).
+- [ ] Port platform fixes between this repo and browser-task-agent, or decide which one leads.
+- [x] The planner can't tell that a stored address holds a zip code: addresses are planner-visible (pack v7).
+- [ ] The run report lists the fields a fill left blank (PDF-1.2a says so; not built), so a person knows what to
+      write in by hand.
+- [ ] Port to browser-task-agent: facts (BK-1.2b), bad values dropped per field, choice options for the mappers,
+      the leave_blank rule, prompts as files.
+
+**Planning in stages and evals (milestone 8g)**
+- [ ] Rerun the current eval set for a fresh baseline (last run 2026-10-31; EV-4).
+- [ ] Stage evals: a frozen planner input plus checks on its output, run 3 times (EV-7, EV-7d). First cases from the
+      Royal Oak run with values replaced (EV-7c): the address split into parts, leave_blank only for IDs and
+      signatures, the room sizes asked.
+- [ ] Workflow evals in `config/industries/property_management/evals/`: the Royal Oak certificate (the public blank
+      form, fake records) and the utility split on sandbox data, each with a negative case (EV-7a).
+- [ ] `bta eval` reads a pack's evals and reports pass rates per case.
+- [ ] Settle OQ-18 (do evals block a merge).
+- [ ] Build TE-2.12: the outline prompt, four detailer prompts, code-derived action types (TE-2.12a), merged
+      questions and partial replanning (TE-2.12b). Move the PDF rules out of `planner.md` into the tool detailer
+      and `config/services/pdf.yaml`. Done when it beats the single planner's baseline.
+- [ ] Port to browser-task-agent once built.
+
+**Bookkeeping categories, Stessa (milestone 8h)**
+- [ ] Stessa terms review and sign-in (OQ-19); a site profile with the transactions page, the uncategorized filter,
+      the export link and bulk edit as site markers (from a read-only headed run).
+- [ ] The pack: label sets (properties; Stessa categories from the master list or the history) and a label rule
+      collection (BK-1.6a).
+- [ ] Build: CSV in the file store and `read_rows`, `classify_rows`, review lists and follow-up runs, group edits,
+      earned autonomy. Account-number masking in logs becomes required (CSV-1.2).
+- [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
+- [ ] Setup run: download the categorized history, review the proposed label rules.
+
+**DocuSign (with OQ-17)**
+- [ ] Sandbox test of the recovery loop: a draft from the Formal Lease template with made-up values, sent and signed
+      by a person, found, saved and read back. Parked 2026-11-05. Before it: the template has 12 text fields and no
+      signing boxes, so place them in the field editor (e.g. Landlord signature and date signed, Tenant 1
+      signature); pick the test signer's email; a person clicks Send in the sandbox (DS-1.1).
+- [ ] Consider sending filled values as DocuSign text tabs instead of flattening them (DS-1.3): `form_data` then
+      returns them by field name, which is easier to read back than page text. A signer-filled text tab is also how
+      ID numbers (driver's licenses) get onto a form without the agent seeing them. [spec]
+- [ ] DocuSign service notes: look in completed envelopes before asking for a fact a signed document would hold;
+      what's read comes back as proposed record changes.
+- [ ] Go-live: check the internal (private) integration option with DocuSign, the account's plan, and the owner's
+      consent; then the production key, redirect URI and secret, and `auth_server`.

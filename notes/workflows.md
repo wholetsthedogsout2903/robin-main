@@ -1,0 +1,99 @@
+# Workflows
+
+Every customer workflow tried or planned, and where it stands. One entry each; the details are in
+[`progress.md`](progress.md) (by date) and the open work in [`todo.md`](todo.md).
+
+**Status:** **works** (a live run did the whole job) · **partial** (runs, with a known gap) · **blocked** (can't
+finish until something outside the code is settled) · **specified** (in the spec, not built) · **idea** (discussed
+only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real workflows.
+
+| Workflow | Status | Sites and services | Blocking or next |
+|---|---|---|---|
+| [List properties under management](#list-properties-under-management) | partial | Apartments.com | Units not imported |
+| [Monthly utility split](#monthly-utility-split) | partial | Google Sheets, DTE | Units and split rules for 3311 Burlingame and 2277 Lawrence |
+| [Water bill split](#water-bill-split) | partial | BS&A, Apartments.com | Two posted bills need their due dates fixed by hand |
+| [Detroit water bills](#detroit-water-bills) | works | DWSD (two logins) | Rotate a breached password |
+| [Unbilled water catch-up](#unbilled-water-catch-up) | partial | DWSD, Apartments.com | Comparison done by hand; 14 bills wait on memo and due dates |
+| [Lease fill](#lease-fill) | works | Google Drive, Apartments.com, PDF | Signing boxes, then DocuSign |
+| [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases import not run; owners missing for 11 of 12 properties |
+| [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
+| [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
+| [Bookkeeping categories](#bookkeeping-categories) | specified | Stessa | Terms review, sign-in (OQ-19); milestone 8h |
+| [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
+
+## List properties under management
+- **Request:** "list the properties under management" (read only), also the onboarding import's first step.
+- **Last good result:** 3 of 3 runs read all 12 properties (2026-11-04), saved as change set `e2be01f216c6`.
+- **Gap:** each property's "Edit Listing | N Units" link counts as publish and is blocked, so units aren't read.
+  Decide: a site marker that makes it a read, or units entered by hand.
+- **Notes:** visible browser only (Akamai blocks headless); sign-in in an iframe; "Verify it's you" by email.
+
+## Monthly utility split
+- **Request:** split this month's DTE bills across units the way earlier months were split (history in a Google
+  Sheet), and record each unit's amount.
+- **Status:** built and tested one step at a time (2026-10-30 to 11-01). The split rule is a rule record.
+- **Next:** units, occupancy and split rules for 3311 Burlingame and 2277 Lawrence; review change set
+  `8b4b83da4265` (3311 Burlingame's DWSD account).
+
+## Water bill split
+- **Request:** split a property's water bill (BS&A, a public site) across its units and post the charges.
+- **Status:** ran (2026-10-31, McDougall). Fixes from it: public sites, a person's retry gets its own budget, count
+  as a formula input.
+- **Next:** fix the due dates of the two posted McDougall bills (11/08/2026) by hand.
+
+## Detroit water bills
+- **Request:** read Detroit water bills (DWSD), where accounts are split across two logins.
+- **Status:** ran (2026-11-01); led to logins per site and a `login` field on utility accounts.
+- **Next:** rotate the DWSD personal login's password (found in a data breach).
+
+## Unbilled water catch-up
+- **Request:** find the water bills never posted to the rent portal (1959 Lawrence) and post them.
+- **Status:** read both sides; the comparison and sum were done by hand (no platform operation for it).
+- **Next:** post the 14 unbilled bills ($1,143.14) once the memo and due dates are decided; general data
+  operations (filter, match, sum) are on the todo list.
+
+## Lease fill
+- **Request:** fill a lease from the template in Drive with an applicant's details from the applications tab.
+- **Status:** ran (2026-11-01).
+- **Next:** signing boxes on the template, then a DocuSign draft.
+
+## Onboarding import
+- **Request:** fill the business knowledge binder from the rent portal and utility logins, then ask for the rest.
+- **Status:** properties and the landlord company contact imported; questions asked through the onboarding view.
+- **Next:** run the leases import; owners for 11 of 12 properties; decide how a single-family property is recorded
+  (it has no unit label).
+
+## Rental certificate
+- **Request:** "fill in rental certificate for 932 Marywood and prepare a DocuSign for signatures" (Royal Oak).
+- **Last good result:** run `4c6e33c595ba` (2026-11-09) filled every field except the two driver's license numbers
+  (written by hand, BK-1.5a) and fields that don't apply.
+- **Lessons:** answers kept field by field, facts on records (BK-1.2b), form fields never left blank for want of a
+  value (PDF-1.2a).
+- **Next:** check whether the property is "St" or "Dr"; the DocuSign step (below); the run report should list the
+  fields left blank.
+
+## DocuSign draft for signatures
+- **Request:** a draft envelope for a filled document, with every signer, for a person to send (never sent by the
+  agent, DS-1.1).
+- **Status:** built against the developer sandbox, which has no past envelopes.
+- **Blocking:** the template has no signing boxes (place them in the field editor); going live needs DocuSign's
+  review, or an internal integration (OQ-17).
+- **Later:** signer-filled text tabs for ID numbers; reading past signed documents for facts.
+
+## Bookkeeping categories
+- **Request:** give each uncategorized Stessa transaction a property and a Stessa category.
+- **Status:** specified 2026-11-10 (milestone 8h). Read by CSV download, which is also the history; categories from
+  rules, records, history and then a model; a review list, then a second run writes approved rows by bulk edit.
+  Never by upload: transactions come by bank feed, so an upload would duplicate them. Mortgage payments are one
+  category.
+- **Blocking:** Stessa terms review and sign-in (OQ-19); evals first (milestone 8g).
+
+## Lead follow-up after a showing
+- **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another
+  unit, send the application link).
+- **Status:** discussed 2026-11-10. Reading fits (Tenant Turner's REST API, a key per customer); drafting and review
+  fit (review before writing, milestone 8h).
+- **Blocking:** the agent sending messages to people outside the team is P1. It needs its own spec first: fair
+  housing (approved templates, the same offer for the same question), texting consent and opt-out, who may be
+  messaged. Also: connected accounts by API key (OQ-9), and runs on a schedule (out of scope today).
+- **Decide:** whether Tenant Turner's own feedback follow-up is enough; if not, start with drafts a person sends.
