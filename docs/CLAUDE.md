@@ -12,7 +12,7 @@ Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09, 1
    "not supported" report. Don't build anything behind them.
 2. **Don't add anything the spec doesn't require.** No extra features, settings, screens, endpoints, or integrations.
 3. **When a requirement is ambiguous, choose the simplest reading that satisfies it,** and record the choice in `DECISIONS.md`.
-4. **Don't guess answers to the open questions in 07-evaluation-and-rollout.** Where one blocks work, add a `TODO(OQ-n)` referencing the question number and continue with the simplest placeholder.
+4. **Don't guess answers to the open questions in 07-evaluation-and-rollout-EV-OQ.** Where one blocks work, add a `TODO(OQ-n)` referencing the question number and continue with the simplest placeholder.
 
 ## Simplest acceptable implementations
 These meet the P0 requirements with the least build effort. Use them unless a requirement explicitly rules them out.
@@ -38,7 +38,7 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 | Models | Set in a single config file (NF-7) |
 
 ## Build order
-Follow the phases in 07-evaluation-and-rollout:
+Follow the phases in 07-evaluation-and-rollout-EV-OQ:
 
 1. Phase 1: the baseline eval harness.
 2. Phase 2: the core engine as a CLI script with no UI.

@@ -47,20 +47,20 @@
   per-site visible browser, per-site permissions, and navigation notes in site profiles.
 
 ## Document set
-| Doc | Contents |
-|---|---|
-| 00-overview.md | Product summary, scope, success criteria, launch task selection |
-| 01-architecture.md | Components, execution flow, model configuration, data model |
-| 02-task-execution.md | Prompt input, planning, execution, form filling, state, verification |
-| 03-credentials-and-login.md | Credential sources, handling rules, login runner |
-| 04-site-profiles.md | Per-site configuration |
-| 05-guardrails-and-autonomy.md | Agent roles, autonomy rules, guardrails, stop conditions |
-| 06-ui-and-observability.md | Screens, logging, non-functional requirements |
-| 07-evaluation-and-rollout.md | Eval set, milestones, open questions |
-| 08-user-knowledge.md | Per-user formulas, procedures, defaults, and definitions |
-| 09-channels-and-verification.md | Agent identity, communication channels, and verification challenges |
-| 10-connected-accounts-and-tools.md | Customer-authorized accounts (OAuth) and the tools capability |
-| 11-business-knowledge.md | The customer's shared business facts: properties, units, accounts, rules |
+| Doc | Contents | Requirement IDs |
+|---|---|---|
+| 00-overview.md | Product summary, scope, success criteria, launch task selection |  |
+| 01-architecture.md | Components, execution flow, model configuration, data model |  |
+| 02-task-execution-TE.md | Prompt input, planning, execution, form filling, state, verification | TE task execution |
+| 03-credentials-and-login-CR-LG.md | Credential sources, handling rules, login runner | CR credentials, LG login |
+| 04-site-profiles-SP.md | Per-site configuration | SP site profiles |
+| 05-guardrails-and-autonomy-GA.md | Agent roles, autonomy rules, guardrails, stop conditions | GA guardrails and autonomy |
+| 06-ui-and-observability-UO-NF.md | Screens, logging, non-functional requirements | UO UI and observability, NF non-functional |
+| 07-evaluation-and-rollout-EV-OQ.md | Eval set, milestones, open questions | EV evaluation, OQ open questions |
+| 08-user-knowledge-UK.md | Per-user formulas, procedures, defaults, and definitions | UK user knowledge |
+| 09-channels-and-verification-CH-CV-SM-VF.md | Agent identity, communication channels, and verification challenges | CH channels, CV conversation, SM SMS, VF verification |
+| 10-connected-accounts-and-tools-CA-TL-DS-DR-PDF-CSV-CL-FS.md | Customer-authorized accounts (OAuth) and the tools capability | CA connected accounts, TL tools, DS DocuSign, DR Google Drive, PDF PDF tools, CSV CSV files, CL classify, FS file store |
+| 11-business-knowledge-BK.md | The customer's shared business facts: properties, units, accounts, rules | BK business knowledge |
 
 ## Product summary
 A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on

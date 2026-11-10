@@ -1,7 +1,7 @@
 # Decisions
 
 Choices made where the spec (in `docs/`) was ambiguous or blocked, per CLAUDE.md scope rule 3. Open questions
-from 07-evaluation-and-rollout are not answered here. They're marked `TODO(OQ-n)` in the code, with the simplest
+from 07-evaluation-and-rollout-EV-OQ are not answered here. They're marked `TODO(OQ-n)` in the code, with the simplest
 placeholder.
 
 ## Process

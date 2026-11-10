@@ -23,7 +23,7 @@ sites may email it a code at sign-in.
 - New: `bta/mailbox.py`, `mfa_type: email_code` in site profiles, `bta mailbox connect | check`.
 - Each site picks its inbox (`email_code_mailbox`): the sandbox's Billing now emails a code to a fake inbox
   (http://127.0.0.1:8001/__sandbox/mailbox); real sites use Gmail.
-- Spec updated: LG-1.4a added and LG-1.6 relaxed in `docs/03-credentials-and-login.md`.
+- Spec updated: LG-1.4a added and LG-1.6 relaxed in `docs/03-credentials-and-login-CR-LG.md`.
 
 **Apartments.com Rental Manager (OQ-1 trial).** Task: list the properties under management (read-only).
 - Probe (no sign-in): `curl` and headless Chromium get Akamai "Access Denied"; a visible browser loads. Site
