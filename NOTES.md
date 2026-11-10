@@ -219,6 +219,17 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - Prompts moved out of the code into `bta/prompts/`, one file each with a README (model slot, caller, requirements).
   Four prompts had property examples; they now use the general platform copy's neutral wording.
 
+## 2026-11-10: Bookkeeping categories in Stessa (specified)
+
+- Next workflow: give each Stessa transaction a property and category. Stessa has no public API; its CSV upload
+  only adds transactions, and ours come by bank feed, so writing is by bulk edit. The CSV download holds categories
+  and properties, so it's both the input and the history.
+- Specified milestone 8h: CSV downloads and `read_rows` (FS-1.5, CSV-1), a local `classify` service with
+  rules → records → history → model stages (CL-1), label rules and corrections as rule drafts (BK-1.6a, BK-5.8),
+  review before writing as two runs (TE-2.13), group edits (TE-4.8), earned autonomy per rule (GA-1.11), eval cases
+  (EV-2g), open question OQ-19 (terms, sign-in, review expiry, autonomy).
+- Mortgage payments are one category ("Mortgage & Payments"), never split.
+
 ## 2026-11-10: Planning in stages and evals (specified)
 
 - The planner does too much in one prompt: each new kind- or service-specific rule makes every task's prompt
@@ -333,6 +344,16 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       questions and partial replanning (TE-2.12b). Move the PDF rules out of `planner.md` into the tool detailer
       and `config/services/pdf.yaml`. Done when it beats the single planner's baseline.
 - [ ] Port to browser-task-agent once built.
+
+**Bookkeeping categories, Stessa (milestone 8h)**
+- [ ] Stessa terms review and sign-in (OQ-19); a site profile with the transactions page, the uncategorized filter,
+      the export link and bulk edit as site markers (from a read-only headed run).
+- [ ] The pack: label sets (properties; Stessa categories from the master list or the history) and a label rule
+      collection (BK-1.6a).
+- [ ] Build: CSV in the file store and `read_rows`, `classify_rows`, review lists and follow-up runs, group edits,
+      earned autonomy. Account-number masking in logs becomes required (CSV-1.2).
+- [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
+- [ ] Setup run: download the categorized history, review the proposed label rules.
 
 **DocuSign (with OQ-17)**
 - [ ] Sandbox test of the recovery loop: a draft from the Formal Lease template with made-up values, sent and signed

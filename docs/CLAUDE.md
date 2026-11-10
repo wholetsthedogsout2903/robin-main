@@ -49,6 +49,7 @@ Follow the phases in 07-evaluation-and-rollout:
 7. Phase 8: business knowledge (doc 11), before the utility split's later steps.
 8. Phases 8a to 8c: the knowledge agent and industry pack, breakdown and recovery, PDF tools.
 9. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
+10. Phase 8h: labeling rows (CSV, classify, review before writing, group edits); first workflow Stessa categories.
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 

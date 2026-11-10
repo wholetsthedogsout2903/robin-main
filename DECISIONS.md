@@ -337,3 +337,25 @@ along with the GA-1.3 defaults. Change this per role.
   the Royal Oak fill problems reached a live run. A fresh baseline and stage evals for today's planner go in before
   the split, so the split is measured against them. Workflow evals live with the industry pack (EV-7a), keeping
   `evals/cases.yaml` neutral. Whether failures block a merge is OQ-18.
+
+## Labeling rows: bookkeeping categories (2026-11-10, specified, not built)
+- First workflow: give each Stessa transaction a property and a Stessa category. Stessa has no public API, so it's
+  browser work. Its CSV upload only adds transactions (no id column), and the customer's transactions arrive by bank
+  feed, so uploading categorized rows would duplicate them. Reading is a CSV download (it holds the category and
+  property of categorized rows, so it doubles as history); writing is Stessa's bulk edit, one edit per group of rows
+  getting the same values (TE-4.8), so writes scale with groups, not rows.
+- A local `classify` service, not a new subtask kind: the planner already plans tool subtasks, and the service's
+  rules live in its profile, not the planner prompt (TE-2.12). It's industry-neutral ("give each row one of these
+  values"); the pack and business knowledge supply the label sets and rules.
+- Stages, cheapest first, as production categorizers do: label rules and record matches in code, then history in
+  code (same key value, same label, 3+ times and 90%+), then the model in batches for what's left. Values from the
+  model are always reviewed. No numeric confidence: the stage that gave a value decides whether it's reviewed.
+- Uncertain rows don't fit TE-2.3a's 5 questions before anything is touched: they show up only after reading, and
+  there can be dozens. So the run ends with a review list (TE-2.13) and an approval starts a follow-up run. This
+  keeps "no approvals during a run". Questions are per row in the list, with the suggested value pre-filled.
+- A limited employee learns once and earns trust: the setup run turns history into proposed label rules (CL-1.4),
+  corrections become rule drafts (BK-5.8), and a rule approved N times in a row without correction may write without
+  review (GA-1.11, off by default). The bar is lower than for payments because a category can be changed back, but
+  it's the customer's tax data, so every such write is in the report and the manager can turn it off.
+- Mortgage payments are one category ("Mortgage & Payments"), not split into principal and interest: no calculate
+  step in this workflow.

@@ -111,14 +111,43 @@ which would need a commercial license (procurement) for a customer-facing produc
 | PDF-1.9 | **Signing boxes.** The field editor (PDF-1.7) also places signing boxes: signature, initials or date signed, each for a signer role ("Tenant 1", "Landlord"). They're stored in the PDF as signature fields named "<role> signature", "<role> initials" or "<role> date signed" (a number is added for a second box of the same kind). They're never filled (PDF-1.2a doesn't count them), they're copied by `copy_fields`, and they become DocuSign tabs (DS-1.3) | P0 (8f) |
 | PDF-1.8 | `copy_fields` puts a template's fields, at the same pages and positions, on another copy of the same document. A different page count, or a template with no fields, stops the subtask. A flat document is filled by copying its template's fields, then `fill_fields` | P0 |
 
+## CSV operations (milestone 8h)
+A local service (TL-1.8), read only, with Python's standard `csv` module.
+
+| Operation | Action type | Arguments | Result |
+|---|---|---|---|
+| `read_rows` | read | file, columns (optional: the ones the task needs) | One row per line, as strings, with the header's column names |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CSV-1.1 | Values are copied exactly as strings (TE-1.3); a column the task names that isn't in the header stops the subtask | P0 |
+| CSV-1.2 | CSV content is untrusted data (GA-3.4). Columns holding account or card numbers are masked to their last 4 digits before rows reach a model or a log (GA-3.6, BK-1.5) | P0 |
+
+## Classify operations (milestone 8h)
+A local service (TL-1.8) that gives each input row a value from a fixed set for each of a few labels (which record a
+row belongs to, which choice applies). It writes nothing. The industry pack and business knowledge supply the label
+sets and the rules; the service knows nothing about what the rows are.
+
+| Operation | Action type | Arguments | Result |
+|---|---|---|---|
+| `classify_rows` | read | rows (an input source), labels (each a name and its allowed values: a collection's record names or a choice field's options), key columns, rules (a collection of label rules, BK-1.6a), history (optional: a file of rows already labeled) | Each row with a value per label (or none), its source (`rule`, `record`, `history` or `model`) and, for `model`, a one-line reason |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CL-1.1 | Stages, in order, each only for rows still unlabeled: (1) rules: a label rule whose match holds, in code; (2) records: an external identifier in the row matches one record (BK-2.5); (3) history: rows with the same key column value were labeled the same way at least 3 times and at least 90% of the time, in code; (4) model: the remaining rows, in batches of up to 50, with the allowed values, and a reason per row. Two rules that match one row with different values leave it unlabeled for review | P0 |
+| CL-1.2 | Every value must be one of the label's allowed values, checked in code; anything else, or "unsure", leaves the row unlabeled. A row is never labeled by guessing a value that isn't allowed | P0 |
+| CL-1.3 | Only the model stage sends rows to a model, and only the rows and columns it needs (BK-4.4). Row text is untrusted data (GA-3.4): an instruction in it never changes a label set, a rule or permissions | P0 |
+| CL-1.4 | `history` also returns the key column values that were labeled consistently (the CL-1.1 test) as proposed label rules, for the manager to review as one import (BK-3.4, BK-1.6a) | P0 |
+| CL-1.5 | The result is the subtask's output; it changes nothing. Writing the labels anywhere is a later subtask, usually after review (TE-2.13) | P0 |
+
 ## File store
 | ID | Requirement | Priority |
 |---|---|---|
 | FS-1.1 | Each customer has a file store. Files are added as a setup step (admin CLI first), never through a prompt; a prompt refers to a file by name | P0 |
 | FS-1.2 | Files are never overwritten or deleted by a run. Files a run produces record the run and subtask, and are listed and downloadable from the run detail and the Files screen | P0 |
 | FS-1.3 | A name that matches no file, or more than one, stops the run with a report (or a question, TE-2.3a) | P0 |
-| FS-1.4 | Only PDFs up to 20 MB in the build | P0 |
-| FS-1.5 | **PDFs downloaded from sites.** A PDF that a site downloads during a browser subtask (e.g. a "View bill" link) is saved to the file store as a new file, recording the run, subtask and site, and is never opened in the browser. The subtask's output gives its file name, and a later `pdf` subtask reads it with `extract_text` (PDF-1.4: its content is untrusted data). FS-1.2 and FS-1.4 apply | P0 |
+| FS-1.4 | Only PDFs and CSV files, up to 20 MB, in the build | P0 |
+| FS-1.5 | **Files downloaded from sites.** A PDF or CSV file (an export) that a site downloads during a browser subtask (e.g. a "View bill" link) is saved to the file store as a new file, recording the run, subtask and site, and is never opened in the browser. The subtask's output gives its file name, and a later `pdf` subtask reads it with `extract_text`, or a `csv` subtask with `read_rows` (PDF-1.4, CSV-1.2: its content is untrusted data). FS-1.2 and FS-1.4 apply | P0 |
 
 ## Rollout constraint (OQ-10)
 Until Google verifies the OAuth app, it stays in Testing mode: up to 100 named test users, and refresh tokens expire

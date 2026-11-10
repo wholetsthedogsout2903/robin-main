@@ -103,6 +103,7 @@ code, not by a model's guess.
 | BK-1.5 | Records are scanned like knowledge entries (UK-1.5): passwords, tokens, card numbers, SINs and SSNs are rejected. Account numbers are allowed but shown masked (last 4) in screens, logs and reports | P0 |
 | BK-1.5a | Facts about people are limited to names, roles, contact details and lease terms (OQ-12). A value that looks like a government ID, a bank or card account number, or a date of birth is rejected in any field of a Contact or Lease, and in Notes | P0 |
 | BK-1.6 | Rule records hold formulas in the same structured form as doc 08 (inputs, expression, rounding), with a worked example and a test before saving | P0 |
+| BK-1.6a | **Label rules.** A collection can hold label rules for `classify_rows` (CL-1.1): a match (a column, and the text it equals or contains, ignoring case) and the value it assigns per label (e.g. a record's name and a choice). Values are checked against the label sets on save (BK-1.2). Label rules come from the manager, from history (CL-1.4) and from review corrections (BK-5.8) | P0 (8h) |
 | BK-1.7 | A collection can be linked to a source of truth (a sheet range, a site page) and refreshed by a run on request; the refresh produces proposals (BK-3.2), never direct edits | P1 |
 | BK-1.8 | Records unused or unverified for a set period are flagged for review | P1 |
 
@@ -144,6 +145,7 @@ code, not by a model's guess.
 | BK-5.4 | Applying creates a new version of each record (BK-1.4). An applied change set can be undone by the manager, which restores the previous versions as new versions | P0 |
 | BK-5.5 | The knowledge agent can read sources (a sheet range, a PDF's text) to draft changes. Facts from a source always wait for the manager's review, even when the manager asked | P0 |
 | BK-5.6 | The knowledge agent never touches sites, and never acts on what a record says; it only maintains records. Text in a source or request that tries to grant actions is ignored and flagged (BK-4.3) | P0 |
+| BK-5.8 | **Corrections become rules.** When the manager corrects a row in a review (TE-2.13), the knowledge agent drafts a label rule change (a new rule, or an edit of the rule that gave the wrong value) for the manager to apply or drop. The corrected row itself is written as corrected either way | P0 (8h) |
 | BK-5.7 | A task agent hands a change to the knowledge agent directly (delegation) | P1 (interface) |
 
 ### Onboarding
