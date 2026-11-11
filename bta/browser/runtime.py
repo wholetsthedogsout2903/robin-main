@@ -8,6 +8,8 @@ import asyncio
 import base64
 import hashlib
 import json
+import shutil
+import tempfile
 from pathlib import Path
 
 from bta.engine import llm  # noqa: F401  (sets Browser Use telemetry env vars before import)
@@ -178,11 +180,16 @@ class Runtime:
         profile_dir = settings().data_path / "browser" / agent_profile_ref
         profile_dir.mkdir(parents=True, exist_ok=True)
         _disable_password_manager(profile_dir)
+        # FS-1.5: files a site downloads land here, then go to the file store; a PDF is downloaded, never opened
+        self.downloads_dir = Path(tempfile.mkdtemp(prefix="downloads-", dir=settings().data_path / "browser"))
         self.session = BrowserSession(browser_profile=BrowserProfile(
             headless=settings().browser.get("headless", True) if headless is None else headless,
             user_data_dir=str(profile_dir),
             allowed_domains=allowed_domains,  # GA-3.1, enforced by Browser Use as well as by our guard
             keep_alive=True,
+            accept_downloads=True,
+            downloads_path=str(self.downloads_dir),
+            auto_download_pdfs=True,
             args=["--disable-features=PasswordLeakDetection,PasswordManagerOnboarding"],
         ))
 
@@ -200,6 +207,20 @@ class Runtime:
             await self.session.kill()
         except Exception:
             pass
+        shutil.rmtree(self.downloads_dir, ignore_errors=True)
+
+    def downloads(self) -> set[str]:
+        return {p.name for p in self.downloads_dir.iterdir() if p.is_file()}
+
+    async def new_downloads(self, before: set[str], wait_seconds: float = 30) -> list[Path]:
+        """FS-1.5: files downloaded since `before`, once Chromium has finished writing them."""
+        await asyncio.sleep(1)
+        for _ in range(int(wait_seconds * 2)):
+            if not any(n.endswith((".crdownload", ".tmp")) for n in self.downloads() - before):
+                break
+            await asyncio.sleep(0.5)
+        return sorted(self.downloads_dir / n for n in self.downloads() - before
+                      if not n.endswith((".crdownload", ".tmp")))
 
     async def page(self):
         page = await self.session.get_current_page()

@@ -18,7 +18,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] **[spec]** An unknown control pauses and asks the manager instead of stopping; the answer becomes a site
       marker. (Conflicts with "no approvals during a run": decide first.)
 - [ ] Verify a download by checking the saved file (name, rows, the right unit), not a screenshot.
-- [ ] Mask account numbers in run logs, step outputs and screenshots (BK-1.5 covers records only).
+- [ ] Mask account numbers in run logs, step outputs and screenshots (BK-1.5 covers records only). Includes
+      CSV-1.2 (rows read from a CSV file), relaxed for now (2026-11-10): Stessa transaction descriptions hold
+      payment references and card endings. Required before any customer use.
 - [ ] Remove the false knowledge-conflict noise ("Unit 1" vs "single family" property type).
 
 **Ownership and permissions (with OQ-14)**
@@ -100,12 +102,17 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Port to browser-task-agent once built.
 
 **Bookkeeping categories, Stessa (milestone 8h)**
-- [ ] Stessa terms review and sign-in (OQ-19); a site profile with the transactions page, the uncategorized filter,
+- [x] Stessa terms read (2026-11-10): no automated-access clause; own collaborator login, never a shared password.
+- [ ] Invite the agent as an Editor collaborator; `bta creds set stessa`. Then a site profile with the transactions page, the uncategorized filter,
       the export link and bulk edit as site markers (from a read-only headed run).
 - [ ] The pack: label sets (properties; Stessa categories from the master list or the history) and a label rule
       collection (BK-1.6a).
 - [ ] Build: CSV in the file store and `read_rows`, `classify_rows`, review lists and follow-up runs, group edits,
       earned autonomy. Account-number masking in logs becomes required (CSV-1.2).
+- [x] Downloads to the file store (FS-1.5, PDF and CSV) and `csv.read_rows` (CSV-1.1); Export CSV is a read.
+- [ ] Live: download the uncategorized transactions and read them (check the row count and columns only).
+- [ ] Personal transactions: a label value for them, and removal (Trash) after review. Needs `delete` allowed on
+      Stessa for that one control (GA-1.3, changes_need_markers) [spec].
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
 - [ ] Setup run: download the categorized history, review the proposed label rules.
 

@@ -856,7 +856,8 @@ def _task_text(s: SubtaskPlan, row: dict | None, entries: list[dict], recs: list
 async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], entries: list[dict],
                   recs: list[tuple[dict, str]], checkpoint: dict):
     site = ctx.profiles[s.site_id]
-    model = output_model(s.output_fields) if s.output_fields else None
+    agent_fields = [f for f in s.output_fields if f.name != "file"]  # FS-1.5: code fills in a downloaded file's name
+    model = output_model(agent_fields) if agent_fields else None
     retries = settings().thresholds["reversible_retries"]
     iterations = rows_in if s.input_source else [None]  # TE-3.6: one row per iteration
     outputs, evidence = [], []
@@ -873,9 +874,16 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
             before = len(ctx.flags.get("irreversible", []))
             task = _task_text(s, row, entries, recs, site)
             _record_instruction(ctx, idx, task)
+            seen = ctx.runtime.downloads()
             rows, final = await run_agent(ctx, guard, task, model)
+            saved = await _save_downloads(ctx, idx, site, seen)
+            if saved:
+                rows = [{**r, "file": saved[0]} for r in rows] if rows and len(saved) == 1 \
+                    else rows + [{"file": name} for name in saved]
             schema_errors = validate_rows(rows, s.output_fields)
             claim = (f"Executor reported: {final[:800]}\nExtracted rows: {json.dumps(rows)[:12000]}"
+                     + (f"\nFiles the site downloaded, saved to the file store by code: {', '.join(saved)}"
+                        if saved else "")
                      + "".join(f"\nWhat the executor's extract returned (its reading, unverified):\n{r[:8000]}"
                                for r in guard.extracted[-2:]))
             verdict = await verify(ctx, idx, s.success_criteria, claim,  # TE-6.1
@@ -893,6 +901,22 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
         outputs.extend(rows)
         evidence.append(verdict.evidence)
     return outputs, {"passed": True, "evidence": evidence}
+
+
+async def _save_downloads(ctx: RunContext, idx: int, site, seen: set[str]) -> list[str]:
+    """FS-1.5: a PDF or CSV file a site downloaded during the subtask becomes a new file in the store, recording the
+    run, subtask and site. Other kinds are left out (FS-1.4)."""
+    saved = []
+    for path in await ctx.runtime.new_downloads(seen):
+        try:
+            f = files.save_output(ctx.agent.customer_id, path.name, path.read_bytes(), ctx.run_id, idx,
+                                  {"kind": "downloaded", "site": site.id})
+        except files.FileError as e:
+            ctx.emit(idx, "download", f"Left out a downloaded file ({path.suffix or 'no extension'}): {e}")
+            continue
+        saved.append(f["name"])
+        ctx.emit(idx, "download", f"Saved the downloaded file {f['name']} to the file store ({f['size']} bytes)")
+    return saved
 
 
 async def _open_form(ctx: RunContext, idx: int, s: SubtaskPlan, site, checkpoint: dict, entries: list[dict],
@@ -1033,7 +1057,7 @@ def _result_rows(operation: str, result: dict) -> list[dict]:
             return []
         headers = [safe_field_name(str(h)) or f"column_{i + 1}" for i, h in enumerate(values[0])]
         return [dict(zip(headers, [str(c) for c in r] + [""] * (len(headers) - len(r)))) for r in values[1:]]
-    for key in ("records", "fields", "pages"):
+    for key in ("records", "fields", "pages", "rows"):
         if isinstance(result.get(key), list):
             return result[key]
     return [result]

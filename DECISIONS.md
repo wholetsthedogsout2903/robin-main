@@ -359,3 +359,15 @@ along with the GA-1.3 defaults. Change this per role.
   it's the customer's tax data, so every such write is in the report and the manager can turn it off.
 - Mortgage payments are one category ("Mortgage & Payments"), not split into principal and interest: no calculate
   step in this workflow.
+
+## Stessa, first steps: downloads and CSV (2026-11-10)
+- Reading Stessa's list through the browser hit the 600k token ceiling on page 3 of the Uncategorized filter (run
+  `2e3923988b0e`, ~200k tokens a page). Reading goes through its Export CSV instead: FS-1.5 is built for PDFs and CSV
+  files (a browse step's downloads go to the file store by code, the step's output gives the name in "file"), and
+  the local `csv` service reads them (`read_rows`, CSV-1.1). The browser agent never opens a downloaded file.
+- CSV-1.2's masking of account and card numbers is relaxed for now, at the product owner's call: transaction
+  descriptions (payment references, card endings) reach run logs and the model as they are. It stays a todo with
+  the existing run-log masking item, and is required before any customer use.
+- Personal transactions (from linked personal cards) don't belong to any property and are removed in Stessa, not
+  categorized. Removing is a `delete` (Trash), forbidden by default (GA-1.3), so milestone 8h needs it allowed on
+  Stessa for that control only (changes_need_markers), and only for rows the manager approved as personal.

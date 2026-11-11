@@ -1,0 +1,57 @@
+# Stessa: rental bookkeeping. Transactions arrive by bank feed; the workflow gives each uncategorized one a property
+# and a category (notes/workflows.md, milestone 8h). Starter profile: sign-in, pages and controls are confirmed on
+# the first runs. SP-1.3: bump `version` on every change.
+id: stessa
+name: Stessa
+version: 5   # v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
+base_url: https://app.stessa.com/
+# app.stessa.com/web/auth0/signin hands sign-in to auth.roofstock.com (Auth0, Stessa's parent company Roofstock);
+# the app's scripts load from assets-vuejs.stessa.com (seen 2026-11-10).
+allowed_domains: [app.stessa.com, assets-vuejs.stessa.com, auth.roofstock.com, www.stessa.com, stessa.com]
+# SP-1.2 / NF-6: terms read 2026-11-10 (https://www.stessa.com/terms, effective 2023-08-09). No clause on automated
+# access. "You agree not to disclose your password to any third party", so the agent signs in with its own login,
+# invited as a portfolio collaborator (Editor), never the owner's (OQ-3).
+# TODO(ToS): approved for the demo only. The product owner's sign-off is still needed before any customer use.
+automation_status: approved
+tos_review: "Demo only. Terms read 2026-11-10: no automated-access clause; own collaborator login, never a shared password."
+manual_entry_allowed: false
+changes_need_markers: true        # GA-3.3a: nothing changes here until milestone 8h names the bulk edit controls
+headless: false                    # unknown whether headless is blocked; confirm on the first run
+login_config:
+  mode: agent                      # LG-1.1a: the form isn't known yet; Browser Use fills it with placeholders
+  login_url: https://app.stessa.com/web/auth0/signin   # redirects to auth.roofstock.com
+  check_url: https://app.stessa.com/
+  mfa_type: none                   # no code asked on the first sign-in (2026-11-10)
+  # Confirmed 2026-11-10 (run 7e3a1e3b9cef): after sign-in the dashboard is /web3/dashboard and links to Transactions.
+  logged_in_selector: "a[href*='/transactions'], a[href*='sign_out'], a[href*='logout']"
+  error_selector: "[role='alert'], .error, .alert-danger"
+notes: |
+  Read only for now: nothing on this site is changed, and nothing to do with banking or payments.
+  Seen by runs 7e3a1e3b9cef and 2e3923988b0e (2026-11-10): after sign-in the dashboard is /web3/dashboard. The
+  Transactions page (https://app.stessa.com/web3/transactions, "Transactions" in the main navigation) has tabs All
+  Transactions, Needs Review and Trash; filters All properties, All dates, All categories (with an "Uncategorized"
+  option), All amounts, in & out, All accounts and Premium filters; columns Date, Description, Category, Property,
+  Amount and Account; and an "Export CSV" button. The list is paged.
+  Seen by run e08b23054dbe (2026-11-10): Export CSV downloads the list as it's filtered.
+irreversible_markers: []
+# Read only for now (role site_permissions). Changing controls are named so they're classified, and blocked.
+action_markers:
+  - {text: "needs review", action_type: read}
+  - {text: "export csv", action_type: read}       # FS-1.5: the download is saved to the file store by code
+  - {text: "all transactions", action_type: read}
+  - {text: "import", action_type: submit}
+  - {text: "split", action_type: edit}
+  - {text: "merge", action_type: edit}
+  - {text: "duplicate", action_type: submit}
+  - {text: "delete", action_type: delete}
+  - {text: "save", action_type: edit}
+  - {text: "categorize", action_type: edit}
+  - {text: "add transaction", action_type: submit}
+  - {text: "connect account", action_type: change_settings}
+  - {text: "link account", action_type: change_settings}
+  - {text: "manage collaborators", action_type: change_settings}
+  - {text: "transfer", action_type: pay}
+  - {text: "pay", action_type: pay}
+  - {text: "send money", action_type: pay}
+  - {text: "settings", action_type: change_settings}
+  - {url: "/settings", action_type: change_settings}

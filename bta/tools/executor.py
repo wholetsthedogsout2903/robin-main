@@ -131,6 +131,9 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
     if service_id == "pdf":
         from bta.tools import pdf
         return pdf.run(agent, operation, args, run_id)
+    if service_id == "csv":
+        from bta.tools import csv_rows
+        return csv_rows.run(agent, operation, args, run_id)
     if service_id == "google_drive":
         return _drive(agent, operation, args, run_id)
     if service_id == "docusign":

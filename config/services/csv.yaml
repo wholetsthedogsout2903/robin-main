@@ -1,0 +1,18 @@
+# SP-1.6 / TL-1.8: CSV files (doc 10), a local service on the customer's file store. Read only. Bump `version` on
+# every change.
+id: csv
+name: CSV
+version: 1   # v1: read_rows
+provider: local
+automation_status: approved        # Python's standard csv module; runs in-process
+notes: |
+  Files are referred to by their name in the file store. A CSV file usually comes from a site's export: a browse
+  subtask that clicks the site's download control outputs one row with the saved file's name in "file" (list "file"
+  in its output_fields); a later read_rows subtask uses it as {{subtask:<i>.file}}. read_rows outputs one row per
+  line of the file, keyed by the header's column names in lower case with underscores ("Payee Name" -> payee_name).
+operations:
+  read_rows:
+    action_type: read
+    args:
+      file: "file name in the file store"
+      columns: "comma-separated column names to keep, as in the file's header; empty for all; optional"

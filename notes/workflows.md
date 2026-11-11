@@ -18,7 +18,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases import not run; owners missing for 11 of 12 properties |
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
-| [Bookkeeping categories](#bookkeeping-categories) | specified | Stessa | Terms review, sign-in (OQ-19); milestone 8h |
+| [Bookkeeping categories](#bookkeeping-categories) | specified | Stessa | Signs in and reads; confirm bulk edit, then build 8h |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -86,7 +86,19 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
   rules, records, history and then a model; a review list, then a second run writes approved rows by bulk edit.
   Never by upload: transactions come by bank feed, so an upload would duplicate them. Mortgage payments are one
   category.
-- **Blocking:** Stessa terms review and sign-in (OQ-19); evals first (milestone 8g).
+- **Terms (read 2026-11-10):** no clause on automated access; "You agree not to disclose your password to any third
+  party". So the agent gets its own login: the owner invites the agent's email as a portfolio collaborator with
+  Editor access (Manager isn't needed). Product owner's sign-off still needed before customer use.
+- **Done:** starter site profile `config/sites/stessa.yaml` (v1), allowed read only in the role.
+- **First run (2026-11-10, `7e3a1e3b9cef`, read only):** the agent signs in with its own login (Auth0 on
+  auth.roofstock.com, no code asked) and reads the Transactions page: a Needs Review tab, an Uncategorized category
+  filter, columns Date, Description, Category, Property, Amount, Account, and Export CSV. Profile v3.
+- **Reading (2026-11-10):** through the browser it hit the token ceiling on page 3 of the Uncategorized list (run
+  `2e3923988b0e`). Built: downloads go to the file store, and `csv.read_rows` reads them. Masking of numbers in
+  descriptions is relaxed for now (todo).
+- **Personal transactions** from linked personal cards are removed (Trash), not categorized.
+- **Next:** a live run that downloads and reads the uncategorized transactions; confirm what bulk edit offers;
+  then `classify_rows` and the review list.
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another
