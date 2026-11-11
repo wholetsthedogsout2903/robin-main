@@ -209,18 +209,21 @@ class Runtime:
             pass
         shutil.rmtree(self.downloads_dir, ignore_errors=True)
 
-    def downloads(self) -> set[str]:
-        return {p.name for p in self.downloads_dir.iterdir() if p.is_file()}
+    def downloads(self) -> set[tuple[str, int, int]]:
+        """Each file in the downloads folder with its size and time: a second download under the same name is new."""
+        return {(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in self.downloads_dir.iterdir() if p.is_file()}
 
-    async def new_downloads(self, before: set[str], wait_seconds: float = 30) -> list[Path]:
-        """FS-1.5: files downloaded since `before`, once Chromium has finished writing them."""
+    async def new_downloads(self, before: set, wait_seconds: float = 60, expected: bool = False) -> list[Path]:
+        """FS-1.5: files downloaded since `before`, once Chromium has finished writing them. When a file is expected,
+        wait for it to appear too: a site may take a while to prepare a large export."""
+        partial = (".crdownload", ".tmp")
         await asyncio.sleep(1)
         for _ in range(int(wait_seconds * 2)):
-            if not any(n.endswith((".crdownload", ".tmp")) for n in self.downloads() - before):
+            new = self.downloads() - before
+            if (new or not expected) and not any(n.endswith(partial) for n, _, _ in new):
                 break
             await asyncio.sleep(0.5)
-        return sorted(self.downloads_dir / n for n in self.downloads() - before
-                      if not n.endswith((".crdownload", ".tmp")))
+        return sorted({self.downloads_dir / n for n, _, _ in self.downloads() - before if not n.endswith(partial)})
 
     async def page(self):
         page = await self.session.get_current_page()

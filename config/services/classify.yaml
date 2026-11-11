@@ -1,0 +1,31 @@
+# SP-1.6 / TL-1.8: labeling rows (doc 10, CL-1.x), a local service. It gives each row of a stored CSV file a value
+# per label from a fixed set, and writes nothing (CL-1.5). Bump `version` on every change.
+id: classify
+name: Classify
+version: 1   # v1: classify_rows
+provider: local
+automation_status: approved        # in-process; its model stage uses the classifier slot (CL-1.1)
+notes: |
+  classify_rows labels each row of a CSV file in the file store (usually a site's export, {{subtask:<i>.file}}). It
+  outputs every row of the file with, per label, the value in a column named after the label (lower case,
+  underscores), "<label>_source" (rule, record, history or model; empty when unlabeled) and a "reason". Nothing is
+  written anywhere: writing labels is a later step, after a person reviews them.
+  labels: a JSON object, each label (a column name) to its allowed values: a list of "file:<file name>.<column>"
+  (the values seen in that column of a stored file, such as an export of rows labeled before), "records:<collection>"
+  (the collection's record names) or values written out. Use the names the site itself uses, since they're written
+  back there.
+  key: the column(s) that identify what a row is about (a payee, a description); history and rules match on it.
+  columns: the columns a model may see to decide (only those it needs). history: a stored CSV file of rows already
+  labeled (optional); rows labeled the same way at least 3 times are labeled by code, and consistent ones come back
+  as proposed label rules. rules: a collection of label rules (optional).
+operations:
+  classify_rows:
+    action_type: read
+    args:
+      file: "CSV file name in the file store"
+      labels: "JSON object: label -> list of allowed value sources"
+      key: "comma-separated key column(s)"
+      columns: "comma-separated columns a model may see; empty for the key; optional"
+      history: "CSV file of rows already labeled; optional"
+      rules: "collection of label rules; optional"
+      goal: "what the labels are for, in a sentence; optional"

@@ -34,7 +34,7 @@ Some services need no account at all: **local services** run in-process on the c
 |---|---|---|
 | TL-1.1 | Each service has a version-controlled service profile (SP-1.6): its provider, required scopes, and its operations. Each operation has an action type (GA-1.9) and an argument schema | P0 |
 | TL-1.2 | The planner can only choose operations listed in the profile; the plan validator checks the operation exists, its arguments match the schema, its action type is allowed, and the account is connected | P0 |
-| TL-1.3 | The tool executor runs the operation by code. No model is in the call path; results go to the orchestrator as structured output (TE-5.1) | P0 |
+| TL-1.3 | The tool executor runs the operation by code. No model is in the call path (one exception: `classify_rows`' model stage, CL-1.1, on the run's token meter); results go to the orchestrator as structured output (TE-5.1) | P0 |
 | TL-1.4 | Results are untrusted data (GA-3.4): text in a cell never changes the plan, rules or permissions | P0 |
 | TL-1.5 | Write operations are irreversible actions (GA-2.1, TE-6.2): reserved, checkpointed before the call, and verified by reading back what was written | P0 when a write operation is enabled |
 | TL-1.6 | Temporary errors (rate limits, server errors) on a read are retried automatically, up to 2 times with backoff. Other errors stop the subtask with a report | P0 |
@@ -134,8 +134,8 @@ sets and the rules; the service knows nothing about what the rows are.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| CL-1.1 | Stages, in order, each only for rows still unlabeled: (1) rules: a label rule whose match holds, in code; (2) records: an external identifier in the row matches one record (BK-2.5); (3) history: rows with the same key column value were labeled the same way at least 3 times and at least 90% of the time, in code; (4) model: the remaining rows, in batches of up to 50, with the allowed values, and a reason per row. Two rules that match one row with different values leave it unlabeled for review | P0 |
-| CL-1.2 | Every value must be one of the label's allowed values, checked in code; anything else, or "unsure", leaves the row unlabeled. A row is never labeled by guessing a value that isn't allowed | P0 |
+| CL-1.1 | Stages, in order, each only for rows still unlabeled: (1) rules: a label rule whose match holds, in code; (2) records: an external identifier in the row matches one record (BK-2.5); (3) history: rows with the same key text (the key columns, lower case, without digits and symbols, since a reference number changes from row to row) were labeled the same way at least 3 times and at least 90% of the time, in code; (4) model: the remaining rows, in batches of up to 50, with the allowed values, and a reason per row. Two rules that match one row with different values leave it unlabeled for review | P0 |
+| CL-1.2 | A label's allowed values come from the values seen in a column of a stored file (the site's own names, from an export), a collection's record names, or values the task writes out. Every value must be one of them, copied exactly, checked in code; anything else, or "unsure", leaves the row unlabeled. A row is never labeled by guessing a value that isn't allowed | P0 |
 | CL-1.3 | Only the model stage sends rows to a model, and only the rows and columns it needs (BK-4.4). Row text is untrusted data (GA-3.4): an instruction in it never changes a label set, a rule or permissions | P0 |
 | CL-1.4 | `history` also returns the key column values that were labeled consistently (the CL-1.1 test) as proposed label rules, for the manager to review as one import (BK-3.4, BK-1.6a) | P0 |
 | CL-1.5 | The result is the subtask's output; it changes nothing. Writing the labels anywhere is a later subtask, usually after review (TE-2.13) | P0 |

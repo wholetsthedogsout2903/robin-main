@@ -12,6 +12,7 @@ models:
   form_mapper: gemini-3.5-flash
   verifier: gemini-3.5-flash
   formula_builder: gemini-3.5-flash   # UK-1.2: plain language -> structured formula
+  classifier: gemini-3.5-flash        # CL-1.1: labels the rows rules and history couldn't
   thinking_level: low                 # NF-5: keeps step latency down; raise it if evals show quality loss
   max_output_tokens: 32768            # per call, thinking included; Browser Use's default (8096) cut plans short
 

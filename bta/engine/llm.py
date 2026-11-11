@@ -93,7 +93,7 @@ class MeteredChat:
 
 
 def chat(slot: str, meter: TokenMeter) -> MeteredChat:
-    """`slot` is one of: planner, executor, form_mapper, verifier, formula_builder."""
+    """`slot` is one of: planner, executor, form_mapper, verifier, formula_builder, classifier."""
     return MeteredChat(_base_client(getattr(settings().models, slot)), meter)
 
 

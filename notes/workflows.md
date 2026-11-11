@@ -97,8 +97,17 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
   `2e3923988b0e`). Built: downloads go to the file store, and `csv.read_rows` reads them. Masking of numbers in
   descriptions is relaxed for now (todo).
 - **Personal transactions** from linked personal cards are removed (Trash), not categorized.
-- **Next:** a live run that downloads and reads the uncategorized transactions; confirm what bulk edit offers;
-  then `classify_rows` and the review list.
+- **Step 2 (run `e08b23054dbe`):** export and read the 159 uncategorized transactions: 82 s, 185k tokens.
+- **Step 3 (run `5dfe34c7b353`):** the agent planned export uncategorized → export all (history) → `classify_rows`
+  by itself. Two download bugs fixed on the way (a second same-named download was missed; a large export takes
+  seconds to start). It guessed a column name before seeing the file, then fixed it itself by re-planning from the
+  error, which now names the file's columns. History: 3,445 transactions, 3,286 categorized (12 categories, 59
+  subcategories), 14 properties.
+- **Backtest** (newest 150 categorized transactions hidden, classified from older history, counted in code):
+  category 129 right, 8 wrong, 13 left for review; property 82 right, 6 wrong, 62 left for review. Helped:
+  examples chosen by similarity to each batch, and examples showing amounts (recurring payments).
+- **Next:** the review list (TE-2.13); whether Stessa's bulk edit sets the category or the subcategory; personal
+  transactions as their own value; then writing by bulk edit.
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another

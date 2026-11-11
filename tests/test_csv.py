@@ -68,12 +68,16 @@ def test_FS_1_5_a_file_a_site_downloads_is_saved_to_the_store(sandbox, seeded_cr
             seen = ctx.runtime.downloads()
             await ctx.runtime.eval("() => document.querySelector('#export').click()")
             saved = await orchestrator._save_downloads(ctx, 0, site, seen)
+            seen = ctx.runtime.downloads()  # the same export again: the browser reuses the file's name
+            await ctx.runtime.eval("() => document.querySelector('#export').click()")
+            saved += await orchestrator._save_downloads(ctx, 1, site, seen)
             return ctx, saved, await ctx.runtime.url()
         finally:
             await ctx.runtime.close()
 
     ctx, saved, url = asyncio.run(go())
-    assert saved == ["invoices.csv"] and url.endswith("/invoices")  # downloaded, never opened in the browser
+    assert saved == ["invoices.csv", "invoices (2).csv"]  # a second download under the same name is a new file
+    assert url.endswith("/invoices")                       # downloaded, never opened in the browser
     f = files.resolve(ctx.agent.customer_id, "invoices.csv")
     assert (f["run_id"], f["subtask_index"], f["origin"]) == (ctx.run_id, 0, {"kind": "downloaded", "site": "ledger"})
     rows = tools.run(ctx.agent, "csv", "read_rows", {"file": "invoices.csv"}, ctx.run_id)["rows"]

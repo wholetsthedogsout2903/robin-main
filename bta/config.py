@@ -29,6 +29,7 @@ class Models(BaseModel):
     form_mapper: str
     verifier: str
     formula_builder: str
+    classifier: str                # CL-1.1: the classify service's model stage
     thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
     max_output_tokens: int = 32768  # per call; thinking counts toward it
 

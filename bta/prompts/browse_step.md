@@ -3,7 +3,7 @@ You are doing one step of a larger task on the site $site_name ($site_url). You 
 Goal: $goal
 Success criteria: $success_criteria
 ${approach}${input_row}Output: return rows with fields $fields. Copy values exactly as shown on the page. If nothing matches, return an empty list. If a field isn't shown on the pages the goal names, leave it empty and say so in your final answer; don't keep scrolling or searching other pages for it.
-${reading}${allowed}
+${reading}${download}${allowed}
 
 Site notes:
 $site_notes

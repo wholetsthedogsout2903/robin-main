@@ -113,6 +113,12 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Live: download the uncategorized transactions and read them (check the row count and columns only).
 - [ ] Personal transactions: a label value for them, and removal (Trash) after review. Needs `delete` allowed on
       Stessa for that one control (GA-1.3, changes_need_markers) [spec].
+- [x] `classify_rows` (CL-1) and label rules in the pack (v8, BK-1.6a). Backtest on history: see workflows.md.
+- [ ] Turn the backtest (hide the newest labeled rows, classify from the older ones, count) into an eval the
+      harness runs on fake data, and a check a run can do on the customer's own history before suggesting.
+- [ ] Review list (TE-2.13) for the suggestions; category vs subcategory for Stessa's bulk edit.
+- [ ] Browser Use warns `thinking_level="low" is not supported` for gemini-3.5-flash: the setting may be ignored
+      on every model call (cost and latency). Check how its Google client maps it.
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
 - [ ] Setup run: download the categorized history, review the proposed label rules.
 

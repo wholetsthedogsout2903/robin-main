@@ -371,3 +371,18 @@ along with the GA-1.3 defaults. Change this per role.
 - Personal transactions (from linked personal cards) don't belong to any property and are removed in Stessa, not
   categorized. Removing is a `delete` (Trash), forbidden by default (GA-1.3), so milestone 8h needs it allowed on
   Stessa for that control only (changes_need_markers), and only for rows the manager approved as personal.
+
+## Labeling rows, built (2026-11-10)
+- `classify_rows` labels the rows of a stored CSV file and outputs every row with its values, each value's source
+  and a reason. It reads the file itself instead of taking rows as arguments, so a whole export goes through one
+  call (a tool's arguments hold one row's values, and GA-2.2's batch limit is for rows that each do something).
+- Allowed values come from a stored file's column (the site's own names, from its export), record names, or values
+  written out. Labels are written back to the site, so they must be the site's names, not our record names.
+- History matches on key text without digits and symbols: a payee keeps its name while its reference number changes.
+- The model stage runs from the orchestrator on the run's token meter: the one model in a tool's path (TL-1.3).
+  The model sees the label sets, up to 150 history examples (key text and labels only) and the rows' chosen
+  columns; it answers "unsure" rather than guess, and code drops anything not in the allowed set.
+- Consistent history comes back as proposed label rules, drafted with the run's proposals as one import (BK-3.4).
+- The model's history examples are picked per batch by similarity to its rows (shared words in the key text), and
+  carry the same columns the model sees (an amount): with the most common 150 examples, property was left for
+  review on 75 of 150 backtest rows; with similar examples and amounts, on 62, with 6 wrong either way.

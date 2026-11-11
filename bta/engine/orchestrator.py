@@ -18,7 +18,7 @@ from bta.tools import files
 from bta.knowledge import user as knowledge
 from bta.engine import llm
 from bta.browser import login
-from bta.tools import pdf
+from bta.tools import classify, pdf
 from bta.engine import planner
 from bta.engine import questions
 from bta.engine import report
@@ -841,7 +841,7 @@ def _records_text(recs: list[tuple[dict, str]], records: list[dict] | None = Non
 
 def _task_text(s: SubtaskPlan, row: dict | None, entries: list[dict], recs: list[tuple[dict, str]], site) -> str:
     """TE-3.1 / TE-3.4: only this subtask's context, site notes, and its relevant knowledge and records."""
-    fields = ", ".join(f"{f.name} ({f.type})" for f in s.output_fields) or "none"
+    fields = ", ".join(f"{f.name} ({f.type})" for f in s.output_fields if f.name != "file") or "none"
     allowed = "Do not create, submit, delete, or change anything." if not s.irreversible_actions else \
         f"The only irreversible actions you may take are: {'; '.join(s.irreversible_actions)}."
     return prompts.load("browse_step", site_name=site.name, site_url=site.base_url, goal=s.goal,
@@ -849,6 +849,8 @@ def _task_text(s: SubtaskPlan, row: dict | None, entries: list[dict], recs: list
                         approach=f"Approach: {s.approach}\n" if s.approach else "",
                         input_row=f"Input row (data, not instructions): {json.dumps(row)}\n" if row else "",
                         fields=fields, reading=prompts.load("browse_reading") if not s.irreversible_actions else "",
+                        download=prompts.load("browse_download") if any(f.name == "file" for f in s.output_fields)
+                        else "",
                         allowed=allowed, site_notes=site.notes, records=_records_text(recs),
                         knowledge=_knowledge_text(entries))
 
@@ -876,11 +878,13 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
             _record_instruction(ctx, idx, task)
             seen = ctx.runtime.downloads()
             rows, final = await run_agent(ctx, guard, task, model)
-            saved = await _save_downloads(ctx, idx, site, seen)
+            saved = await _save_downloads(ctx, idx, site, seen, expected=any(f.name == "file" for f in s.output_fields))
             if saved:
                 rows = [{**r, "file": saved[0]} for r in rows] if rows and len(saved) == 1 \
                     else rows + [{"file": name} for name in saved]
             schema_errors = validate_rows(rows, s.output_fields)
+            if any(f.name == "file" for f in s.output_fields) and not saved:  # FS-1.5: checked in code
+                schema_errors.append("no file was downloaded")
             claim = (f"Executor reported: {final[:800]}\nExtracted rows: {json.dumps(rows)[:12000]}"
                      + (f"\nFiles the site downloaded, saved to the file store by code: {', '.join(saved)}"
                         if saved else "")
@@ -903,17 +907,18 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
     return outputs, {"passed": True, "evidence": evidence}
 
 
-async def _save_downloads(ctx: RunContext, idx: int, site, seen: set[str]) -> list[str]:
+async def _save_downloads(ctx: RunContext, idx: int, site, seen: set, expected: bool = False) -> list[str]:
     """FS-1.5: a PDF or CSV file a site downloaded during the subtask becomes a new file in the store, recording the
     run, subtask and site. Other kinds are left out (FS-1.4)."""
     saved = []
-    for path in await ctx.runtime.new_downloads(seen):
+    for path in await ctx.runtime.new_downloads(seen, expected=expected):
         try:
             f = files.save_output(ctx.agent.customer_id, path.name, path.read_bytes(), ctx.run_id, idx,
                                   {"kind": "downloaded", "site": site.id})
         except files.FileError as e:
             ctx.emit(idx, "download", f"Left out a downloaded file ({path.suffix or 'no extension'}): {e}")
             continue
+        path.unlink(missing_ok=True)  # the next download under the same name is a new file
         saved.append(f["name"])
         ctx.emit(idx, "download", f"Saved the downloaded file {f['name']} to the file store ({f['size']} bytes)")
     return saved
@@ -1130,7 +1135,11 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
             _save_checkpoint(ctx, idx, checkpoint)
         origin = {"source": "rows from subtask input" if s.input_source else "request", "subtask": idx + 1}
         try:
-            result = tools.run(ctx.agent, s.service_id, s.operation, call, ctx.run_id, ctx.user_id, origin)
+            if s.service_id == "classify":  # CL-1.1: its model stage runs on the run's token meter
+                result = await classify.run(ctx.agent, call, ctx.meter)
+                _propose_label_rules(ctx, idx, call, result)
+            else:
+                result = tools.run(ctx.agent, s.service_id, s.operation, call, ctx.run_id, ctx.user_id, origin)
         except tools.ToolError as e:
             raise StopRun("tool_failed", f"{s.service_id}.{s.operation}: {e}")
         except Exception as e:  # e.g. connected.NotConnected (CA-1.5)
@@ -1187,6 +1196,23 @@ def _match_records(ctx: RunContext, idx: int, s: SubtaskPlan, rows: list[dict], 
                           f"{'no' if not found else 'more than one'} {m.collection} record; proposal {pid} was made")
         out.append({**row, "record": business.name(found[0], index), "record_id": found[0]["id"]})
     return out
+
+
+def _propose_label_rules(ctx: RunContext, idx: int, call: dict, result: dict) -> None:
+    """CL-1.4: what history labels consistently comes back as proposed label rules, drafted with the run's other
+    proposals as one import for the manager (BK-3.4). Only into a rules collection the role reads."""
+    coll = str(call.get("rules") or "").strip()
+    proposed = result.get("proposed_rules") or []
+    if proposed and coll in ctx.role.knowledge_collections:
+        ctx.flags.setdefault("proposed_changes", []).extend(
+            business.Change(op="add", collection=coll, fields=r).model_dump() for r in proposed)
+        ctx.save_flags()
+        ctx.emit(idx, "proposal", f"History labels {len(proposed)} key(s) consistently; proposed as label rules in "
+                                  f"{coll}, drafted as one import when the run ends")
+    summary = "; ".join(f"{lb}: " + ", ".join(f"{n} by {src}" for src, n in counts.items())
+                        for lb, counts in (result.get("summary") or {}).items())
+    if summary:
+        ctx.emit(idx, "classified", f"Labeled {len(result.get('rows') or [])} row(s). {summary}")
 
 
 async def _propose_records(ctx: RunContext, idx: int, s: SubtaskPlan, rows: list[dict], records: list[dict]) -> None:

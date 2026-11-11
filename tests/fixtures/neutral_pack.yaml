@@ -32,6 +32,15 @@ collections:
     fields:
       name: {type: string, required: true}
       formula: {type: formula, required: true}
+  label_rule:
+    label: Label rule
+    key: [name]
+    fields:
+      name: {type: string, required: true}
+      column: {type: string, required: true}
+      match: {type: choice, options: [contains, equals], default: contains}
+      text: {type: string, required: true}
+      labels: {type: facts, required: true}
   party:
     label: Party
     key: [name]

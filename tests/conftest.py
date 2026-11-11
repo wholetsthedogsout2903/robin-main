@@ -50,7 +50,7 @@ def isolated(tmp_path, monkeypatch):
     (cfg / "settings.yaml").write_text((cfg / "settings.yaml").read_text() + "\nindustry: neutral\n")
     raw = yaml.safe_load((cfg / "agent.yaml").read_text())
     for r in raw["roles"]:
-        r["knowledge_collections"] = ["place", "item", "account", "party", "agreement", "rule", "note", "system"]
+        r["knowledge_collections"] = ["place", "item", "account", "party", "agreement", "rule", "label_rule", "note", "system"]
     (cfg / "agent.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
     monkeypatch.setenv("BTA_DATA_DIR", str(tmp_path / "data"))
     import bta.config as c
