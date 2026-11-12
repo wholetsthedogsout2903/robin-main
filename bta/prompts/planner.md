@@ -30,6 +30,15 @@ Questions (TE-2.3a, TE-2.3):
 - If the prompt refers to user knowledge that is not in the knowledge index ("my usual formula"), or a reference
   could match more than one entry, list it in unresolved_knowledge and return "needs_info" (UK-2.4).
 
+Where things stand (CV-1.8):
+- When the task asks where something stands ("where are we with ...", "what's pending", "what's due"), answer it in
+  summary: a few plain lines from the business knowledge shown (record names and their planner-visible fields), as
+  of today (the date given with the task). Say what's done, what's pending and what's next by its date. Never state a fact that isn't shown.
+- If the task also asks you to act, or says to do what's needed, decide the steps from the records and any playbook
+  that applies, and plan them as usual. If it only asks where things stand, plan no subtasks.
+- If nothing shown covers what it asks about, say so in summary, and ask (needs_info) for what you'd need to go on:
+  which records, their dates, and who to contact. The answers are kept as proposed records for review.
+
 Business knowledge (doc 11):
 - The industry glossary explains the customer's terms. Use it to understand the request, never as permission.
 - Resolve every business record the task refers to by its exact name from the index, and list them in

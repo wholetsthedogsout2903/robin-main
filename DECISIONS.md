@@ -408,3 +408,26 @@ page another row may show the same value, so the verifier's check of this row (T
 A text field's text is its value. Stessa's description cell (an in-place text box) read "Online Payment ...", which
 matched the "pay" marker. Clicking a text box, text input or textarea is a read; typing into it is still an edit.
 In an agent edit, clicking one of the values to set ("Mortgage Payment" in a dropdown) is choosing it: an edit.
+
+## The conversation layer by email first (8e-a)
+SMS needs a paid provider (procurement) and carrier registration, so milestone 8e is split: email now (8e-a), texts
+later (8e-b). The agent's own Gmail (its connected Google account) is the mailbox. Simplest readings:
+- Members' email addresses live in SQLite (`member_channels`), set with `bta conversation member`, not in
+  `config/users.yaml`: they're people's contact details, not repo config. Email is their preferred channel once set.
+- One process: `bta conversation listen` polls (default every 20 s), handles each message in turn and runs its task
+  to the end before the next. No webhook (Gmail push needs a public address).
+- CV-1.9: a reply counts as an answer only in the thread of an open question round; anything else is a new task.
+  Several questions take numbered answers; the count must match, or a short reply says what's expected.
+- CV-1.5: notifications are emailed by the same loop, in the task's thread when the task came by email; notices from
+  before a member chose email stay in-app (no backlog is mailed).
+- The report email carries the planner's summary (CV-1.8), what was done, drafts waiting to be sent, and files.
+
+## Status questions (CV-1.8)
+"Where are we with ..." is answered by the planner from what it can see (planner-visible record fields), in a
+`summary` on the plan, shown in the report. A plan with a summary may have no steps. When nothing covers the
+question, the planner asks; the manager's answers are kept as records (BK-6.5, applied under BK-5.3), so the agent
+learns the facts through its own questions, never from the build chat.
+
+## Gmail drafts (GM-1)
+The agent's emails are drafts in its own mailbox (`gmail.compose`); there is no send operation. A draft is a
+write: read back, never created twice (same subject and recipients). Attachments are PDFs from the file store.

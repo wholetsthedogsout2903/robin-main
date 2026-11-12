@@ -19,6 +19,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
 | [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, and writes them back one transaction at a time (3 done live) |
+| [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -116,6 +117,16 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 - **Next:** the review list (TE-2.13) between suggesting and writing; suggest the sub-category too; personal
   transactions as their own value; cheaper writing (stay on the filtered list between rows; a learned bulk edit,
   SP-1.7).
+
+## Inspections by email
+- **Request (demo):** email the agent "where are we with inspection schedules"; it finds what's pending, decides what
+  to do, fills the rental form, and drafts an email to the city's building department, not sent.
+- **Built (2026-11-12, milestone 8e-a):** the email conversation (tasks, numbered questions, threaded answers and
+  reports, CV-1); status answers from business knowledge (CV-1.8); Gmail drafts with attachments (GM-1); an
+  `inspection` collection in the pack (v9). Inspections aren't recorded anywhere yet, so the agent asks by email and
+  the manager's answers become records (BK-6.5). Nothing from the build chat goes in.
+- **To run:** reconnect the Google account (gmail.compose); `bta conversation member mgr <your email>`;
+  `bta conversation listen`; email the agent's address.
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another

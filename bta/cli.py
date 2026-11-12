@@ -336,6 +336,26 @@ def cmd_channel(args) -> None:
     print(f"Connected to {channels.check(agent.id, args.type)}")
 
 
+def cmd_conversation(args) -> None:
+    """CV-1: register a member's email (CV-1.1), or read the agent's mailbox and answer the team (CV-1.2 to CV-1.9)."""
+    import time
+    from bta import db
+    from bta.accounts import conversation
+    db.init()
+    if args.action == "member":
+        if not (args.user and args.email):
+            sys.exit("Usage: bta conversation member <user> <email>")
+        conversation.set_member_email(args.user, args.email)
+        print(f"{args.user} gets the agent's questions and reports by email, and can email it tasks.")
+        return
+    while True:
+        for run_id in conversation.poll():
+            print(f"Handled a message for run {run_id}")
+        if args.once:
+            return
+        time.sleep(args.interval)
+
+
 def cmd_connect(args) -> None:
     """CA-1.1/1.4: connect or check the customer's Google account. The token never appears on screen."""
     from bta import db
@@ -509,6 +529,14 @@ def main() -> None:
     s.add_argument("--backend", choices=["imap", "gmail"], default="imap")
     s.add_argument("--host", default="imap.gmail.com", help="IMAP host for the imap backend")
     s.set_defaults(fn=cmd_channel)
+
+    s = sub.add_parser("conversation", help="the team's conversation with the agent by email (doc 09 CV-1)")
+    s.add_argument("action", choices=["member", "listen"])
+    s.add_argument("user", nargs="?", help="member: the user id")
+    s.add_argument("email", nargs="?", help="member: their email address (the preferred channel)")
+    s.add_argument("--once", action="store_true", help="listen: one pass, then stop")
+    s.add_argument("--interval", type=int, default=20, help="listen: seconds between passes")
+    s.set_defaults(fn=cmd_conversation)
 
     s = sub.add_parser("connect", help="connect the customer's Google account by OAuth consent (doc 10)")
     s.add_argument("action", choices=["google", "check"])

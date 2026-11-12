@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 8   # v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 9   # v9: inspections (a city's rental inspections and certificates: what's due, scheduled, done). v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 collections:
   property:
@@ -58,6 +58,21 @@ collections:
       when: {type: text, required: true, planner_visible: true}         # the situation it applies to
       steps: {type: text, required: true, planner_visible: true}
       property: {type: link, to: property, planner_visible: true}       # empty: every property
+  # A property's inspections by a city or other authority (rental certificate, rental inspection, re-inspection):
+  # what's due, scheduled or done. Dates and status are planner-visible, so a run can say where things stand and
+  # decide what's next; the authority's address is filled in by code ({{record:...}}).
+  inspection:
+    label: Inspection
+    key: [property, kind, due]
+    fields:
+      property: {type: link, to: property, required: true, planner_visible: true}
+      kind: {type: choice, options: [rental certificate, rental inspection, re-inspection, fire, other], required: true, planner_visible: true}
+      authority: {type: string, planner_visible: true}          # who inspects, e.g. "City of ... building department"
+      authority_email: {type: string}                           # where forms and requests go
+      due: {type: string, required: true, planner_visible: true}        # the date it's due by, e.g. 12/31/2026
+      scheduled: {type: string, planner_visible: true}                  # the inspection's date, once booked
+      status: {type: choice, options: [due, requested, scheduled, passed, failed, done], default: due, planner_visible: true}
+      notes: {type: text, planner_visible: true}
   # BK-1.5a: people facts are limited to names, roles, contact details and lease terms. Never government ID numbers,
   # bank or card account numbers, dates of birth, income, or credit or background results.
   contact:

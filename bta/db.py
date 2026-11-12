@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, run_id TEXT, kind TEXT, message TEXT,
   created_at REAL, read INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS member_channels (
+  user_id TEXT, type TEXT, address TEXT, preferred INTEGER DEFAULT 0, added_at REAL,
+  PRIMARY KEY (user_id, type)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT, channel TEXT, user_id TEXT, sender TEXT, run_id TEXT,
+  kind TEXT, external_id TEXT, thread TEXT, header_id TEXT, subject TEXT, created_at REAL
+);
 CREATE TABLE IF NOT EXISTS channel_accounts (
   customer_id TEXT, agent_id TEXT, type TEXT, backend TEXT, address TEXT, secret_path TEXT, status TEXT, updated_at REAL,
   PRIMARY KEY (agent_id, type)
@@ -83,6 +91,7 @@ CREATE TABLE IF NOT EXISTS files (
 # Columns added after a table was first created. init() adds any that an existing database is missing.
 ADDED_COLUMNS = {
     "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT", "token_base": "INTEGER DEFAULT 0"},
+    "notifications": {"delivered_at": "REAL"},
     "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
 }
 

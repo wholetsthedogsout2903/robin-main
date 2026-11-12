@@ -64,6 +64,7 @@ class Settings(BaseModel):
     max_file_mb: int = 20                   # FS-1.4
     google_oauth: dict[str, str] = {}
     docusign_oauth: dict[str, str] = {}      # CA-1.9
+    app_url: str = "http://localhost:8000"   # CV-1.5: links in messages to the team open the run after sign-in
     data_dir: str
 
     @property

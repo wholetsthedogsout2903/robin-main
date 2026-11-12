@@ -246,3 +246,11 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - `~/Development/browser-task-agent` (commit `181f480`, from `6e6bc61`): the platform without the property pack,
   the real sites, customer knowledge, these notes or eval results. It ships a neutral `general` pack. This repo
   keeps the customer work. Platform fixes made in one need porting to the other.
+
+## 2026-11-12: Stessa write-back, the conversation by email
+
+- **Stessa step 4:** three transactions written back (category, sub-category, property), by the general agent edit
+  on existing records (TE-4.9), with row-level checks before and after. Commit `51591bb`.
+- **8e-a, the conversation by email:** members email the agent's own Gmail; tasks, numbered questions, threaded
+  answers and reports (CV-1.1 to CV-1.9); status questions answered from business knowledge (CV-1.8); Gmail drafts
+  (GM-1, `gmail.compose`, no send operation); `inspection` collection (pack v9). SMS waits for procurement (8e-b).

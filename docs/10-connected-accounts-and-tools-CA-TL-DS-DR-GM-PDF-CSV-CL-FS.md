@@ -20,7 +20,7 @@ Some services need no account at all: **local services** run in-process on the c
 | ID | Requirement | Priority |
 |---|---|---|
 | CA-1.1 | A customer connects a provider account through the provider's OAuth consent screen, as a setup step (admin CLI now; Credentials and channels screen later). Never through a prompt | P0 |
-| CA-1.2 | Only the scopes in use are requested: `gmail.readonly` for the email channel, Sheets scopes for the Sheets operations in use (read-only until a write operation is enabled), and `drive.readonly` for the Drive operations | P0 |
+| CA-1.2 | Only the scopes in use are requested: `gmail.readonly` for the email channel, `gmail.compose` for drafts (GM-1) and the platform's messages to the team (CV-1.5), Sheets scopes for the Sheets operations in use (read-only until a write operation is enabled), and `drive.readonly` for the Drive operations | P0 |
 | CA-1.3 | Tokens are kept in the secrets store, keyed by customer and provider, encrypted, never displayed; every use is audit-logged without the value (as CR-2) | P0 |
 | CA-1.4 | A connected account has a status (connected, failing, revoked) and a check that confirms access and shows the account's address, without reading content (as CH-1.5) | P0 |
 | CA-1.5 | When a token stops working (revoked, expired), the run stops with a report, the manager is notified, and the status becomes failing. The agent never asks for the password | P0 |
@@ -85,6 +85,21 @@ customers can grant it (OQ-10).
 | DR-1.2 | `download` takes an exact name, a link or an id. A name that matches no file, or more than one, stops the subtask (as FS-1.3). Only PDFs and Google Docs; a Google Doc is exported as a PDF (FS-1.4) | P0 |
 | DR-1.3 | A downloaded file is a new file in the store, recording the run, subtask and Drive file id. A name already in the store gets a new name; nothing is overwritten (FS-1.2) | P0 |
 | DR-1.4 | Uploading or changing files on Drive | P1 |
+
+## Gmail operations (milestone 8e)
+The agent writes emails; a person sends them. A draft is created in the agent's own mailbox (its connected Google
+account, CH-1.1), with files from the store attached; the manager opens it in Gmail, checks it and sends it.
+
+| Operation | Action type | Arguments | Result |
+|---|---|---|---|
+| `create_draft` | create_draft | to (addresses), subject, body (plain text), files (names in the file store, optional) | The draft's id, recipients, subject and attached file names |
+
+| ID | Requirement | Priority |
+|---|---|---|
+| GM-1.1 | There is no send operation. The agent's email to anyone, inside the team or out, is a draft a person sends (CH-3.1, GA-1.2a). The platform's own messages to the team (CV-1.5) aren't the agent's actions and don't go through this service | P0 (8e) |
+| GM-1.2 | Creating a draft is a write (TL-1.5): it's verified by reading the draft back (recipients, subject, attachments). A draft to the same recipients with the same subject from the same run isn't created again (TL-1.7) | P0 (8e) |
+| GM-1.3 | Attachments are files from the store, PDF only for now (FS-1.4), each at most 10 MB. The body is plain text written by the run; recipient addresses come from business knowledge or the prompt, and if neither has them, the planner asks | P0 (8e) |
+| GM-1.4 | The body may hold only what the task needs. The secret scan (CR-2.7) runs on it before the draft is created, and a match stops the subtask | P0 (8e) |
 
 ## PDF operations
 PDFs are processed by **pypdf** (BSD license, pure Python, no service to buy or run). PyMuPDF does more but is AGPL,

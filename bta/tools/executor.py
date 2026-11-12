@@ -141,6 +141,9 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
         return csv_rows.run(agent, operation, args, run_id)
     if service_id == "google_drive":
         return _drive(agent, operation, args, run_id)
+    if service_id == "gmail":
+        from bta.tools import gmail
+        return gmail.run(agent, operation, args, run_id)
     if service_id == "docusign":
         from bta.tools import docusign
         return docusign.run(agent, operation, args, run_id)

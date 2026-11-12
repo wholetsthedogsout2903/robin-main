@@ -101,7 +101,7 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
     rules = {n: r for n, r in named.items() if "formula" in r["fields"]}
     columns: dict[str, list[str] | None] = {f"prompt:{n}": t.columns for n, t in tables.items()}
 
-    if not plan.subtasks:
+    if not plan.subtasks and not plan.summary.strip():  # CV-1.8: a status question may need no steps
         errors.append("the plan has no subtasks")
     if len(plan.subtasks) > limits.max_subtasks:
         errors.append(f"the plan has {len(plan.subtasks)} subtasks; the limit is {limits.max_subtasks}")

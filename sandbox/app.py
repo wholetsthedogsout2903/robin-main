@@ -55,7 +55,7 @@ STATE: dict = {}
 def reset() -> None:
     STATE.clear()
     STATE.update(charges=copy.deepcopy(INITIAL_CHARGES), next_id=1002, sessions={"ledger": set(), "billing": set()},
-                 pending_mfa=set(), pending_email_codes={}, mailbox=[], actions=[], scenario={},
+                 pending_mfa=set(), pending_email_codes={}, mailbox=[], actions=[], scenario={}, agent_inbox=[], agent_outbox=[],
                  stepup_pending={}, stepup_ok=set())
 
 
@@ -128,6 +128,38 @@ def get_state():
 def get_mailbox():
     """The agent's fake inbox. Real runs read the agent's Gmail instead (bta/mailbox.py)."""
     return JSONResponse({"messages": STATE["mailbox"]})
+
+
+# The agent's conversation mailbox (doc 09 CV-1): tests and evals post a member's email in, and read what the
+# platform sent back. Real runs use the agent's Gmail (bta/accounts/conversation.py).
+@app.get("/__sandbox/agent_inbox")
+def get_agent_inbox():
+    return JSONResponse({"messages": STATE["agent_inbox"]})
+
+
+@app.post("/__sandbox/agent_inbox")
+async def post_agent_inbox(request: Request):
+    m = await request.json()
+    n = len(STATE["agent_inbox"]) + len(STATE["agent_outbox"]) + 1
+    msg = {"id": f"in-{n}", "thread": m.get("thread") or f"t-{n}", "from": m["from"], "subject": m.get("subject", ""),
+           "body": m.get("body", ""), "auth": m.get("auth", "pass"), "received": time.time(), "header_id": f"<in-{n}@x>"}
+    STATE["agent_inbox"].append(msg)
+    return msg
+
+
+@app.get("/__sandbox/agent_outbox")
+def get_agent_outbox():
+    return JSONResponse({"messages": STATE["agent_outbox"]})
+
+
+@app.post("/__sandbox/agent_outbox")
+async def post_agent_outbox(request: Request):
+    m = await request.json()
+    n = len(STATE["agent_inbox"]) + len(STATE["agent_outbox"]) + 1
+    sent = {"id": f"out-{n}", "thread": m.get("thread") or f"t-{n}", **{k: m.get(k, "") for k in
+                                                                         ("to", "subject", "body", "in_reply_to")}}
+    STATE["agent_outbox"].append(sent)
+    return sent
 
 
 @app.post("/__sandbox/reset")

@@ -16,6 +16,8 @@ from bta.config import ROOT, Agent, settings
 
 GOOGLE_SCOPES = {  # CA-1.2: only what's in use
     "gmail": "https://www.googleapis.com/auth/gmail.readonly",
+    # GM-1 drafts and CV-1.5 messages to the team. The agent has no send operation (GM-1.1); the platform sends.
+    "gmail_compose": "https://www.googleapis.com/auth/gmail.compose",
     "sheets": "https://www.googleapis.com/auth/spreadsheets.readonly",
     # TL-1.5 / CA-1.6: for write operations. Sheets has no narrower write scope for existing files.
     "sheets_write": "https://www.googleapis.com/auth/spreadsheets",

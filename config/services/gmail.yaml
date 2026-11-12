@@ -1,0 +1,22 @@
+# SP-1.6 / TL-1.1: service profile for Gmail (doc 10 GM-1, milestone 8e). The agent writes drafts in its own
+# mailbox; a person sends them. There is no send operation (GM-1.1). Bump `version` on every change (SP-1.3).
+id: gmail
+name: Gmail
+version: 1   # v1: create_draft
+provider: google                   # the agent's own connected Google account (CH-1.1, CA-1.2: gmail.compose)
+automation_status: approved        # the Gmail API, used as documented
+notes: |
+  For writing an email someone will send: a draft in the agent's own mailbox, never sent by the agent. Use it when a
+  task says to email, write to or contact someone; the run's report says a draft is waiting, never that it was sent.
+  Attach files from the store by name (a filled PDF from an earlier step: {{subtask:<i>.file}}). Recipient addresses
+  come from business knowledge or the prompt; if neither has one, ask. The body is plain text: short, polite, and only
+  what the recipient needs; no account numbers or other private details unless the task needs them.
+operations:
+  create_draft:
+    action_type: create_draft
+    irreversible: true             # TL-1.5: a write; read back after creating (GM-1.2)
+    args:
+      to: "the recipients' email addresses, comma-separated"
+      subject: "the email's subject"
+      body: "the email's text (plain text)"
+      files: "optional: file names in the store to attach (PDF), comma-separated, or {{subtask:<i>.file}}"

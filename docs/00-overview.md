@@ -59,7 +59,7 @@
 | 07-evaluation-and-rollout-EV-OQ.md | Eval set, milestones, open questions | EV evaluation, OQ open questions |
 | 08-user-knowledge-UK.md | Per-user formulas, procedures, defaults, and definitions | UK user knowledge |
 | 09-channels-and-verification-CH-CV-SM-VF.md | Agent identity, communication channels, and verification challenges | CH channels, CV conversation, SM SMS, VF verification |
-| 10-connected-accounts-and-tools-CA-TL-DS-DR-PDF-CSV-CL-FS.md | Customer-authorized accounts (OAuth) and the tools capability | CA connected accounts, TL tools, DS DocuSign, DR Google Drive, PDF PDF tools, CSV CSV files, CL classify, FS file store |
+| 10-connected-accounts-and-tools-CA-TL-DS-DR-GM-PDF-CSV-CL-FS.md | Customer-authorized accounts (OAuth) and the tools capability | CA connected accounts, TL tools, DS DocuSign, DR Google Drive, GM Gmail drafts, PDF PDF tools, CSV CSV files, CL classify, FS file store |
 | 11-business-knowledge-BK.md | The customer's shared business facts: properties, units, accounts, rules | BK business knowledge |
 
 ## Product summary

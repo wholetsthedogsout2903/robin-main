@@ -50,6 +50,8 @@ Follow the phases in 07-evaluation-and-rollout-EV-OQ:
 8. Phases 8a to 8c: the knowledge agent and industry pack, breakdown and recovery, PDF tools.
 9. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
 10. Phase 8h: labeling rows (CSV, classify, review before writing, group edits); first workflow Stessa categories.
+11. Phase 8e-a: the conversation layer by email (tasks, questions, answers and reports) and Gmail drafts; SMS (8e-b)
+    waits for the provider's procurement.
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 

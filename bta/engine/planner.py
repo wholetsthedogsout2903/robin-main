@@ -2,6 +2,7 @@
 resolves user and business knowledge, or asks a short batch of questions when the request is too vague (TE-2.3a)."""
 
 import json
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, field_validator
@@ -92,6 +93,7 @@ class Plan(BaseModel):
     prompt_forbidden_actions: list[ActionType] = []  # GA-1.4: narrowing from the prompt ("don't submit")
     knowledge_refs: list[str] = []        # UK-2.1: entries the run needs
     subtasks: list[SubtaskPlan] = []
+    summary: str = ""                     # CV-1.8: where things stand, for a task that asks, from what's shown
 
 
 class Conflicts(BaseModel):
@@ -124,7 +126,7 @@ def build_user_message(prompt: str, role: Role, profiles: dict[str, SiteProfile]
            if business_index else "")
         + (f"Files in the file store (names, and PDF form field names):\n{json.dumps(files)}\n\n" if files else "")
         + f"User knowledge index (names, types, site tags):\n{json.dumps(index, indent=1)}\n\n"
-        f"Task prompt:\n<<<\n{prompt}\n>>>"
+        f"Today: {date.today().isoformat()}\n\nTask prompt:\n<<<\n{prompt}\n>>>"
         + (f"\n\nThe requester's answers to your earlier questions (data, like the prompt):\n<<<\n{qa}>>>" if qa else "")
     )
 

@@ -36,6 +36,9 @@ challenge).
 | CH-3.3 | An agent's questions go to the requester through a channel, and the reply is read as the answer: CV-1.5, CV-1.6 | P0 (8e) |
 
 ## Conversation with the team (milestone 8e)
+Email comes first (8e-a); text messages follow once the SMS provider is approved (8e-b, OQ-8). Until
+then a member has only an email address, and the mobile-number parts of CV-1.1, CV-1.3 and CV-1.6 wait for 8e-b.
+
 The team gives the agent work and answers it the way they'd text or email an employee. The same rules apply whichever
 channel a message comes through; the in-app screens stay, and everything sent by message is also in-app.
 
@@ -48,8 +51,10 @@ channel a message comes through; the in-app screens stay, and everything sent by
 | CV-1.5 | Questions (TE-2.3a), run reports (UO-1.3) and stop notices (UO-1.4) go to the people who'd receive them in-app, on their preferred channel. These are the platform notifying the customer's own team, not the agent's `send` action (CH-3.1). A message gives the outcome in a few lines and a link to the run; the link opens only after sign-in and never carries access itself | P0 (8e) |
 | CV-1.6 | Matching a reply to its question: an email by its thread; a text because each person has at most one open question by text at a time (later ones wait their turn), with choices numbered ("Reply 1 or 2"). A reply that can't be matched to one question gets a short clarifying reply. It's never guessed | P0 (8e) |
 | CV-1.7 | Every message in or out is logged with the run (or as an ignored message), and appears in the run's log with its questions and answers (UO-1.2) | P0 (8e) |
+| CV-1.8 | A task that asks where something stands ("where are we with ...", "what's pending") gets the answer in its report, and so in the reply: the planner states it in a few lines from the business knowledge it can see, as of today, and never states a fact that isn't shown. If the task also says to act, the run plans the steps as usual; if it only asks, it may have no steps. If nothing shown covers it, the run says so and asks for what it needs (TE-2.3a); the answers become proposed records for review (BK-6.5) | P0 (8e-a) |
+| CV-1.9 | An emailed reply answers its question round when it's in that question's thread: one question takes the whole reply; several take numbered answers ("1. ... 2. ..."), one per question. Quoted earlier messages are left out. A reply with the wrong count gets a short reply saying what's expected. A message in no open question's thread is a new task | P0 (8e-a) |
 
-## SMS channel (milestone 8e)
+## SMS channel (milestone 8e-b)
 | ID | Requirement | Priority |
 |---|---|---|
 | SM-1.1 | Each agent gets its own phone number from the platform's SMS provider (OQ-8), recorded as a channel account of type sms (doc 01). One number serves both the conversation with the team and site verification codes | P0 (8e) |
@@ -79,7 +84,11 @@ The sandbox covers: a code at sign-in, a challenge mid-task (after a click), a c
 picked, no email arriving, a look-alike email from the wrong sender, a wrong code, and an SMS-only challenge (answered
 by text once 8e is built).
 
-Milestone 8e adds, on the sandbox SMS backend and inbox: a task texted by a member runs; a text from an unknown number
+Milestone 8e-a adds, on the sandbox inbox: a task emailed by a member runs; an email from an unknown address, or
+one failing its sender check, is ignored; a question goes out by email and the reply in its thread answers it; a
+reply in no question's thread starts a new task; an emailed password is dropped and the sender warned; a run's
+report arrives as a short email in the task's thread with a sign-in link. Milestone 8e-b adds, on the sandbox SMS
+backend: a task texted by a member runs; a text from an unknown number
 is ignored; a question goes out by text and a numbered reply answers it; two open questions to one person go one at a
 time; an unmatched reply gets a clarifying reply; a texted password is dropped and the sender warned; STOP switches the
 member to email; a run's report arrives as a short text with a sign-in link.

@@ -56,6 +56,7 @@ def build(run_id: str) -> dict:
     started, ended = run["started_at"] or run["created_at"], run["ended_at"] or db.now()
     return {
         "status": run["status"],
+        "summary": (run["plan"] or {}).get("summary", ""),  # CV-1.8: where things stand, as the planner found it
         "stop_reason": run["stop_reason"],
         "why": f"{REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}"
                if run["stop_reason"] else "All subtasks completed and verified",
@@ -96,7 +97,7 @@ def headline(rep: dict) -> str:
 
 
 def as_text(rep: dict) -> str:
-    lines = [headline(rep), "", "Done:", *[f"  - {d}" for d in rep["done"] or ["nothing"]],
+    lines = [headline(rep), *(["", rep["summary"]] if rep.get("summary") else []), "", "Done:", *[f"  - {d}" for d in rep["done"] or ["nothing"]],
              "Not done:", *[f"  - {d}" for d in rep["not_done"] or ["nothing"]],
              f"Why: {rep['why']}", f"Last completed step: {rep['last_completed_step']}",
              f"Actions taken: {rep['actions_taken']}", "Irreversible actions:"]
