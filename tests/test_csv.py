@@ -84,3 +84,23 @@ def test_FS_1_5_a_file_a_site_downloads_is_saved_to_the_store(sandbox, seeded_cr
     from sandbox.app import INVOICES
     assert len(rows) == len(INVOICES) and rows[0]["invoice"] == INVOICES[0][0]
     assert any(e["type"] == "download" for e in db.events(ctx.run_id))
+
+
+def test_CSV_1_3_filter_rows_keeps_matching_lines_exactly_in_a_new_file():
+    from datetime import date
+    from bta.tools import csv_rows
+    data = ("Date,Name,Group\n11/10/2026,\"A, Inc\",\n09/01/2026,B,\n11/09/2026,C,G-1\n").encode()
+    out, kept, total = csv_rows.filter_rows(data, 30, "Date", ["Group"], today=date(2026, 11, 12))
+    assert (kept, total) == (1, 3) and out.decode().splitlines() == ["Date,Name,Group", '11/10/2026,"A, Inc",']
+    with pytest.raises(csv_rows.CsvError, match="no column"):
+        csv_rows.filter_rows(data, 30, "When", [])
+
+
+def test_CSV_1_3_filter_rows_makes_a_new_stored_file_and_leaves_the_original(tmp_path):
+    from bta.config import agent_and_role
+    from bta.tools import executor as tools
+    agent, _ = agent_and_role()
+    files.save_output(agent.customer_id, "all.csv", b"Date,Group\n01/02/2026,\n01/03/2026,G\n", None, None)
+    out = tools.run(agent, "csv", "filter_rows", {"file": "all.csv", "empty": "Group"}, "run1")
+    assert out["file"] == "all (filtered).csv" and out["rows_kept"] == 1
+    assert files.read(files.resolve(agent.customer_id, "all.csv")).count(b"\n") == 3  # unchanged

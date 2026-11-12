@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+from pathlib import Path
 
 from bta.config import ROOT, agent_and_role, site_profiles
 
@@ -24,6 +25,10 @@ def _print_outcome(run_id: str, rep: dict) -> None:
         for i, q in enumerate(rep["questions"]):
             print(f"  {i + 1}. {q['text']}" + (f"  [options: {' | '.join(q['options'])}]" if q["options"] else ""))
         print(f"Answer with: uv run bta answer {run_id}")
+        return
+    if rep.get("status") == "waiting_for_review":  # TE-2.13
+        print(f"{rep['rows']} suggestion(s) wait for your review. Nothing has been written.")
+        print(f"  uv run bta review show {run_id}\n  uv run bta review export {run_id} review.csv")
         return
     print(report.as_text(rep))
 
@@ -72,7 +77,7 @@ def cmd_answer(args) -> None:
     """TE-2.3a / TE-2.3b: answer a waiting run's questions, then it plans again and runs."""
     from bta import db
     from bta.engine import orchestrator
-    from bta.engine import questions
+    from bta.engine import questions, review
     db.init()
     q = questions.pending(args.run_id)
     if q is None:
@@ -242,10 +247,11 @@ def cmd_resume(args) -> None:
 
 def cmd_report(args) -> None:
     from bta import db
-    from bta.engine import questions
+    from bta.engine import questions, review
     from bta.engine import report
     db.init()
     questions.expire()
+    review.expire()  # TE-2.13
     run = db.get_run(args.run_id)
     if not run:
         sys.exit("No such run")
@@ -334,6 +340,58 @@ def cmd_channel(args) -> None:
         channels.save_account(agent, args.type, "gmail", acct["account"], {}, "admin-cli")
     print(f"Saved the agent's {args.type} channel. Checking it...")
     print(f"Connected to {channels.check(agent.id, args.type)}")
+
+
+def cmd_review(args) -> None:
+    """TE-2.13: export the suggestions to a CSV, tick or correct rows in it, and approve; the run then goes on with
+    the approved rows only."""
+    import asyncio
+    from collections import Counter
+    from bta import db
+    from bta.engine import orchestrator, report, review
+    db.init()
+    review.expire()
+    r = review.get(args.run_id)
+    if r is None:
+        sys.exit("This run has no review.")
+    try:
+        if args.action == "show":
+            rows = r["review_rows"] or []
+            ticked = sum(1 for row in rows if review._default_approve(row))
+            print(f"Review of run {args.run_id}, subtask {r['subtask_idx'] + 1}: {r['status']}, {len(rows)} row(s), "
+                  f"{ticked} ticked (every label has a source).")
+            for col in sorted({k for row in rows for k in review.label_sources(row)}):
+                print(f"  {col[:-7]}: " + ", ".join(f"{k or 'unlabeled'} {n}" for k, n in
+                                                     Counter(row[col] for row in rows).most_common()))
+            print(f"Export: uv run bta review export {args.run_id} review.csv")
+        elif args.action == "export":
+            if not args.file:
+                sys.exit("Give a file name: bta review export <run> review.csv")
+            Path(args.file).write_text(review.as_csv(args.run_id), encoding="utf-8")
+            print(f"Wrote {args.file}. In the '{review.APPROVE}' column, 'yes' approves a row; correct any value in "
+                  f"place; leave it empty to drop the row. Then: uv run bta review approve {args.run_id} {args.file}")
+        elif args.action == "approve":
+            if args.file and not Path(args.file).is_file():
+                sys.exit(f"No file at {args.file}. Export it first: uv run bta review export {args.run_id} {args.file}")
+            text = Path(args.file).read_text(encoding="utf-8") if args.file else None
+            n = review.approve(args.run_id, args.user, text, all_ticked=args.ticked)
+            print(f"Approved {n} row(s). Going on with them...")
+            print(report.as_text(asyncio.run(orchestrator.execute(args.run_id))))
+            if review.remaining(args.run_id):
+                print(f"{review.remaining(args.run_id)} approved row(s) are left for follow-up runs. Check this batch, "
+                      f"then: uv run bta review next {args.run_id}")
+        elif args.action == "next":
+            new, n = review.next_batch(args.run_id, args.user)
+            print(f"Run {new} writes the next {n} approved row(s)...")
+            print(report.as_text(asyncio.run(orchestrator.execute(new))))
+            left = review.remaining(args.run_id)
+            print(f"{left} approved row(s) left. Check this batch, then: uv run bta review next {args.run_id}" if left
+                  else "Every approved row has been written.")
+        else:
+            review.reject(args.run_id, args.user)
+            print("Rejected; nothing was written.")
+    except review.ReviewRejected as e:
+        sys.exit(str(e))
 
 
 def cmd_conversation(args) -> None:
@@ -529,6 +587,14 @@ def main() -> None:
     s.add_argument("--backend", choices=["imap", "gmail"], default="imap")
     s.add_argument("--host", default="imap.gmail.com", help="IMAP host for the imap backend")
     s.set_defaults(fn=cmd_channel)
+
+    s = sub.add_parser("review", help="review a run's suggestions before anything is written (TE-2.13)")
+    s.add_argument("action", choices=["show", "export", "approve", "next", "reject"])
+    s.add_argument("run_id")
+    s.add_argument("file", nargs="?", help="export: where to write the CSV; approve: the edited CSV")
+    s.add_argument("--ticked", action="store_true", help="approve: the ticked rows as they are, without a file")
+    s.add_argument("--user", default="mgr")
+    s.set_defaults(fn=cmd_review)
 
     s = sub.add_parser("conversation", help="the team's conversation with the agent by email (doc 09 CV-1)")
     s.add_argument("action", choices=["member", "listen"])

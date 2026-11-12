@@ -491,7 +491,9 @@ def get_labels(request: Request, only: str = "", charge: str = "", set: str = ""
         rows += (f"<tr><td>{c['id']}</td><td>{html.escape(c['client'])}</td><td>{c['amount']}</td>"
                  f"<td><div role=\"combobox\">{html.escape(c.get('label', 'None'))}</div>"
                  f"<div role=\"listbox\" hidden>{options}</div></td></tr>")
-    return page("Charge labels", f"<table><tr><th>Charge</th><th>Client</th><th>Amount</th><th>Label</th></tr>{rows}"
+    search = ('<input placeholder="Type to filter options...">'  # a dropdown's search box: never a record's field
+              '<div role="combobox"><input aria-label="Label"></div>')  # a dropdown's own box, outside any form
+    return page("Charge labels", f"{search}<table><tr><th>Charge</th><th>Client</th><th>Amount</th><th>Label</th></tr>{rows}"
                                  f"</table>", billing_nav())
 
 

@@ -431,3 +431,13 @@ learns the facts through its own questions, never from the build chat.
 ## Gmail drafts (GM-1)
 The agent's emails are drafts in its own mailbox (`gmail.compose`); there is no send operation. A draft is a
 write: read back, never created twice (same subject and recipients). Attachments are PDFs from the file store.
+
+## Review before writing: the same run waits (TE-2.13)
+TE-2.13 says approving "starts a follow-up run of the remaining subtasks". Simplest reading: the run itself waits
+(status `waiting_for_review`, like waiting for answers), and approving resumes it: the reviewed step's output is
+replaced by the approved rows, completed steps aren't repeated, and the review is recorded on the run (table
+`reviews`). One report covers suggesting and writing. The CLI is the review screen for now: `bta review export`
+writes a CSV with an `approve` column (ticked when every label has a source), the manager edits values or ticks in
+any spreadsheet, and `bta review approve <run> <file>` takes the ticked rows with their corrections. Rows can't be
+added or removed in the file. Corrections becoming label rule drafts (BK-5.8) and earned autonomy (GA-1.11) come
+later.

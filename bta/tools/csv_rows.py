@@ -7,6 +7,7 @@ TODO(CSV-1.2): mask account and card numbers before rows reach a model or a log 
 import csv
 import io
 import json
+from datetime import date, datetime, timedelta
 
 from bta.config import Agent
 from bta.tools import files
@@ -59,6 +60,47 @@ def read_rows(data: bytes, columns: list[str]) -> tuple[list[str], list[dict]]:
     return keep, rows
 
 
+_DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y", "%d/%m/%Y", "%b %d, %Y")
+
+
+def _date(value: str) -> date | None:
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(value.strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def filter_rows(data: bytes, days: int | None, date_column: str, empty: list[str],
+                today: date | None = None) -> tuple[bytes, int, int]:
+    """CSV-1.3: the lines whose date is within the last `days` days and whose `empty` columns are blank, kept
+    exactly as they are in the file (header included). Returns the new file's bytes, rows kept and rows read."""
+    names, rows = read_rows(data, [])
+    by = {_field_name(c): c for c in [date_column, *empty] if c}
+    missing = [c for k, c in by.items() if k not in names]
+    if missing:
+        raise CsvError(f"the file has no column {', '.join(repr(c) for c in missing)}")
+    cutoff = (today or date.today()) - timedelta(days=days) if days else None
+    text = data.decode("utf-8-sig", errors="replace")
+    lines = list(csv.reader(io.StringIO(text)))
+    body = [ln for ln in lines[1:] if any(c.strip() for c in ln)]
+    keep = []
+    for line, row in zip(body, rows):
+        if cutoff is not None:
+            d = _date(row[_field_name(date_column)])
+            if d is None:
+                raise CsvError(f"'{row[_field_name(date_column)]}' in {date_column} isn't a date")
+            if d < cutoff:
+                continue
+        if any(str(row[_field_name(c)]).strip() for c in empty):
+            continue
+        keep.append(line)
+    out = io.StringIO()
+    csv.writer(out).writerows([lines[0], *keep])
+    return out.getvalue().encode("utf-8"), len(keep), len(body)
+
+
 def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
     from bta.tools.executor import ToolError
     try:
@@ -68,6 +110,18 @@ def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
         if operation == "read_rows":
             columns, rows = read_rows(files.read(f), _columns(args.get("columns")))
             return {"file": f["name"], "columns": columns, "rows": rows}
+        if operation == "filter_rows":  # CSV-1.3: a new file in the store; the original is untouched
+            days = str(args.get("days") or "").strip()
+            if days and not days.isdigit():
+                raise CsvError("days must be a whole number")
+            if days and not str(args.get("date_column") or "").strip():
+                raise CsvError("give the date_column that days counts on")
+            data, kept, total = filter_rows(files.read(f), int(days) if days else None,
+                                            str(args.get("date_column") or ""), _columns(args.get("empty")))
+            stem = f["name"][:-4]
+            out = files.save_output(agent.customer_id, f"{stem} (filtered).csv", data, run_id, None,
+                                    {"kind": "run output", "from": f["name"]})
+            return {"file": out["name"], "rows_kept": kept, "rows_read": total}
     except (files.FileError, CsvError) as e:
         raise ToolError(str(e))
     raise ToolError(f"'{operation}' is not an operation of CSV")

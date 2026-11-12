@@ -2,7 +2,7 @@
 # per label from a fixed set, and writes nothing (CL-1.5). Bump `version` on every change.
 id: classify
 name: Classify
-version: 1   # v1: classify_rows
+version: 2   # v2: only_missing; mark the step review when its labels are written back. v1: classify_rows
 provider: local
 automation_status: approved        # in-process; its model stage uses the classifier slot (CL-1.1)
 notes: |
@@ -17,7 +17,11 @@ notes: |
   key: the column(s) that identify what a row is about (a payee, a description); history and rules match on it.
   columns: the columns a model may see to decide (only those it needs). history: a stored CSV file of rows already
   labeled (optional); rows labeled the same way at least 3 times are labeled by code, and consistent ones come back
-  as proposed label rules. rules: a collection of label rules (optional).
+  as proposed label rules. rules: a collection of label rules (optional). only_missing: "yes" to label only the rows
+  that don't have a value for a label yet; rows that have every label are left out of the output.
+  When a later step writes the labels back to the site, mark this step review: true (a person approves the
+  suggestions first), and that step's set_fields names only the labels, so nothing else on a record changes. A row
+  the model isn't sure of stays unlabeled, and so stays as it is unless the reviewer fills it in.
 operations:
   classify_rows:
     action_type: read
@@ -29,3 +33,4 @@ operations:
       history: "CSV file of rows already labeled; optional"
       rules: "collection of label rules; optional"
       goal: "what the labels are for, in a sentence; optional"
+      only_missing: "yes: only rows still missing a label; optional"

@@ -254,3 +254,19 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - **8e-a, the conversation by email:** members email the agent's own Gmail; tasks, numbered questions, threaded
   answers and reports (CV-1.1 to CV-1.9); status questions answered from business knowledge (CV-1.8); Gmail drafts
   (GM-1, `gmail.compose`, no send operation); `inspection` collection (pack v9). SMS waits for procurement (8e-b).
+
+## 2026-11-12 (later): Properties for the last 60 days, review before writing
+
+- **Task:** every transaction from the last 60 days with no property gets a specific one; a shared cost stays at the
+  portfolio. 143 found; 59 suggested with a source (7 history, 52 model), 84 left blank.
+- **Built:** review before writing (TE-2.13, CLI first: export a CSV with an `approve` column, approve, the same run
+  goes on), batches over the role's batch size as follow-up runs (`bta review next`), `csv.filter_rows`
+  (CSV-1.3: one export, filtered in code, instead of the site's filter whose Apply can't be told from a save),
+  `classify only_missing` (CL-1.6), `set_fields` (TE-4.9: only the named fields change).
+- **Fixed on the way (general):** a field the rows don't have stops the step instead of every row being skipped;
+  search and filter boxes, and fields outside a real form, are never filled by code on an existing record; the
+  record check runs before filling; amounts match with cents and long texts by their start; a resumed row is
+  found again when its saved page doesn't show it.
+- **User feedback:** the CSV review loses the site's choice lists, so the user approved only the confident rows and
+  does the rest by hand (todo).
+- **Batch 1:** 10 of 20 written by the time of this note; ~200k tokens a transaction (re-finding each one).

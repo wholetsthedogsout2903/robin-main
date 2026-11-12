@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, run_id TEXT, kind TEXT, message TEXT,
   created_at REAL, read INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS reviews (
+  run_id TEXT, subtask_idx INTEGER, status TEXT, review_rows TEXT, approved_rows TEXT, decided_by TEXT,
+  decided_at REAL, created_at REAL, PRIMARY KEY (run_id, subtask_idx)
+);
 CREATE TABLE IF NOT EXISTS member_channels (
   user_id TEXT, type TEXT, address TEXT, preferred INTEGER DEFAULT 0, added_at REAL,
   PRIMARY KEY (user_id, type)
@@ -92,6 +96,7 @@ CREATE TABLE IF NOT EXISTS files (
 ADDED_COLUMNS = {
     "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT", "token_base": "INTEGER DEFAULT 0"},
     "notifications": {"delivered_at": "REAL"},
+    "reviews": {"written": "INTEGER DEFAULT 0", "followup_runs": "TEXT"},
     "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
 }
 
@@ -99,7 +104,7 @@ JSON_COLS = {
     "extracted_inputs", "knowledge_snapshot", "plan", "validation_result", "site_versions", "report", "flags",
     "knowledge_entries_used", "output", "verification", "checkpoint", "site_tags", "formula_spec",
     "fields", "external_ids", "origin", "items", "proposal_ids", "answers", "plan_history", "records_snapshot",
-    "records_used",
+    "records_used", "review_rows", "approved_rows", "followup_runs",
 }
 
 

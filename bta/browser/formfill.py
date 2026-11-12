@@ -32,6 +32,8 @@ class NoCodeForm(Exception):
 
 
 def values_to_set(row: dict, locate_by: list[str]) -> dict:
+    """TE-4.9: the row's values other than what identifies the record (a subtask with set_fields has its rows cut
+    down to those first)."""
     return {k: v for k, v in row.items() if k not in locate_by and str(v or "").strip()}
 
 
@@ -62,7 +64,8 @@ _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
 
 def value_forms(value) -> list[str]:
     """The ways a site may show a value: a date as 10/23/2026, 10/23/26, 2026-10-23 or Oct 23, 2026; an amount
-    with or without its thousands separators."""
+    with or without its thousands separators, sign and cents (3700.0 is shown $3,700.00); a long text by its start,
+    since sites cut it short. Matching stays strict: exactly one part of the page must show every value (TE-4.7)."""
     v = _norm(value)
     forms = [v]
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", v)
@@ -71,10 +74,11 @@ def value_forms(value) -> list[str]:
         if 1 <= mo <= 12:
             forms += [f"{mo:02d}/{d:02d}/{y}", f"{mo}/{d}/{y}", f"{mo:02d}/{d:02d}/{y[2:]}", f"{mo}/{d}/{y[2:]}",
                       f"{y}-{mo:02d}-{d:02d}", f"{_MONTHS[mo - 1]} {d}, {y}", f"{_MONTHS[mo - 1]} {d:02d}, {y}"]
-    if re.fullmatch(r"-?[\d,]+\.\d+", v):
-        plain = v.replace(",", "")
-        whole, _, cents = plain.lstrip("-").partition(".")
-        forms += [plain, f"{int(whole):,}.{cents}"]
+    if re.fullmatch(r"-?\$?[\d,]+(\.\d+)?", v):  # an amount: as given, and unsigned with two decimals
+        x = abs(float(v.replace(",", "").replace("$", "")))
+        forms += [v.replace(",", ""), f"{x:,.2f}", f"{x:.2f}"]
+    elif len(v) > 40:  # a long description a site cuts short on screen ("ORIG CO NAME:... ORIG ID: ...")
+        forms.append(v[:30])
     return sorted(set(forms), key=forms.index)
 
 
@@ -101,10 +105,14 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
     form = await ctx.runtime.form_fields()  # TE-4.1
     fields = form["fields"]
     existing = subtask.form_target == "existing"
+    if existing:  # TE-4.9: code fills a real form only; a list edited in place, or a dropdown's own box, is the agent's
+        fields = [f for f in fields if f.get("in_form", True)]
     if not fields:
         if existing:
             raise NoCodeForm()
         raise StopRun("unexpected_page", "no form fields found where the form was expected")
+    if existing:  # TE-4.7: before anything is filled, since some pages save each change as it's made
+        await check_record(ctx, row_no, row, subtask.locate_by)
     mapping = await map_fields(ctx, fields, row, subtask.goal, knowledge, site.notes)
     by_selector = {f["selector"]: f for f in fields}
     if existing:  # TE-4.9: code fills only a form that has a field for every value to set

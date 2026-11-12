@@ -4,6 +4,8 @@ irreversible actions were taken."""
 from bta import db
 
 REASON_TEXT = {
+    "review_rejected": "The review was rejected",
+    "review_expired": "Nobody reviewed the suggestions in time",
     "missing_info": "The prompt is ambiguous or missing data",
     "unresolved_knowledge": "The prompt refers to knowledge that is missing or ambiguous",
     "validation_failed": "The plan failed validation",
@@ -90,6 +92,8 @@ def headline(rep: dict) -> str:
     irr = len(rep["irreversible_actions"])
     if rep["status"] == "waiting_for_answer":
         return "Waiting for answers to the agent's questions. Nothing has been touched."
+    if rep["status"] == "waiting_for_review":
+        return "Waiting for your review of the agent's suggestions. Nothing has been written."
     if rep["status"] == "completed":
         return f"Run completed. {len(rep['done'])} subtask(s) done, {irr} irreversible action(s)."
     return (f"Run stopped: {rep['why']}. {irr} irreversible action(s) completed. "

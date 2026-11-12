@@ -97,11 +97,15 @@ RECORD_JS = r"""(ids, values) => {
 FORM_FIELDS_JS = "() => {" + _FIELD_HELPERS + """
   const {forms, root} = formRoot();
   const fields = [];
+  // A search or filter box (a list's search, a dropdown's "type to filter") finds things; it's never a record's field.
+  const isSearch = (el) => el.type === 'search' || el.getAttribute('role') === 'searchbox' ||
+    /\b(search|filter)/i.test([el.placeholder, el.getAttribute('aria-label'), el.name, el.id].join(' '));
   for (const el of root.querySelectorAll('input, select, textarea')) {
-    if (['hidden', 'submit', 'button', 'reset', 'image'].includes(el.type) || !visible(el)) continue;
+    if (['hidden', 'submit', 'button', 'reset', 'image'].includes(el.type) || !visible(el) || isSearch(el)) continue;
     const sel = selectorOf(el); if (!sel) continue;
     const f = {selector: sel, label: labelOf(el), name: el.name || '', type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(),
-               required: el.required || el.getAttribute('aria-required') === 'true', sensitive: isSensitive(el)};
+               required: el.required || el.getAttribute('aria-required') === 'true', sensitive: isSensitive(el),
+               in_form: !!el.closest('form')};
     if (el.tagName === 'SELECT') f.options = [...el.options].filter(o => o.value !== '').map(o => o.text.trim());
     fields.push(f);
   }

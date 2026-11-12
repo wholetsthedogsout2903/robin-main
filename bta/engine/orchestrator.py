@@ -22,6 +22,7 @@ from bta.tools import classify, pdf
 from bta.engine import planner
 from bta.engine import questions
 from bta.engine import report
+from bta.engine import review
 from bta.tools import executor as tools
 from bta.browser.runtime import Runtime
 from bta.config import (agent_and_role, industry_pack, service_profiles, settings, site_profile_hash,
@@ -55,6 +56,7 @@ def submit(prompt: str, user_id: str, agent_id: str | None = None) -> str:
     except KeyError:
         raise PromptRejected(f"There's no agent '{agent_id}'.")
     questions.expire()
+    review.expire()  # TE-2.13
     if not prompt.strip():
         raise PromptRejected("The prompt is empty.")
     kinds = find_secrets(prompt)
@@ -289,6 +291,8 @@ async def execute(run_id: str) -> dict:
         await _execute_plan(ctx, plan)
     except questions.AskQuestions as q:
         return _wait_for_answers(ctx, q.items)
+    except review.WaitForReview as w:
+        return _wait_for_review(ctx, w.idx)
     except StopRun as e:
         stop = e
     except Exception as e:  # never crash without a report
@@ -309,6 +313,20 @@ def _wait_for_answers(ctx: RunContext, items: list[QuestionItem]) -> dict:
     for uid in dict.fromkeys([ctx.user_id, ctx.agent.manager_id]):
         db.notify(uid, ctx.run_id, "questions", f"The agent has {len(asked)} question(s) before it can start.")
     return {"status": "waiting_for_answer", "questions": asked}
+
+
+def _wait_for_review(ctx: RunContext, idx: int) -> dict:
+    """TE-2.13: the run waits with nothing written; the agent's manager is told (CV-1.5 emails them if they prefer)."""
+    rows = db.one("SELECT output FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["output"] or []
+    review.open_review(ctx.run_id, idx, rows)
+    db.update("runs", {"id": ctx.run_id}, tokens=ctx.meter.used, flags=ctx.flags,
+              report=report.build(ctx.run_id))
+    ctx.emit(idx, "review", f"{len(rows)} row(s) from subtask {idx + 1} wait for review before anything is written")
+    db.notify(ctx.agent.manager_id, ctx.run_id, "review",
+              f"{len(rows)} suggestion(s) wait for your review before anything is written. Export them with "
+              f"`bta review export {ctx.run_id} <file.csv>`, tick or correct rows, then `bta review approve "
+              f"{ctx.run_id} <file.csv>`.")
+    return {"status": "waiting_for_review", "rows": len(rows)}
 
 
 REMEMBER_SYSTEM = prompts.load("remember_answers")
@@ -682,11 +700,13 @@ async def _execute_plan(ctx: RunContext, plan: Plan) -> None:
     while True:
         try:
             for idx, s in enumerate(plan.subtasks):
-                if db.one("SELECT status FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["status"] == "completed":
-                    continue
-                if s.site_id and s.login_account:  # CR-1.1a: switch logins when this subtask needs another
-                    await login.ensure_session(ctx, ctx.profiles[s.site_id], s.login_account)
-                await _run_subtask(ctx, plan, idx, s, entries, records)
+                if db.one("SELECT status FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["status"] != "completed":
+                    if s.site_id and s.login_account:  # CR-1.1a: switch logins when this subtask needs another
+                        await login.ensure_session(ctx, ctx.profiles[s.site_id], s.login_account)
+                    await _run_subtask(ctx, plan, idx, s, entries, records)
+                rows = db.one("SELECT output FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["output"]
+                if s.review and idx < len(plan.subtasks) - 1 and rows and not review.approved(ctx.run_id, idx):
+                    raise review.WaitForReview(idx)  # TE-2.13: nothing later runs until a person approves
             _draft_import(ctx)
             return
         except StopRun:
@@ -933,7 +953,10 @@ async def _open_form(ctx: RunContext, idx: int, s: SubtaskPlan, site, checkpoint
     cp = checkpoint["rows"].get(str(r_i), {}) if per_row else checkpoint
     if cp.get("form_url"):
         await ctx.runtime.goto(cp["form_url"])
-        if per_row or (await ctx.runtime.form_fields())["fields"]:  # TE-4.9: a record may be edited in place
+        if per_row:  # TE-5.6: the saved page is used only if it still shows this record (a list's search isn't
+            if (await record_part(ctx, row, s.locate_by))["blocks"] == 1:  # in its address)
+                return
+        elif (await ctx.runtime.form_fields())["fields"]:
             return
     guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id) | READ_ONLY_FORBIDDEN, [],
                   "the empty form is visible")
@@ -960,6 +983,25 @@ async def _open_form(ctx: RunContext, idx: int, s: SubtaskPlan, site, checkpoint
     else:
         checkpoint["form_url"] = await ctx.runtime.url()
     _save_checkpoint(ctx, idx, checkpoint)
+
+
+def _match_row_fields(s: SubtaskPlan, rows: list[dict]) -> SubtaskPlan:
+    """TE-2.10 / TE-4.9: locate_by and set_fields name the input rows' fields, matched as field names ("Property" is
+    property). A name the rows don't have stops the subtask with their fields named, for a re-plan (TE-5.8), rather
+    than every row being skipped for want of a value."""
+    keys = list(dict.fromkeys(k for r in rows for k in r))
+    by = {safe_field_name(k): k for k in keys}
+    fixed, missing = {}, []
+    for attr in ("locate_by", "set_fields"):
+        names = []
+        for n in getattr(s, attr):
+            k = n if n in keys else by.get(safe_field_name(n))
+            (names.append(k) if k else missing.append(n))
+        fixed[attr] = names
+    if missing:
+        raise StopRun("schema_invalid", f"the input rows have no field {', '.join(repr(m) for m in missing)}; their "
+                                        f"fields are {', '.join(keys)}")
+    return s.model_copy(update=fixed)
 
 
 async def _agent_edit(ctx: RunContext, idx: int, s: SubtaskPlan, site, r_i: int, row: dict,
@@ -998,7 +1040,17 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
     site = ctx.profiles[s.site_id]
     retries = settings().thresholds["reversible_retries"]
     outputs, evidence = [], []
+    if s.form_target == "existing" and rows_in:  # the step may have been planned before its rows existed
+        s = _match_row_fields(s, rows_in)
     for r_i, row in enumerate(rows_in):  # TE-3.6: one row per iteration, with per-row status
+        if s.form_target == "existing" and s.set_fields:  # TE-4.9: only what identifies the record and what's set
+            row = {k: row.get(k, "") for k in [*s.locate_by, *s.set_fields]}
+            if not values_to_set(row, s.locate_by):
+                ctx.emit(idx, "skip", f"Row {r_i + 1}: nothing to set; left as it is")
+                checkpoint["rows"][str(r_i)] = {"status": "done", "output": {**row, "status": "nothing to set"}}
+                _save_checkpoint(ctx, idx, checkpoint)
+                outputs.append(checkpoint["rows"][str(r_i)]["output"])
+                continue
         cp = checkpoint["rows"].get(str(r_i))
         if cp and cp["status"] == "done":
             outputs.append(cp["output"])

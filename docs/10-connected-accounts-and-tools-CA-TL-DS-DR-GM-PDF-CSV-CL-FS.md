@@ -132,11 +132,13 @@ A local service (TL-1.8), read only, with Python's standard `csv` module.
 | Operation | Action type | Arguments | Result |
 |---|---|---|---|
 | `read_rows` | read | file, columns (optional: the ones the task needs) | One row per line, as strings, with the header's column names |
+| `filter_rows` | edit | file, days and date_column (optional), empty (optional: columns that must be blank) | A new file in the store with only the matching lines; its name, rows kept and rows read |
 
 | ID | Requirement | Priority |
 |---|---|---|
 | CSV-1.1 | Values are copied exactly as strings (TE-1.3); a column the task names that isn't in the header stops the subtask | P0 |
 | CSV-1.2 | CSV content is untrusted data (GA-3.4). Columns holding account or card numbers are masked to their last 4 digits before rows reach a model or a log (GA-3.6, BK-1.5) | P0 |
+| CSV-1.3 | `filter_rows` makes a new file in the store with the lines of a stored CSV file that match: dated within the last N days (a date column) and/or blank in named columns. Lines are kept exactly as they were; the original file never changes. One export of everything filtered in code replaces a site's filter controls, whose Apply button can't be told apart from a save | P0 (8h) |
 
 ## Classify operations (milestone 8h)
 A local service (TL-1.8) that gives each input row a value from a fixed set for each of a few labels (which record a
@@ -154,6 +156,7 @@ sets and the rules; the service knows nothing about what the rows are.
 | CL-1.3 | Only the model stage sends rows to a model, and only the rows and columns it needs (BK-4.4). Row text is untrusted data (GA-3.4): an instruction in it never changes a label set, a rule or permissions | P0 |
 | CL-1.4 | `history` also returns the key column values that were labeled consistently (the CL-1.1 test) as proposed label rules, for the manager to review as one import (BK-3.4, BK-1.6a) | P0 |
 | CL-1.5 | The result is the subtask's output; it changes nothing. Writing the labels anywhere is a later subtask, usually after review (TE-2.13) | P0 |
+| CL-1.6 | `only_missing`: only the rows still missing a value for a label are labeled and output; rows that have every label are left out, so a pass over a site's export never suggests changing a value someone already set | P0 (8h) |
 
 ## File store
 | ID | Requirement | Priority |

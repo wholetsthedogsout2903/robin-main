@@ -122,3 +122,11 @@ def test_CL_1_5_classify_rows_is_a_read_and_writes_nothing(agent, fake_llm):
 def test_CL_a_label_with_no_allowed_values_stops(agent):
     with pytest.raises(tools.ToolError, match="no allowed values for group"):
         asyncio.run(classify.run(agent, _args(labels=json.dumps({"Group": ["file:rows.csv.Group"]})), TokenMeter(10)))
+
+
+def test_CL_1_6_only_missing_labels_only_rows_without_a_value(agent, fake_llm, tmp_path):
+    files.save_output(agent.customer_id, "part.csv", ("Payee,Ref,Amount,Group,Kind\nAlpha Co,r1,-1,G-1,K-a\n"
+                                                      "Beta Ltd,r2,-2,,\n").encode(), None, None)
+    fake_llm.responses["_Batch"] = classify._Batch(rows=[])
+    rows = run(agent, file="part.csv", history="", only_missing="yes")["rows"]
+    assert [r["payee"] for r in rows] == ["Beta Ltd"]  # the row that has its labels isn't suggested again

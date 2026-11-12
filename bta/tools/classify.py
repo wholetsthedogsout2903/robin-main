@@ -180,6 +180,8 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
     empty = [k for k, v in allowed.items() if not v]
     if empty:
         raise ClassifyError(f"no allowed values for {', '.join(empty)}")
+    if str(args.get("only_missing") or "").strip().lower() in ("yes", "true", "1"):  # CL-1.6
+        rows = [r for r in rows if any(not str(r.get(lb, "")).strip() for lb in labels)]
     key = _names(args["key"])
     shown = _names(args.get("columns")) or key  # CL-1.3: only the columns the model needs
     missing = sorted({c for c in key + shown if rows and c not in rows[0]})

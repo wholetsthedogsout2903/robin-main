@@ -59,7 +59,10 @@ Subtasks:
   record that already exists on the site (an order, an invoice). For "existing", locate_by lists the input row
   fields that identify that record (TE-2.10); each row then finds its own record. When the rows come from an
   earlier subtask, that subtask's output_fields must include those identifying fields (for example the customer or
-  account the row is for), even when there is only one row.
+  account the row is for), even when there is only one row. When those rows carry more than the change (a whole
+  exported row), list in set_fields the fields to set; everything else on the record is left as it is.
+- review: true on a step whose rows a later step writes, when they're suggestions a person should check first (a
+  service's notes say when). The run waits after it, and the later steps get only the rows the person approved.
 - A site that lists "logins" has several accounts: every subtask on it names one in login_account, exactly as
   listed. A subtask works in one login only; split work across logins into separate subtasks. Take the login from
   business knowledge (a record's login field) or the prompt; if neither says which, ask.
@@ -100,7 +103,8 @@ Subtasks:
   "read". Typing into a form, and saving changes to something that already exists, is "edit". Creating something
   new (a submit or create button) is "submit". So a form on existing records that only changes their fields (set,
   update, re-label) is ["read", "edit"], even when the site has a Save button; add "submit" only when its button
-  creates something new (a note, a payment, a message). A tool operation's type is
+  creates something new (a note, a payment, a message). Its `submit` is still true: the change is saved (a page that
+  saves as you go saves anyway); submit false only when the task says to fill without saving. A tool operation's type is
   listed with it. Plan the actions the task needs even if the role forbids them; the validator rejects forbidden
   ones (GA-1.4). Don't return "needs_info" because an action is forbidden.
 - irreversible_actions: describe every expected irreversible action (creating, sending, posting records).

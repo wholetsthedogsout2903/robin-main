@@ -118,6 +118,11 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       harness runs on fake data, and a check a run can do on the customer's own history before suggesting.
 - [ ] Review list (TE-2.13) for the suggestions; suggest the sub-category too (Stessa needs it).
 - [x] Writing back: agent edits on existing records (TE-4.9), 3 transactions live (run 72843460d91a).
+- [ ] Review list usability (user, 2026-11-12): a CSV loses the site's dropdowns, so correcting a suggestion means
+      typing an exact name; the user approved only the confident rows and does the rest by hand. Give each label
+      column its allowed values as a choice list: the run page's review screen (TE-2.13's "then the run page") with
+      a select per label, or an .xlsx export with data validation lists. Also show the reason and the
+      identifying columns first, and hide export-only columns.
 - [ ] Cheaper writing: stay on the filtered list between rows (~220k tokens a transaction today); try Flash-Lite
       for the browsing agent; record input and output tokens separately (cost estimates are ±20% without it).
 - [ ] Eval for TE-4.9 on Stessa-like pages (EV-7b): the run's fixes are unit-tested on the sandbox; add the eval case.

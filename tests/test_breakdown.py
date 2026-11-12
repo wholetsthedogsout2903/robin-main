@@ -227,6 +227,99 @@ def test_TE_4_7_record_values_match_in_the_forms_sites_show():
     assert {"10/23/26", "oct 23, 2026", "2026-10-23"} <= set(value_forms("10/23/2026"))
     assert {"3890.89", "3,890.89"} <= set(value_forms("3,890.89")) and "1,500.00" in value_forms("1500.00")
     assert value_forms("Acme Corp") == ["acme corp"]
+    assert "3,700.00" in value_forms("3700.0") and "1,230.59" in value_forms("-1230.59")
+    assert "orig co name:example.test orig" in value_forms("ORIG CO NAME:EXAMPLE.TEST ORIG ID: 123 DESC DATE: 456 X")
+
+
+# --- review before writing (TE-2.13) ------------------------------------------------------------------------------
+
+def review_plan() -> Plan:
+    return Plan(status="ok", subtasks=[
+        {"kind": "tool", "site_id": None, "service_id": "csv", "operation": "read_rows", "goal": "Read the suggestions",
+         "args": [{"name": "file", "value": "suggested.csv"}], "success_criteria": "rows read",
+         "action_types": ["read"], "review": True},
+        {"kind": "form", "site_id": "billing", "goal": "Set each charge's label", "input_source": "subtask:0",
+         "form_target": "existing", "locate_by": ["charge"], "set_fields": ["label"],
+         "success_criteria": "the label is set", "action_types": ["read", "edit"],
+         "irreversible_actions": ["set a label"], "submit": True}])
+
+
+@pytest.fixture
+def suggested(labels, tmp_path):
+    agent, _ = agent_and_role()
+    (tmp_path / "suggested.csv").write_text("charge,label,label_source,client\nC-1001,Tier B,model,Acme Corp\n"
+                                            "C-1000,Tier A,,Globex\n")
+    from bta.tools import files
+    files.add(agent.customer_id, str(tmp_path / "suggested.csv"), None, "admin")
+    labels.llm.responses["Plan"] = review_plan()
+    return labels
+
+
+def test_TE_2_13_nothing_is_written_until_the_manager_approves_and_only_approved_rows_are(suggested):
+    from bta.engine import review
+    r = run()
+    assert r["status"] == "waiting_for_review" and labels_set(suggested.sandbox) == []
+    assert suggested.state.edit_tasks == []
+    exported = review.as_csv(r["id"])
+    lines = exported.strip().splitlines()
+    assert lines[0].startswith("approve,") and lines[1].startswith("yes,") and lines[2].startswith(",")  # ticked
+    with pytest.raises(review.ReviewRejected, match="manager"):
+        review.approve(r["id"], "alice", exported)
+    edited = exported.replace("yes,C-1001,Tier B", "yes,C-1001,Tier C").replace("\n,C-1000", "\n,C-1000")
+    assert review.approve(r["id"], "mgr", edited) == 1  # the unticked row is dropped, the correction kept
+    asyncio.run(orchestrator.execute(r["id"]))
+    r = db.get_run(r["id"])
+    assert r["status"] == "completed", r["stop_detail"]
+    assert labels_set(suggested.sandbox) == [("C-1001", "Tier C")]
+    task, _ = suggested.state.edit_tasks[0]
+    assert "Acme" not in task and "Tier C" in task  # TE-4.9 set_fields: only the label is set
+
+
+def test_TE_2_13_GA_2_2_approved_rows_over_the_batch_size_go_in_follow_up_runs(suggested, monkeypatch):
+    from bta.engine import review
+    monkeypatch.setattr(review, "_batch_size", lambda run_id: 1)
+    r = run()
+    both = review.as_csv(r["id"]).replace("\n,C-1000", "\nyes,C-1000")
+    assert review.approve(r["id"], "mgr", both) == 2
+    asyncio.run(orchestrator.execute(r["id"]))
+    assert db.get_run(r["id"])["status"] == "completed" and labels_set(suggested.sandbox) == [("C-1001", "Tier B")]
+    assert review.remaining(r["id"]) == 1
+    new, n = review.next_batch(r["id"], "mgr")  # after the manager checked the first batch
+    assert n == 1 and db.get_run(new)["flags"]["review_of"] == r["id"]
+    asyncio.run(orchestrator.execute(new))
+    assert db.get_run(new)["status"] == "completed", db.get_run(new)["stop_detail"]
+    assert labels_set(suggested.sandbox) == [("C-1001", "Tier B"), ("C-1000", "Tier A")]
+    with pytest.raises(review.ReviewRejected, match="Every approved row"):
+        review.next_batch(r["id"], "mgr")
+
+
+def test_TE_4_9_fields_match_by_name_and_a_missing_one_stops_instead_of_skipping_rows(suggested):
+    from bta.engine import review
+    plan = review_plan()
+    plan.subtasks[1].set_fields = ["Label"]  # planned before the rows existed
+    plan.subtasks[1].locate_by = ["Charge ID"]
+    suggested.llm.responses["Plan"] = plan
+    r = run()
+    review.approve(r["id"], "mgr", all_ticked=True)
+    asyncio.run(orchestrator.execute(r["id"]))
+    r = db.get_run(r["id"])
+    assert r["status"] == "stopped" and r["stop_reason"] == "schema_invalid" and "'charge_id'" in r["stop_detail"]
+    assert "charge, label" in r["stop_detail"] and labels_set(suggested.sandbox) == []  # named for a re-plan
+    plan.subtasks[1].locate_by = ["Charge"]
+    suggested.llm.responses["Plan"] = plan
+    r = run()
+    review.approve(r["id"], "mgr", all_ticked=True)
+    asyncio.run(orchestrator.execute(r["id"]))
+    assert db.get_run(r["id"])["status"] == "completed" and ("C-1001", "Tier B") in labels_set(suggested.sandbox)
+
+
+def test_TE_2_13_a_review_nobody_acts_on_expires_and_nothing_is_written(suggested):
+    from bta.engine import review
+    r = run()
+    db.execute("UPDATE reviews SET created_at = 0")
+    assert review.expire() == [r["id"]]
+    r = db.get_run(r["id"])
+    assert r["status"] == "stopped" and r["stop_reason"] == "review_expired" and labels_set(suggested.sandbox) == []
 
 
 def test_TE_4_9_GA_3_2_clicking_a_value_to_set_is_choosing_it():

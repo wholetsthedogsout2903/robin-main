@@ -30,7 +30,7 @@ from bta.engine import llm
 from bta.engine import metrics
 from bta.engine import orchestrator
 from bta.tools import pdf
-from bta.engine import questions
+from bta.engine import questions, review
 from bta.web.auth import can_view_run, check_password
 from bta.config import BUILT_CHANNELS, agent_and_role, agents, config_file_text, settings, site_profiles, users
 from bta.knowledge.user import FormulaError, FormulaSpec, KnowledgeRejected
@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     db.purge_expired(settings().retention_days)  # NF-2
     orchestrator.recover_interrupted()  # NF-3
     questions.expire()  # TE-2.3a
+    review.expire()  # TE-2.13
     yield
 
 

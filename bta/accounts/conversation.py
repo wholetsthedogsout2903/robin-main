@@ -22,7 +22,7 @@ from bta import db
 from bta.accounts import channels, connected
 from bta.accounts.mailbox import _gmail_text
 from bta.config import Agent, agent_and_role, settings, users
-from bta.engine import questions, report
+from bta.engine import questions, report, review
 from bta.safety.sensitive import find_secrets
 
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -319,6 +319,7 @@ def poll(agent_id: str | None = None, since: float | None = None) -> list[str]:
     """One pass: deliver what's waiting, handle new messages, deliver again. Returns the runs touched."""
     agent, _ = agent_and_role(agent_id)
     questions.expire()
+    review.expire()  # TE-2.13
     deliver(agent)
     if since is None:
         last = db.one("SELECT MAX(created_at) t FROM messages WHERE direction = 'in'")

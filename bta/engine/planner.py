@@ -64,6 +64,8 @@ class SubtaskPlan(BaseModel):
     args: list[NamedValue] = []
     form_target: Literal["new", "existing"] = "new"   # TE-2.10
     locate_by: list[str] = []             # TE-2.10: input row fields that identify the existing record
+    set_fields: list[str] = []            # TE-4.9: on existing records, the input row fields to set (default: the rest)
+    review: bool = False                  # TE-2.13: the run waits for a person to review this step's rows
     records: list[str] = []               # BK-2.4: business records this subtask needs, by name
     match_records: MatchRecords | None = None
     propose_records: list[str] = []       # BK-3.4 / BK-6.2: output rows become proposed records of these collections
