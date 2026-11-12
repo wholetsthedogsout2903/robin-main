@@ -69,6 +69,12 @@ _SEARCH_HINT = re.compile(r"\b(search|filter|find)\b", re.I)
 _SEARCH_ICON = re.compile(r"^(fa-|icon-|bi-|glyphicon-)?(search|magnif\w*)([-_]?(icon|btn|button|submit))?$", re.I)
 
 
+def _is_text_field(tag: str, attrs: dict) -> bool:
+    if tag == "textarea" or attrs.get("role") in ("textbox", "searchbox") or attrs.get("contenteditable") == "true":
+        return True
+    return tag == "input" and attrs.get("type", "text") in ("text", "search", "email", "number", "tel", "url", "")
+
+
 def _is_search_field(attrs: dict) -> bool:
     """Typing into a search or filter box finds things; it doesn't change anything (GA-3.2)."""
     if attrs.get("type") == "search" or attrs.get("role") == "searchbox":
@@ -93,6 +99,10 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
             return Classification("read", False, "chooses an option on a read-only page")
         return Classification("edit", False, "changes a form field")
 
+    if kind == "click" and _is_text_field(tag, attrs):
+        # Clicking a text field only puts the cursor in it; its text is the value ("Online payment to ..."), not a
+        # control's name, so it never matches a marker. Typing into it is classified on its own (an edit).
+        return Classification("read", False, "focuses a text field")
     label = " ".join(filter(None, [text, attrs.get("aria-label"), attrs.get("value"), attrs.get("title")])).strip()
     target_url = url if kind == "navigate" else attrs.get("href")
     if site:

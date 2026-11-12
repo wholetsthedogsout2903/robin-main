@@ -18,7 +18,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases import not run; owners missing for 11 of 12 properties |
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
-| [Bookkeeping categories](#bookkeeping-categories) | specified | Stessa | Signs in and reads; confirm bulk edit, then build 8h |
+| [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, and writes them back one transaction at a time (3 done live) |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -106,8 +106,16 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 - **Backtest** (newest 150 categorized transactions hidden, classified from older history, counted in code):
   category 129 right, 8 wrong, 13 left for review; property 82 right, 6 wrong, 62 left for review. Helped:
   examples chosen by similarity to each batch, and examples showing amounts (recurring payments).
-- **Next:** the review list (TE-2.13); whether Stessa's bulk edit sets the category or the subcategory; personal
-  transactions as their own value; then writing by bulk edit.
+- **Step 4, writing (run `72843460d91a`, 2026-11-12):** 3 transactions set (category, sub-category, property).
+  Stessa edits in place in its list (no form, custom dropdowns), so writing is the general agent edit (TE-4.9), not
+  Stessa's bulk edit. Fixed on the way, all general: Save on an existing record is an edit, not a submit; a text
+  field's value is data, not a control name ("Online Payment" matched "pay"); the record check finds the record's
+  own row, with dates and amounts in the forms sites show (10/23/26); read-back is from that row (other rows show
+  the same values); the verifier is given that row. About 220k tokens (~$0.45) per transaction: the agent
+  re-searches each one. The sub-category matters (the user's "HOA" is "HOA Dues" in Stessa).
+- **Next:** the review list (TE-2.13) between suggesting and writing; suggest the sub-category too; personal
+  transactions as their own value; cheaper writing (stay on the filtered list between rows; a learned bulk edit,
+  SP-1.7).
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another

@@ -386,3 +386,25 @@ along with the GA-1.3 defaults. Change this per role.
 - The model's history examples are picked per batch by similarity to its rows (shared words in the key text), and
   carry the same columns the model sees (an amount): with the most common 150 examples, property was left for
   review on 75 of 150 backtest rows; with similar examples and amounts, on 62, with 6 wrong either way.
+
+## Saving a change to an existing record is an edit (GA-1.2)
+GA-1.2 names edit and submit without drawing the line. Simplest reading: changing and saving something that already
+exists (a transaction's labels) is `edit`; creating something new (a bill, a record, a form entry) is `submit`. The
+planner prompt says so; before, it planned a Save as `submit`, which a role allowing only edits rejects. Site
+markers already classified "save" as edit.
+
+## Agent edits on existing records (TE-4.9) instead of a site's bulk edit
+Stessa edits transactions in place in its list: no form, no Save button, custom dropdowns, so map-then-fill found
+nothing to fill. Writing through Stessa's bulk edit dialog would work there but is one site's shape; bookkeeping
+sites differ (in place, dialogs, forms). So the general path: the form is used when it has a field for every value
+to set, and otherwise the form subtask's agent makes the edit between code checks (the record before, the values
+after, edits only). This is the existing-record case of TE-4.6, made P0 for 8h; new records stay P1. A bulk edit is
+a speed-up a site learns (SP-1.7, P1), reviewed before use, since it loosens what the agent may click.
+Simplest readings: "values to set" are the row's fields other than `locate_by`; read-back checks each value appears
+on the page as shown (closed dropdowns don't show their options), and the record check runs again after. On a list
+page another row may show the same value, so the verifier's check of this row (TE-6.2) is the second line.
+
+## Clicking a text field focuses it (GA-3.2)
+A text field's text is its value. Stessa's description cell (an in-place text box) read "Online Payment ...", which
+matched the "pay" marker. Clicking a text box, text input or textarea is a read; typing into it is still an edit.
+In an agent edit, clicking one of the values to set ("Mortgage Payment" in a dropdown) is choosing it: an edit.

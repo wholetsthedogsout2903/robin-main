@@ -88,7 +88,10 @@ Subtasks:
   proposed records, reviewed by the manager as one import at the end of the run (BK-3.4, BK-6.2). Output fields
   should carry every fact the rows show for those collections, and the names that link them (each child's parent record).
 - action_types: every action type the subtask needs, from $action_types. Reading or navigating is
-  "read". Typing into a form is "edit". Clicking a submit or create button is "submit". A tool operation's type is
+  "read". Typing into a form, and saving changes to something that already exists, is "edit". Creating something
+  new (a submit or create button) is "submit". So a form on existing records that only changes their fields (set,
+  update, re-label) is ["read", "edit"], even when the site has a Save button; add "submit" only when its button
+  creates something new (a note, a payment, a message). A tool operation's type is
   listed with it. Plan the actions the task needs even if the role forbids them; the validator rejects forbidden
   ones (GA-1.4). Don't return "needs_info" because an action is forbidden.
 - irreversible_actions: describe every expected irreversible action (creating, sending, posting records).

@@ -438,6 +438,31 @@ async def post_charge_note(request: Request, charge_id: str):
     return RedirectResponse(f"/charges/{charge_id}?noted=1", status_code=303)
 
 
+# Records edited in place in a list (TE-4.9): each charge's label is chosen from a custom list (hidden until opened,
+# like a closed dropdown) and saved as it's chosen. No form fields. `only` filters the list to one charge.
+LABELS = ["Tier A", "Tier B", "Tier C"]
+
+
+@app.get("/labels", response_class=HTMLResponse)
+def get_labels(request: Request, only: str = "", charge: str = "", set: str = ""):
+    if not signed_in(request, "billing"):
+        return RedirectResponse("/login")
+    c = next((c for c in STATE["charges"] if c["id"] == charge), None)
+    if c is not None and set in LABELS:
+        c["label"] = set
+        STATE["actions"].append({"type": "label_set", "charge": charge, "label": set})
+    rows = ""
+    for c in STATE["charges"]:
+        if only and c["id"] != only:
+            continue
+        options = "".join(f'<div role="option">{x}</div>' for x in LABELS)
+        rows += (f"<tr><td>{c['id']}</td><td>{html.escape(c['client'])}</td><td>{c['amount']}</td>"
+                 f"<td><div role=\"combobox\">{html.escape(c.get('label', 'None'))}</div>"
+                 f"<div role=\"listbox\" hidden>{options}</div></td></tr>")
+    return page("Charge labels", f"<table><tr><th>Charge</th><th>Client</th><th>Amount</th><th>Label</th></tr>{rows}"
+                                 f"</table>", billing_nav())
+
+
 @app.post("/charges/{charge_id}/delete")
 def delete_charge(request: Request, charge_id: str):
     STATE["charges"] = [c for c in STATE["charges"] if c["id"] != charge_id]

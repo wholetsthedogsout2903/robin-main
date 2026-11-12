@@ -116,7 +116,12 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [x] `classify_rows` (CL-1) and label rules in the pack (v8, BK-1.6a). Backtest on history: see workflows.md.
 - [ ] Turn the backtest (hide the newest labeled rows, classify from the older ones, count) into an eval the
       harness runs on fake data, and a check a run can do on the customer's own history before suggesting.
-- [ ] Review list (TE-2.13) for the suggestions; category vs subcategory for Stessa's bulk edit.
+- [ ] Review list (TE-2.13) for the suggestions; suggest the sub-category too (Stessa needs it).
+- [x] Writing back: agent edits on existing records (TE-4.9), 3 transactions live (run 72843460d91a).
+- [ ] Cheaper writing: stay on the filtered list between rows (~220k tokens a transaction today); try Flash-Lite
+      for the browsing agent; record input and output tokens separately (cost estimates are ±20% without it).
+- [ ] Eval for TE-4.9 on Stessa-like pages (EV-7b): the run's fixes are unit-tested on the sandbox; add the eval case.
+- [ ] Learned site knowledge (SP-1.7, P1): notes and markers proposed from runs, loosening only after review.
 - [ ] Browser Use warns `thinking_level="low" is not supported` for gemini-3.5-flash: the setting may be ignored
       on every model call (cost and latency). Check how its Google client maps it.
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.

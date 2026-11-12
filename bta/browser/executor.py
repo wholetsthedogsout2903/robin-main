@@ -14,8 +14,8 @@ from pydantic import BaseModel, create_model
 from bta.engine import llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
-from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, LoopDetector,
-                                  classify, domain_allowed)
+from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, Classification,
+                                  LoopDetector, classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
 from bta.safety.sensitive import SENSITIVE_FIELD_HINT, scrub
 from bta.engine.verifier import scan_injections, verify
@@ -40,6 +40,7 @@ class Guard:
                                  t["loop_fallbacks_read_only"] if self.read_only else 1)
         self.extracted: list[str] = []  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
+        self.values: set[str] = set()  # TE-4.9: an agent edit's values to set, normalized
 
     async def should_stop(self) -> bool:
         if self.stop is None:
@@ -69,6 +70,18 @@ async def _element(browser_session, index: int | None) -> tuple[str, str, dict]:
             break
         probe, depth = getattr(probe, "parent_node", None), depth + 1
     return node.tag_name, node.get_all_children_text(max_depth=3).strip(), dict(node.attributes or {})
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text)).strip().lower()
+
+
+def chooses_value(g: Guard, kind: str, text: str) -> Classification | None:
+    """TE-4.9: in an agent edit, clicking one of the values to set ("Loan payment") is choosing it. Its text is data,
+    never a control's name, so it's an edit whatever a marker says."""
+    if kind == "click" and g.values and _norm(text) in g.values:
+        return Classification("edit", False, "chooses one of the values to set")
+    return None
 
 
 def _describe(name: str, params: dict, text: str) -> str:
@@ -129,14 +142,17 @@ class GuardedTools(Tools):
         page_url = await g.ctx.runtime.url() if g.ctx.runtime else ""  # GA-3.3b: read-only pages
         c = classify(kind, text=text, tag=tag, attrs=attrs, url=params.get("url"), site=g.site,  # GA-3.2
                      page_url=page_url)
-        if c.action_type is None:  # GA-3.3. The element's kind and page (never its values) help write a site marker
-            shape = {k: ("yes" if k == "href" else str(attrs[k])[:40]) for k in ("role", "type", "href", "id", "class")
-                     if attrs.get(k)}
-            return g.halt(StopRun("unclassifiable_action", f"{c.reason} (<{tag or '?'}> {json.dumps(shape)} on "
-                                                           f"{page_url.split('?')[0]})"))
+        c = chooses_value(g, kind, text) or c
+        # The element's kind and page (never its values) help write a site marker or fix a classification
+        shape = {k: ("yes" if k == "href" else str(attrs[k])[:40]) for k in ("role", "type", "href", "id", "class")
+                 if attrs.get(k)}
+        where = f"<{tag or '?'}> {json.dumps(shape)} on {page_url.split('?')[0]}"
+        if c.action_type is None:  # GA-3.3
+            return g.halt(StopRun("unclassifiable_action", f"{c.reason} ({where})"))
         if c.action_type in g.forbidden:
             return g.halt(StopRun("forbidden_action", f"{_describe(name, params, text)} is a "
-                                                      f"'{c.action_type}' action, which isn't allowed"))
+                                                      f"'{c.action_type}' action, which isn't allowed ({c.reason}; "
+                                                      f"{where})"))
         if c.irreversible:
             if not g.irreversible_expected:
                 return g.halt(StopRun("forbidden_action", f"unplanned irreversible action: "

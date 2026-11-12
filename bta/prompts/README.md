@@ -20,6 +20,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `injection_rules.md` | executor | `browser/executor.py` | Added to the browser agent's system message (GA-3.4) |
 | `verifier.md` | verifier | `engine/verifier.py` | Checks a step's result independently (TE-6) |
 | `form_mapper.md` | form_mapper | `browser/formfill.py` | Maps input data to a web form's fields |
+| `form_agent_edit.md` | executor | `engine/orchestrator.py` | The agent edits an existing record that has no form for the values (TE-4.9) |
 | `remember_answers.md` | form_mapper | `engine/orchestrator.py` | Keeps long-term facts from answers as a change set (BK-6.5, BK-1.2b) |
 | `rows_to_changes.md` | form_mapper | `engine/orchestrator.py` | Maps a step's rows to record changes (BK-3.4) |
 | `import_rules.md` | form_mapper | `engine/orchestrator.py` | Added to `rows_to_changes` for an onboarding import (BK-6.2) |

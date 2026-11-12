@@ -34,7 +34,9 @@ def subtask_action_types(s: SubtaskPlan) -> set[str]:
     """Every action type a subtask needs: what the planner listed, plus what its kind implies."""
     needed = set(s.action_types)
     if s.kind == "form":
-        needed |= {"edit"} | ({"submit"} if s.submit else set())
+        # Saving an existing record can be only an edit (GA-1.2): what its button is gets checked by the
+        # classifier right before the click (GA-3.2), so here the planner's types decide. A new one is a submit.
+        needed |= {"edit"} | ({"submit"} if s.submit and s.form_target != "existing" else set())
     if s.kind == "tool":
         p = service_profiles().get(s.service_id or "")
         op = p.operations.get(s.operation or "") if p else None

@@ -66,6 +66,33 @@ PAGE_TEXT_JS = "() => {const PAGE_TEXT_CHARS = " + str(PAGE_TEXT_CHARS) + ";" + 
                          text: (document.body?.innerText || '').slice(0, PAGE_TEXT_CHARS), fields: values});
 }"""
 
+# TE-4.7 / TE-4.9: the record's own part of the page. The smallest visible elements whose text shows every
+# identifying value (any of its forms); then, from the one found, its ancestors while they show no more of those
+# values, nor more values shaped like them (another date, amount or number: another record's row). Returns how many
+# such elements there are and the widest text.
+RECORD_JS = r"""(ids, values) => {
+  const norm = (t) => (t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const count = (t, forms) => Math.max(...forms.map(f => t.split(f).length - 1));
+  const esc = (f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const shapes = ids.map(forms => forms.filter(f => /\d/.test(f)).map(f => new RegExp(esc(f).replace(/\d/g, '\\d'), 'g')));
+  const alike = (t, i) => Math.max(0, ...shapes[i].map(r => (t.match(r) || []).length));
+  const shows = (t) => ids.every(forms => count(t, forms) > 0);
+  const visible = (el) => !!(el.offsetParent || el.getClientRects().length);
+  const all = [...document.body.querySelectorAll('*')].filter(el => shows(norm(el.textContent)) && visible(el));
+  const smallest = all.filter(el => !all.some(o => o !== el && el.contains(o)));
+  if (smallest.length !== 1) return JSON.stringify({blocks: smallest.length, text: ''});
+  let el = smallest[0];
+  const base = ids.map(forms => count(norm(el.textContent), forms));
+  const baseAlike = ids.map((_, i) => alike(norm(el.textContent), i));
+  const has = (e) => values.every(v => norm(e.innerText).includes(v));
+  while (!has(el) && el.parentElement && el.parentElement !== document.documentElement) {
+    const up = el.parentElement, t = norm(up.textContent);
+    if (ids.some((forms, i) => count(t, forms) > base[i] || alike(t, i) > baseAlike[i])) break;
+    el = up;
+  }
+  return JSON.stringify({blocks: 1, text: norm(el.innerText)});
+}"""
+
 # TE-4.1: every form field's label, name, type, required flag, and options.
 FORM_FIELDS_JS = "() => {" + _FIELD_HELPERS + """
   const {forms, root} = formRoot();
@@ -251,6 +278,9 @@ class Runtime:
     async def page_text(self) -> dict:
         """Page content for LLM calls, with sensitive values left out (GA-3.6, NF-2: minimal content)."""
         return json.loads(await self.eval(PAGE_TEXT_JS))
+
+    async def record_text(self, ids: list[list[str]], values: list[str]) -> dict:
+        return json.loads(await self.eval(RECORD_JS, ids, values))
 
     async def form_fields(self) -> dict:
         return json.loads(await self.eval(FORM_FIELDS_JS))

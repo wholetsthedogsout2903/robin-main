@@ -33,7 +33,7 @@ roles:
     dte: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
     bsaonline: {create_draft: forbidden, submit: forbidden, send: forbidden}  # read bills; typing only to search
     dwsd: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read bills only
-    stessa: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}  # read transactions until 8h
+    stessa: {create_draft: forbidden, submit: forbidden, send: forbidden}  # 8h trial: edit a transaction's labels only
   # GA-1.2 action types. GA-1.3: delete, pay, publish and change_settings are forbidden by default,
   # and any type left out here is treated as forbidden.
   action_rules:

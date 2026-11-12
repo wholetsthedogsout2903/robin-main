@@ -26,6 +26,15 @@ class Mapping(BaseModel):
 SYSTEM = prompts.load("form_mapper")
 
 
+class NoCodeForm(Exception):
+    """TE-4.9: the page has no form field for some value to set on an existing record (it edits in place, or its
+    controls aren't form fields), so the agent makes the edit instead. Raised before anything is filled."""
+
+
+def values_to_set(row: dict, locate_by: list[str]) -> dict:
+    return {k: v for k, v in row.items() if k not in locate_by and str(v or "").strip()}
+
+
 def _normalize_number(value: str) -> str:
     """Number inputs reject "$21.00" or "1,200". Strip currency symbols and separators in code; the digits are kept
     as given. If anything else is left, the value is unchanged and read-back catches it (TE-4.5)."""
@@ -48,14 +57,41 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", str(text)).strip().lower()
 
 
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def value_forms(value) -> list[str]:
+    """The ways a site may show a value: a date as 10/23/2026, 10/23/26, 2026-10-23 or Oct 23, 2026; an amount
+    with or without its thousands separators."""
+    v = _norm(value)
+    forms = [v]
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", v)
+    if m:
+        mo, d, y = int(m[1]), int(m[2]), m[3]
+        if 1 <= mo <= 12:
+            forms += [f"{mo:02d}/{d:02d}/{y}", f"{mo}/{d}/{y}", f"{mo:02d}/{d:02d}/{y[2:]}", f"{mo}/{d}/{y[2:]}",
+                      f"{y}-{mo:02d}-{d:02d}", f"{_MONTHS[mo - 1]} {d}, {y}", f"{_MONTHS[mo - 1]} {d:02d}, {y}"]
+    if re.fullmatch(r"-?[\d,]+\.\d+", v):
+        plain = v.replace(",", "")
+        whole, _, cents = plain.lstrip("-").partition(".")
+        forms += [plain, f"{int(whole):,}.{cents}"]
+    return sorted(set(forms), key=forms.index)
+
+
+async def record_part(ctx: RunContext, row: dict, locate_by: list[str], values: list[str] = ()) -> dict:
+    return await ctx.runtime.record_text([value_forms(row.get(k, "")) for k in locate_by],
+                                         [_norm(v) for v in values])
+
+
 async def check_record(ctx: RunContext, row_no: int, row: dict, locate_by: list[str]) -> None:
-    """TE-4.7: right before an irreversible submit, the page must show every value that identifies the row's
-    record. Otherwise the row stops before anything is submitted."""
-    text = _norm((await ctx.runtime.page_text())["text"])
-    missing = [f"{k} “{row.get(k)}”" for k in locate_by if _norm(row.get(k, "")) not in text]
-    if missing:
-        raise StopRun("wrong_record", f"row {row_no + 1}: the page doesn't show {', '.join(missing)}, so this may be "
-                                      "another record's form; nothing was submitted")
+    """TE-4.7: right before a change, exactly one part of the page must show every value that identifies the row's
+    record (in any of their usual forms). Otherwise the row stops before anything is changed."""
+    found = await record_part(ctx, row, locate_by)
+    if found["blocks"] != 1:
+        ids = ", ".join(f"{k} “{row.get(k)}”" for k in locate_by)
+        what = "doesn't show" if not found["blocks"] else f"shows {found['blocks']} records with"
+        raise StopRun("wrong_record", f"row {row_no + 1}: the page {what} {ids}, so this may be another record; "
+                                      "nothing was changed")
 
 
 async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: dict, knowledge: list[dict],
@@ -64,10 +100,17 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
     site = ctx.profiles[subtask.site_id]
     form = await ctx.runtime.form_fields()  # TE-4.1
     fields = form["fields"]
+    existing = subtask.form_target == "existing"
     if not fields:
+        if existing:
+            raise NoCodeForm()
         raise StopRun("unexpected_page", "no form fields found where the form was expected")
     mapping = await map_fields(ctx, fields, row, subtask.goal, knowledge, site.notes)
     by_selector = {f["selector"]: f for f in fields}
+    if existing:  # TE-4.9: code fills only a form that has a field for every value to set
+        placed = {_norm(v.value) for v in mapping.values if v.selector in by_selector}
+        if any(_norm(v) not in placed for v in values_to_set(row, subtask.locate_by).values()):
+            raise NoCodeForm()
 
     values = {}
     for v in mapping.values:

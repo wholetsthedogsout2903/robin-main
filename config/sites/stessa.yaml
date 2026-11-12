@@ -3,7 +3,7 @@
 # the first runs. SP-1.3: bump `version` on every change.
 id: stessa
 name: Stessa
-version: 5   # v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
+version: 6   # v6: edits allowed for a transaction's category, sub-category and property (8h trial). v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
 base_url: https://app.stessa.com/
 # app.stessa.com/web/auth0/signin hands sign-in to auth.roofstock.com (Auth0, Stessa's parent company Roofstock);
 # the app's scripts load from assets-vuejs.stessa.com (seen 2026-11-10).
@@ -26,7 +26,8 @@ login_config:
   logged_in_selector: "a[href*='/transactions'], a[href*='sign_out'], a[href*='logout']"
   error_selector: "[role='alert'], .error, .alert-danger"
 notes: |
-  Read only for now: nothing on this site is changed, and nothing to do with banking or payments.
+  Changes allowed: only a transaction's category, sub-category and property, one transaction at a time. Nothing
+  else is changed: no adding, deleting, splitting or merging transactions, nothing to do with banking or payments.
   Seen by runs 7e3a1e3b9cef and 2e3923988b0e (2026-11-10): after sign-in the dashboard is /web3/dashboard. The
   Transactions page (https://app.stessa.com/web3/transactions, "Transactions" in the main navigation) has tabs All
   Transactions, Needs Review and Trash; filters All properties, All dates, All categories (with an "Uncategorized"
@@ -34,7 +35,7 @@ notes: |
   Amount and Account; and an "Export CSV" button. The list is paged.
   Seen by run e08b23054dbe (2026-11-10): Export CSV downloads the list as it's filtered.
 irreversible_markers: []
-# Read only for now (role site_permissions). Changing controls are named so they're classified, and blocked.
+# Edits only (role site_permissions). Changing controls are named so they're classified, and blocked.
 action_markers:
   - {text: "needs review", action_type: read}
   - {text: "export csv", action_type: read}       # FS-1.5: the download is saved to the file store by code

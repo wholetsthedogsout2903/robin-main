@@ -30,4 +30,5 @@ tools capability get a **service profile** with the same rules (SP-1.6).
 | SP-1.3 | Profile changes are versioned, and each run log records the version used | P0 |
 | SP-1.4 | Site notes are updated whenever an eval failure reveals a site quirk | P0 |
 | SP-1.5 | Admins edit profiles in the Admin screen, with change history | P1 |
+| SP-1.7 | **Learned from runs.** After a run, what it saw about a site's navigation (the pages it used, controls that worked or blocked it, a bulk edit or select-all control) is proposed as site notes and markers, each citing the run. Learning may tighten on its own (a note, a control marked as forbidden); anything that loosens (a control classified as an edit, a bulk edit marker for TE-4.8) waits for an admin's review. Until then a site works one record at a time | P1 |
 | SP-1.6 | Service profiles (provider, connected-account scopes, allowed operations with action types and argument schemas) for the tools capability. Google Sheets, PDF and business knowledge are P0 (the last two are local services, TL-1.8); other services are P1 (interface) | P0 |

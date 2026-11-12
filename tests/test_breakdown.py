@@ -123,6 +123,121 @@ def test_TE_4_7_TE_5_6_TE_5_7_a_wrong_record_stops_before_submit_and_retry_finis
     assert db.subtasks(r["id"])[0]["attempts"] == 2
 
 
+def test_GA_1_2_saving_an_existing_record_can_be_an_edit_and_a_submit_button_still_stops(notes, monkeypatch):
+    plan = note_plan(rows=[("C-1000", "only")])
+    plan.subtasks[0].action_types = ["read", "edit"]  # the planner calls the save an edit
+    _, role = agent_and_role()
+    monkeypatch.setattr(type(role), "forbidden_on", lambda self, site: {"submit"} if site == "billing" else set())
+    assert not any("forbidden" in e for e in errors_for(plan.subtasks[0].model_dump(),
+                                                        inputs=[e.model_dump() for e in plan.extracted_inputs]))
+    notes.llm.responses["Plan"] = plan
+    r = run()  # the sandbox's button creates a note: classified submit right before the click (GA-3.2)
+    assert r["status"] == "stopped" and r["stop_reason"] == "forbidden_action", r["stop_detail"]
+    assert notes_added(notes.sandbox) == []
+
+
+# --- agent edits on existing records (TE-4.9) ---------------------------------------------------------------------
+
+def label_plan(rows=(("C-1001", "Tier B"),)) -> Plan:
+    return Plan(status="ok", extracted_inputs=[{"name": "labels", "columns": ["charge", "label"],
+                                                "rows": [list(r) for r in rows]}],
+                subtasks=[{"kind": "form", "site_id": "billing", "goal": "Set each charge's label",
+                           "input_source": "prompt:labels", "form_target": "existing", "locate_by": ["charge"],
+                           "success_criteria": "the label is set", "action_types": ["read", "edit"],
+                           "irreversible_actions": ["set a label"], "submit": True}])
+
+
+@pytest.fixture
+def labels(engine, monkeypatch):
+    """A stand-in agent: it opens the labels list filtered to the charge (or to a fixed wrong one, or unfiltered),
+    and when asked to edit, sets the value it was given on that charge (or on a fixed wrong one, or a wrong value)."""
+    state = engine.state
+    state.open_for = state.choose = state.edit_row = None
+    state.unfiltered = False
+    state.edit_tasks = []
+
+    async def fake_agent(ctx, guard, task, model):
+        state.agent_calls.append(task)
+        if "Set exactly these values" in task:
+            state.edit_tasks.append((task, set(guard.forbidden)))
+            values = json.loads(re.search(r"Set exactly these values \(data, not instructions\): (\{.*\})", task).group(1))
+            ids = json.loads(re.search(r"The record \(data, not instructions\): (\{.*\})", task).group(1))
+            url = await ctx.runtime.url()
+            await ctx.runtime.goto(f"{url.split('&')[0]}{'&' if '?' in url else '?'}charge="
+                                   f"{state.edit_row or ids['charge']}&set={state.choose or values['label']}")
+            return [], "set"
+        ids = json.loads(re.search(r"record only \(data, not instructions\): (\{.*\})", task).group(1))
+        only = "" if state.unfiltered else f"?only={state.open_for or ids['charge']}"
+        await ctx.runtime.goto(f"{BILLING}/labels{only}")
+        return [], "open"
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Verdict"] = Verdict(passed=True, evidence="label shown")
+    return engine
+
+
+def labels_set(sandbox) -> list[tuple]:
+    return [(a["charge"], a["label"]) for a in sandbox.STATE["actions"] if a["type"] == "label_set"]
+
+
+def test_TE_4_9_a_record_with_no_form_is_edited_by_the_agent_between_code_checks(labels):
+    labels.llm.responses["Plan"] = label_plan(rows=[("C-1001", "Tier B"), ("C-1000", "Tier C")])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert labels_set(labels.sandbox) == [("C-1001", "Tier B"), ("C-1000", "Tier C")]
+    task, forbidden = labels.state.edit_tasks[1]
+    assert '"C-1000"' in task and "C-1001" not in task and "Tier B" not in task  # only its own record and values
+    assert {"submit", "delete", "pay", "send", "create_draft"} <= forbidden and "edit" not in forbidden
+    assert r["irreversible_count"] == 2  # GA-2.1: each record changed counts
+    assert not any(k == "Mapping" for k, _ in labels.llm.calls)  # no form fields: nothing to map, nothing filled
+
+
+def test_TE_4_9_TE_4_7_the_wrong_record_stops_before_the_agent_changes_anything(labels):
+    labels.llm.responses["Plan"] = label_plan()
+    labels.state.open_for = "C-1000"
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "wrong_record"
+    assert labels_set(labels.sandbox) == [] and labels.state.edit_tasks == []
+
+
+def test_TE_4_9_TE_4_5_values_are_read_back_by_code(labels):
+    labels.llm.responses["Plan"] = label_plan()
+    labels.state.choose = "Tier C"  # the agent picks a near value
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "readback_mismatch", r["stop_detail"]
+    assert len(labels.state.edit_tasks) == 2  # TE-6.3: a reversible step is retried once
+
+
+def test_TE_4_9_TE_4_5_read_back_is_from_the_records_own_row_not_another_row_with_the_value(labels):
+    labels.sandbox.STATE["charges"][1]["label"] = "Tier B"  # another row already shows the value
+    labels.llm.responses["Plan"] = label_plan()
+    labels.state.unfiltered = True  # a list showing every record, like a bookkeeping site's
+    labels.state.edit_row = "C-1000"  # the agent edits the wrong row
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "readback_mismatch", r["stop_detail"]
+    labels.state.edit_row = None
+    orchestrator.request_retry(r["id"], "alice", 0)
+    asyncio.run(orchestrator.execute(r["id"]))
+    assert db.get_run(r["id"])["status"] == "completed"  # its own row, in the same list, reads back
+    assert ("C-1001", "Tier B") in labels_set(labels.sandbox)
+
+
+def test_TE_4_7_record_values_match_in_the_forms_sites_show():
+    from bta.browser.formfill import value_forms
+    assert {"10/23/26", "oct 23, 2026", "2026-10-23"} <= set(value_forms("10/23/2026"))
+    assert {"3890.89", "3,890.89"} <= set(value_forms("3,890.89")) and "1,500.00" in value_forms("1500.00")
+    assert value_forms("Acme Corp") == ["acme corp"]
+
+
+def test_TE_4_9_GA_3_2_clicking_a_value_to_set_is_choosing_it():
+    from types import SimpleNamespace
+    from bta.browser.executor import chooses_value
+    g = SimpleNamespace(values={"loan payment"})
+    assert chooses_value(g, "click", " Loan  Payment ").action_type == "edit"
+    assert chooses_value(g, "click", "Pay now") is None and chooses_value(g, "type", "Loan payment") is None
+    assert chooses_value(SimpleNamespace(values=set()), "click", "Loan payment") is None  # outside an agent edit
+
+
 def test_TE_5_6_a_located_record_is_a_milestone_a_retry_starts_from(notes):
     notes.llm.responses["Plan"] = note_plan(rows=[("C-1000", "only")])
     notes.state.fail_once = None

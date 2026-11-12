@@ -233,6 +233,16 @@ def test_GA_3_2_actions_classified_by_site_markers_then_general_classifier():
     assert classify("extract").action_type == "read"
 
 
+def test_GA_3_2_clicking_a_text_field_focuses_it_whatever_its_value_says():
+    billing = site_profiles()["billing"]
+    assert classify("click", text="Payment to Acme, delete", tag="div", attrs={"role": "textbox"},
+                    site=billing).action_type == "read"
+    assert classify("click", text="Pay", tag="input", attrs={"type": "text"}).action_type == "read"
+    assert classify("click", text="Pay now", tag="input", attrs={"type": "submit"}).action_type == "pay"
+    assert classify("click", text="Pay now", tag="button").action_type == "pay"
+    assert classify("type", tag="div", attrs={"role": "textbox"}).action_type == "edit"  # typing is still an edit
+
+
 def test_GA_3_2_a_link_with_a_submit_word_only_opens_a_page():
     assert classify("click", text="Add a note", tag="a", attrs={"href": "/charges/C-1/note"}).action_type == "read"
     assert classify("click", text="Add note", tag="button", attrs={"type": "submit"}).action_type == "submit"
