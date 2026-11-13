@@ -103,7 +103,8 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
         # Clicking a text field only puts the cursor in it; its text is the value ("Online payment to ..."), not a
         # control's name, so it never matches a marker. Typing into it is classified on its own (an edit).
         return Classification("read", False, "focuses a text field")
-    label = " ".join(filter(None, [text, attrs.get("aria-label"), attrs.get("value"), attrs.get("title")])).strip()
+    label = " ".join(filter(None, [text, attrs.get("aria-label"), attrs.get("value"), attrs.get("title"),
+                                   attrs.get("icon")])).strip()  # an icon-only button is named by its icon
     target_url = url if kind == "navigate" else attrs.get("href")
     if site:
         m = _match_marker(site.irreversible_markers, label, target_url)

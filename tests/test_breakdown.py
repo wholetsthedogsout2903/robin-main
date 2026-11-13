@@ -17,6 +17,7 @@ from bta.browser.formfill import Mapping
 from bta.engine.planner import Plan, Replacement
 from bta.engine.run_context import StopRun
 from bta.engine.validator import validate
+from bta.safety.guardrails import classify
 from bta.engine.verifier import Verdict
 from tests.test_engine import BILLING, LEDGER, engine, run  # noqa: F401  (engine is a fixture)
 from tests.test_tools import SHEET_URL, FakeResponse, FakeSession, google  # noqa: F401  (google is a fixture)
@@ -311,6 +312,83 @@ def test_TE_4_9_fields_match_by_name_and_a_missing_one_stops_instead_of_skipping
     review.approve(r["id"], "mgr", all_ticked=True)
     asyncio.run(orchestrator.execute(r["id"]))
     assert db.get_run(r["id"])["status"] == "completed" and ("C-1001", "Tier B") in labels_set(suggested.sandbox)
+
+
+# --- removing existing records (TE-4.10) --------------------------------------------------------------------------
+
+def remove_plan() -> Plan:
+    return Plan(status="ok", extracted_inputs=[{"name": "gone", "columns": ["charge"], "rows": [["C-1001"]]}],
+                subtasks=[{"kind": "form", "site_id": "billing", "goal": "Move each charge to the trash",
+                           "input_source": "prompt:gone", "form_target": "existing", "locate_by": ["charge"],
+                           "success_criteria": "the charge is gone", "action_types": ["read", "delete"],
+                           "irreversible_actions": ["move a charge to the trash"], "submit": True}])
+
+
+@pytest.fixture
+def removing(labels, monkeypatch):
+    _, role = agent_and_role()
+    monkeypatch.setattr(type(role), "forbidden_on", lambda self, site: set())  # a site where the role may delete
+    state = labels.state
+    state.remove_row = None
+
+    async def fake_agent(ctx, guard, task, model):
+        state.agent_calls.append(task)
+        ids = json.loads(re.search(r"record(?: only)? \(data, not instructions\): (\{.*\})", task).group(1))
+        if "You are removing one existing record" in task:
+            state.edit_tasks.append((task, set(guard.forbidden)))
+            if state.remove_row == "away":  # the agent wanders off to another page instead
+                await ctx.runtime.goto(f"{BILLING}/charges")
+                return [], "removed"
+            await ctx.runtime.goto(f"{BILLING}/labels?remove={state.remove_row or ids['charge']}")
+            return [], "removed"
+        await ctx.runtime.goto(f"{BILLING}/labels")  # the whole list, like a site's
+        return [], "open"
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    labels.llm.responses["Plan"] = remove_plan()
+    return labels
+
+
+def trashed(sandbox) -> list[str]:
+    return [a["charge"] for a in sandbox.STATE["actions"] if a["type"] == "charge_trashed"]
+
+
+def test_TE_4_10_a_record_is_removed_between_code_checks(removing):
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert trashed(removing.sandbox) == ["C-1001"] and r["irreversible_count"] == 1
+    task, forbidden = removing.state.edit_tasks[0]
+    assert "delete" not in forbidden and {"submit", "pay", "send", "edit"} - forbidden == {"edit"}
+
+
+def test_TE_4_10_removing_another_record_stops_because_this_one_still_shows(removing):
+    removing.state.remove_row = "C-1000"
+    r = run()
+    assert r["status"] == "stopped" and "still shows" in r["stop_detail"]
+
+
+def test_TE_4_10_a_record_missing_from_another_page_isnt_removed(removing):
+    removing.state.remove_row = "away"
+    r = run()
+    assert r["status"] == "stopped" and "still shows" in r["stop_detail"] and trashed(removing.sandbox) == []
+
+
+def test_TE_4_10_GA_1_3_delete_stays_forbidden_where_the_site_forbids_it(labels):
+    labels.llm.responses["Plan"] = remove_plan()  # the copied config forbids delete on the sandbox sites
+    r = run()
+    assert r["status"] == "stopped" and "delete" in r["stop_detail"] and trashed(labels.sandbox) == []
+
+
+def test_GA_3_2_an_icon_only_button_is_named_by_its_icon():
+    from types import SimpleNamespace as N
+    from bta.browser.executor import _icon_name
+    node = lambda cls, *kids: N(attributes={"class": cls}, children_nodes=list(kids))  # noqa: E731
+    assert _icon_name(node("btn", node("SvgIcon delete-icon DeleteIcon"))) == "delete"
+    assert _icon_name(node("btn", node("wrap", node("fa fa-trash")))) == "trash"
+    assert _icon_name(node("btn", node("SvgIcon EditIcon"))) == "edit"
+    assert _icon_name(node("btn", node("plain"))) == ""
+    assert classify("click", tag="button", attrs={"icon": "delete"}).action_type == "delete"
+    assert classify("click", tag="button", attrs={"icon": "add"}).action_type == "submit"
 
 
 def test_TE_2_13_a_review_nobody_acts_on_expires_and_nothing_is_written(suggested):

@@ -476,9 +476,12 @@ LABELS = ["Tier A", "Tier B", "Tier C"]
 
 
 @app.get("/labels", response_class=HTMLResponse)
-def get_labels(request: Request, only: str = "", charge: str = "", set: str = ""):
+def get_labels(request: Request, only: str = "", charge: str = "", set: str = "", remove: str = ""):
     if not signed_in(request, "billing"):
         return RedirectResponse("/login")
+    if remove and any(c["id"] == remove for c in STATE["charges"]):  # TE-4.10: a row's trash icon
+        STATE["charges"] = [c for c in STATE["charges"] if c["id"] != remove]
+        STATE["actions"].append({"type": "charge_trashed", "charge": remove})
     c = next((c for c in STATE["charges"] if c["id"] == charge), None)
     if c is not None and set in LABELS:
         c["label"] = set
@@ -490,7 +493,8 @@ def get_labels(request: Request, only: str = "", charge: str = "", set: str = ""
         options = "".join(f'<div role="option">{x}</div>' for x in LABELS)
         rows += (f"<tr><td>{c['id']}</td><td>{html.escape(c['client'])}</td><td>{c['amount']}</td>"
                  f"<td><div role=\"combobox\">{html.escape(c.get('label', 'None'))}</div>"
-                 f"<div role=\"listbox\" hidden>{options}</div></td></tr>")
+                 f"<div role=\"listbox\" hidden>{options}</div></td>"
+                 f"<td><button><svg class=\"SvgIcon DeleteIcon\"></svg></button></td></tr>")
     search = ('<input placeholder="Type to filter options...">'  # a dropdown's search box: never a record's field
               '<div role="combobox"><input aria-label="Label"></div>')  # a dropdown's own box, outside any form
     return page("Charge labels", f"{search}<table><tr><th>Charge</th><th>Client</th><th>Amount</th><th>Label</th></tr>{rows}"

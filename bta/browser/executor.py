@@ -41,6 +41,7 @@ class Guard:
         self.extracted: list[str] = []  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
         self.values: set[str] = set()  # TE-4.9: an agent edit's values to set, normalized
+        self.deferred_verify = False  # TE-4.10: code checks the result once the agent is done (a removal's confirm)
 
     async def should_stop(self) -> bool:
         if self.stop is None:
@@ -69,7 +70,32 @@ async def _element(browser_session, index: int | None) -> tuple[str, str, dict]:
             node = probe
             break
         probe, depth = getattr(probe, "parent_node", None), depth + 1
-    return node.tag_name, node.get_all_children_text(max_depth=3).strip(), dict(node.attributes or {})
+    attrs = dict(node.attributes or {})
+    text = node.get_all_children_text(max_depth=3).strip()
+    if not text and not attrs.get("aria-label") and not attrs.get("title"):
+        icon = _icon_name(node)
+        if icon:
+            attrs["icon"] = icon
+    return node.tag_name, text, attrs
+
+
+_ICON_CLASS = re.compile(r"^([A-Za-z]+?)-?[Ii]con$")
+
+
+def _icon_name(node, depth: int = 0) -> str:
+    """GA-3.2: a button with no text is named by its icon ("DeleteIcon", "fa-trash", "edit-icon" -> delete,
+    trash, edit), so it's classified like a labeled one instead of being unclassifiable."""
+    for child in (getattr(node, "children_nodes", None) or [])[:8]:
+        classes = str((child.attributes or {}).get("class", "")).split()
+        for c in classes:
+            m = _ICON_CLASS.match(c) or re.match(r"^(?:fa|bi|icon|mdi)-([a-z-]+)$", c)
+            if m and m.group(1).lower() not in ("svg", "material", "font", ""):
+                return re.sub(r"(?<!^)(?=[A-Z])", " ", m.group(1)).replace("-", " ").lower()
+        if depth < 2:
+            name = _icon_name(child, depth + 1)
+            if name:
+                return name
+    return ""
 
 
 def _norm(text: str) -> str:
@@ -182,7 +208,7 @@ class GuardedTools(Tools):
             note = "A verification check appeared and the system completed it. Continue with the task."
             result.extracted_content = f"{result.extracted_content}\n{note}" if result.extracted_content else note
 
-        if c.irreversible:  # TE-6.2: confirm the expected result straight after an irreversible action
+        if c.irreversible and not g.deferred_verify:  # TE-6.2: confirm the result straight after it
             verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")
             g.ctx.record_irreversible(g.idx, None, _describe(name, params, text), verdict.passed, verdict.evidence)
             if not verdict.passed:  # TE-6.3: no retry after an irreversible step

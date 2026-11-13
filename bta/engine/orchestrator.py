@@ -1009,22 +1009,38 @@ async def _agent_edit(ctx: RunContext, idx: int, s: SubtaskPlan, site, r_i: int,
     """TE-4.9: an existing record whose page has no form for the values (edited in place, custom controls). Code
     checks the record before any change, the agent may only edit (and only this row's values count as choices),
     and code reads the values back after. One record per iteration; each counts toward GA-2.1."""
-    if not s.submit:
+    to_set = values_to_set(row, s.locate_by)
+    removing = not to_set and "delete" in s.action_types  # TE-4.10
+    if not s.submit and not removing:
         raise StopRun("unexpected_page", f"row {r_i + 1}: this page saves changes as they're made, so it can't be "
                                          "filled without saving")
-    to_set = values_to_set(row, s.locate_by)
     ids = {k: row.get(k) for k in s.locate_by}
     await check_record(ctx, r_i, row, s.locate_by)  # TE-4.7, before the first change
     ctx.reserve_irreversible(idx, f"{s.goal} — row {r_i + 1}")  # GA-2.1
-    guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id) | (READ_ONLY_FORBIDDEN - {"edit"}),
-                  [], s.success_criteria)
+    allowed = {"edit", "delete"} if removing else {"edit"}  # delete only where the role allows it (ctx.forbidden)
+    guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id) | (READ_ONLY_FORBIDDEN - allowed),
+                  s.irreversible_actions if removing else [], s.success_criteria)
     guard.values = {_norm(v) for v in to_set.values()}
-    task = prompts.load("form_agent_edit", site_name=site.name, site_url=site.base_url, goal=s.goal,
-                        record=json.dumps(ids), values=json.dumps(to_set), site_notes=site.notes,
-                        knowledge=_knowledge_text([e for e in entries if e["type"] == "procedure"]))
+    guard.deferred_verify = removing  # TE-4.10: code checks the record is gone once the agent is done (a confirm step)
+    if removing:
+        task = prompts.load("form_agent_remove", site_name=site.name, site_url=site.base_url, goal=s.goal,
+                            record=json.dumps(ids), site_notes=site.notes,
+                            knowledge=_knowledge_text([e for e in entries if e["type"] == "procedure"]))
+    else:
+        task = prompts.load("form_agent_edit", site_name=site.name, site_url=site.base_url, goal=s.goal,
+                            record=json.dumps(ids), values=json.dumps(to_set), site_notes=site.notes,
+                            knowledge=_knowledge_text([e for e in entries if e["type"] == "procedure"]))
     _record_instruction(ctx, idx, task)
-    ctx.emit(idx, "action", f"Row {r_i + 1}: the page has no form for these values; the agent edits the record")
+    ctx.emit(idx, "action", f"Row {r_i + 1}: the agent {'removes' if removing else 'edits'} the record")
+    found_on = await ctx.runtime.url()
     await run_agent(ctx, guard, task, None)
+    if removing:  # the record no longer shows on the page it was found on (not just on some other page)
+        if (await ctx.runtime.url()).split("#")[0] != found_on.split("#")[0]:
+            await ctx.runtime.goto(found_on)
+        if (await record_part(ctx, row, s.locate_by))["blocks"]:
+            raise StopRun("readback_mismatch", f"row {r_i + 1}: the record still shows after removing it")
+        ctx.emit(idx, "check", f"Row {r_i + 1}: the record no longer shows")
+        return ""
     await check_record(ctx, r_i, row, s.locate_by)  # still one record shown
     text = (await record_part(ctx, row, s.locate_by, list(to_set.values())))["text"]
     missing = [f"{k} “{v}”" for k, v in to_set.items() if _norm(v) not in text]
@@ -1043,9 +1059,10 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
     if s.form_target == "existing" and rows_in:  # the step may have been planned before its rows existed
         s = _match_row_fields(s, rows_in)
     for r_i, row in enumerate(rows_in):  # TE-3.6: one row per iteration, with per-row status
-        if s.form_target == "existing" and s.set_fields:  # TE-4.9: only what identifies the record and what's set
-            row = {k: row.get(k, "") for k in [*s.locate_by, *s.set_fields]}
-            if not values_to_set(row, s.locate_by):
+        removing = s.form_target == "existing" and "delete" in s.action_types  # TE-4.10: the step removes records
+        if s.form_target == "existing" and (s.set_fields or removing):  # TE-4.9: only what identifies the record
+            row = {k: row.get(k, "") for k in [*s.locate_by, *s.set_fields]}  # and what's set
+            if not removing and not values_to_set(row, s.locate_by):
                 ctx.emit(idx, "skip", f"Row {r_i + 1}: nothing to set; left as it is")
                 checkpoint["rows"][str(r_i)] = {"status": "done", "output": {**row, "status": "nothing to set"}}
                 _save_checkpoint(ctx, idx, checkpoint)
@@ -1070,6 +1087,9 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
         for attempt in range(1 + retries):
             await _open_form(ctx, idx, s, site, checkpoint, entries, r_i, row)
             try:
+                if removing:  # TE-4.10: the agent removes it, between code checks
+                    record = await _agent_edit(ctx, idx, s, site, r_i, row, entries)
+                    break
                 try:
                     await fill_and_submit(ctx, idx, r_i, s, row, entries, before_submit)
                 except NoCodeForm:  # TE-4.9: nothing was filled; the agent edits, between code checks
@@ -1083,7 +1103,7 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
                     raise
                 ctx.emit(idx, "retry", f"{e.detail}; retrying the row once")
 
-        if s.submit:  # TE-6.2: confirm the expected result after the irreversible action
+        if s.submit or removing:  # TE-6.2: confirm the expected result after the irreversible action
             fields = [f.name for f in s.output_fields]
             verdict = await verify(ctx, idx, f"The submission for this input row succeeded: {json.dumps(row)}. "
                                              f"{s.success_criteria}", fields=fields,

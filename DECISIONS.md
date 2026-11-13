@@ -441,3 +441,12 @@ writes a CSV with an `approve` column (ticked when every label has a source), th
 any spreadsheet, and `bta review approve <run> <file>` takes the ticked rows with their corrections. Rows can't be
 added or removed in the file. Corrections becoming label rule drafts (BK-5.8) and earned autonomy (GA-1.11) come
 later.
+
+## Moving transactions to Stessa's Trash (TE-4.10)
+The user asked for personal transactions (most Amazon purchases) to be removed. A removal is `delete`, forbidden by
+default (GA-1.3). Site permissions can only narrow a role, so the role allows delete and every other site forbids
+it explicitly; Stessa's profile limits changes to its named controls (GA-3.3a), and its row trash icon is named by
+its icon ("DeleteIcon" -> delete), which matches the profile's delete marker. Stessa's Trash can be restored from its
+Trash tab. Simplest reading of TE-6.2 for a removal: code checks the record is gone once the agent is done (a
+removal may be an icon and a confirmation), then the verifier. A form's final button must also be an action type
+the step planned (a "Delete" submit button on an edit step stops).

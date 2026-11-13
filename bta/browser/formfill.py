@@ -169,6 +169,10 @@ async def fill_and_submit(ctx: RunContext, idx: int, row_no: int, subtask, row: 
         raise StopRun("unclassifiable_action", f"submit button “{button['text']}”: {c.reason}")
     if c.action_type in ctx.forbidden | ctx.role.forbidden_on(site.id):  # GA-3.2, GA-1.1a
         raise StopRun("forbidden_action", f"submit button “{button['text']}” is a '{c.action_type}' action")
+    from bta.engine.validator import subtask_action_types
+    if c.action_type not in subtask_action_types(subtask) | {"submit", "edit"}:  # TE-2.4: only what was planned
+        raise StopRun("forbidden_action", f"submit button “{button['text']}” is a '{c.action_type}' action, which "
+                                          "this step didn't plan")
     if subtask.form_target == "existing":
         await check_record(ctx, row_no, row, subtask.locate_by)
     ctx.reserve_irreversible(idx, button["text"])

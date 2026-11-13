@@ -134,8 +134,8 @@ def test_CR_1_1a_a_login_field_shows_its_label_to_the_planner(monkeypatch):
 def test_GA_1_2_GA_1_3_action_types_and_default_forbidden():
     _, role = agent_and_role()
     assert set(role.action_rules) == set(ACTION_TYPES)
-    for t in DEFAULT_FORBIDDEN:
-        assert not role.allows(t)
+    for t in DEFAULT_FORBIDDEN:  # allowed only where a role says so, and then a site can still forbid it
+        assert not role.allows(t) or all(t in role.forbidden_on(site) for site in ("ledger", "billing"))
 
 
 def test_GA_1_3_unlisted_action_types_default_to_forbidden(isolated):
@@ -161,7 +161,8 @@ def test_GA_1_4_planned_forbidden_action_fails_and_prompt_can_only_narrow(ctx_ar
     narrowed = plan(prompt_forbidden_actions=["submit"])
     assert any("forbidden action(s): submit" in e for e in validate(narrowed, *ctx_args, []))
     _, role, _ = ctx_args
-    assert "delete" in effective_forbidden(role, plan(prompt_forbidden_actions=[]))  # nothing is ever granted
+    assert "pay" in effective_forbidden(role, plan(prompt_forbidden_actions=[]))  # nothing is ever granted
+    assert "delete" in effective_forbidden(role, plan(prompt_forbidden_actions=["delete"]))  # the prompt narrows
 
 
 def test_GA_2_2_batch_size_limit(ctx_args):
