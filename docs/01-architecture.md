@@ -47,7 +47,7 @@ them; a task agent's mismatch reaches the knowledge agent as a proposal (BK-3.2)
 | **Guardrail layer** | Allowlist, action rules, loop detection, budgets, redaction |
 | **Knowledge store** | Per-user, versioned knowledge entries (see doc 08) |
 | **Business knowledge store** | The customer's typed, versioned records (properties, units, utility accounts, rules), the proposals runs make against them, and change sets (doc 11) |
-| **Industry pack** | Config for the assumed industry: collection schemas, glossary, rule templates (doc 11) |
+| **Industry pack** | Config for the assumed industry: collection schemas, glossary, rule templates, and which collection holds label rules (doc 11) |
 | **File store** | The customer's files (PDFs) added as a setup step, and files runs produce; never overwritten (doc 10) |
 | **Run store** | Run state, checkpoints, logs, screenshots, outputs |
 | **Notifier** | Sends run reports and stop notices to the manager |

@@ -450,3 +450,19 @@ its icon ("DeleteIcon" -> delete), which matches the profile's delete marker. St
 Trash tab. Simplest reading of TE-6.2 for a removal: code checks the record is gone once the agent is done (a
 removal may be an icon and a confirmation), then the verifier. A form's final button must also be an action type
 the step planned (a "Delete" submit button on an edit step stops).
+
+## Learning from history doesn't depend on the planner or on how a run ends (CL-1.4, BK-3.4)
+Two Stessa runs learned nothing they could keep. One plan left out classify's `rules` argument, so history's
+consistent labels were never proposed. The other proposed 105 label rules, but proposals were only drafted at the
+end of a run's normal path, and that run was closed by hand after a re-plan made a duplicate step, so they sat
+undrafted on the run. Now:
+- The industry pack names its label rule collection (`label_rules`). A classify step without `rules` gets it, if
+  the role reads it: existing rules always apply, and history's rules are always proposed.
+- A run's proposals are drafted in its finish step, for every outcome (completed or stopped). They stay on the run
+  until the draft succeeds, so a failed draft can be tried again. A stopped run that's retried doesn't redraft:
+  completed steps don't run again.
+- The 105 rules from run `2dcd031638cd` were drafted by the same code as change set `2c32cb2faac3`. Backtest on
+  the 3,413 transactions already labeled in Stessa (in sample, so optimistic): 2,081 labels agree, 27 disagree, 7
+  rows where two rules conflict (left for review); 12 rules are involved in a disagreement.
+- Not done, by the product owner's call: matching an amount. A fixed amount breaks the first time a bill changes.
+  Next ideas are rules on more than one column (the account) and recent amounts as a hint when a payee splits.

@@ -5,6 +5,14 @@ The open work. What's been done is in [`progress.md`](progress.md); each workflo
 
 Marked **[spec]** where a spec change is needed first. Ordered by value within each group.
 
+**Yours (product owner)**
+- [ ] Decide on the 105 label rules from Stessa's history, change set `2c32cb2faac3`
+      (`uv run bta changes show 2c32cb2faac3`). Either apply it, or reject it and let the next Stessa run propose
+      them itself (cleaner as a product demo: the same rules come back for review). It was drafted by hand from a
+      run that was closed by hand; a run now drafts its own proposals however it ends.
+- [ ] Undo or keep change sets `8745159c1ecf` and `34829febcbda` (property facts imported from chat; they cause
+      "prompt overrode knowledge" warnings).
+
 **Navigation and site knowledge**
 - [ ] **[spec]** Turn a stopped run, or a user's "it's under History", into a proposed site-note change for an
       operator to review, instead of a hand edit (lesson 1). Split site knowledge (operator-reviewed, every
@@ -135,7 +143,15 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Browser Use warns `thinking_level="low" is not supported` for gemini-3.5-flash: the setting may be ignored
       on every model call (cost and latency). Check how its Google client maps it.
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
-- [ ] Setup run: download the categorized history, review the proposed label rules.
+- [ ] Setup run: download the categorized history, review the proposed label rules. 105 rules from run
+      2dcd031638cd wait as change set 2c32cb2faac3 (backtest: 2,081 labels agree, 27 disagree, 12 rules involved).
+- [ ] Change sets are all or nothing: the manager can't keep some proposed rules and drop others (BK-5.8 says
+      "apply or drop" per rule). Per-item decisions, or a review file like TE-2.13's.
+- [ ] Label rules on more than one column (e.g. the account the money came from), and recent amounts as a hint
+      when one payee splits across properties (decide only when clearly closer; otherwise review). No fixed
+      amounts: they break when a bill changes.
+- [ ] A history rule's "contains" match is broader than what history saw (17 of the 105 texts sit inside another
+      rule's text). Consider "equals" on the normalized key text, as history matches.
 
 **DocuSign (with OQ-17)**
 - [ ] Sandbox test of the recovery loop: a draft from the Formal Lease template with made-up values, sent and signed

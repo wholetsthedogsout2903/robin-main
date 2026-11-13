@@ -743,7 +743,6 @@ async def _execute_plan(ctx: RunContext, plan: Plan) -> None:
                 rows = db.one("SELECT output FROM subtasks WHERE run_id = ? AND idx = ?", ctx.run_id, idx)["output"]
                 if s.review and idx < len(plan.subtasks) - 1 and rows and not review.approved(ctx.run_id, idx):
                     raise review.WaitForReview(idx)  # TE-2.13: nothing later runs until a person approves
-            _draft_import(ctx)
             return
         except StopRun:
             raise
@@ -1284,6 +1283,12 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
         if from_rows:
             call["changes"] = await _changes_from_rows(ctx, s, rows_in, records)
         call = _fill_args(ctx, call, row, records)
+        if s.service_id == "classify" and not str(call.get("rules") or "").strip():
+            # BK-1.6a / CL-1.4: the customer's label rules apply, and what history labels consistently is proposed
+            # into them, whether or not the plan named them: learning doesn't depend on the planner remembering.
+            coll = industry_pack().label_rules
+            if coll and coll in ctx.role.knowledge_collections:
+                call["rules"] = coll
         shown = dict(call)
         if s.service_id == "pdf" and "values" in call:  # PDF-1.5: sensitive fields' values never reach the log
             try:
@@ -1403,11 +1408,12 @@ IMPORT_RULES = prompts.load("import_rules")
 def _draft_import(ctx: RunContext) -> None:
     """BK-3.4 / BK-6.2: the run's proposed changes become one change set for the manager. What doesn't check out is
     listed in the report, not guessed."""
-    proposed = ctx.flags.pop("proposed_changes", None)
+    proposed = ctx.flags.get("proposed_changes")
     if not proposed:
         return
     cs_id, issues = business.draft_valid(ctx.agent.customer_id, [business.Change(**c) for c in proposed], ctx.user_id,
                                          ctx.run_id, {"source": "import from this run's subtasks"})
+    ctx.flags.pop("proposed_changes")  # kept on the run until drafted, so a failed draft can be tried again
     if issues:
         ctx.add_flag("proposal_issues", [i.message for i in issues][:20])
         ctx.emit(None, "proposal", f"{len(issues)} proposed change(s) left out: " + "; ".join(i.message for i in issues[:5]))
@@ -1423,6 +1429,10 @@ def _draft_import(ctx: RunContext) -> None:
 
 def _finish(ctx: RunContext, stop: StopRun | None) -> dict:
     status = "completed" if stop is None else "stopped"
+    try:  # BK-3.4: every way a run ends drafts what it proposed; a stop after the steps that proposed loses nothing
+        _draft_import(ctx)
+    except Exception as e:
+        ctx.emit(None, "proposal", f"Couldn't draft the run's proposals: {scrub(str(e))[:200]}")
     for st in db.subtasks(ctx.run_id):
         if st["status"] == "running":
             db.update("subtasks", {"run_id": ctx.run_id, "idx": st["idx"]}, status="stopped")

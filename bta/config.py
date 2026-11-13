@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = Path(os.environ.get("BTA_CONFIG_DIR", ROOT / "config"))
@@ -318,6 +318,13 @@ class IndustryPack(BaseModel):
     glossary: dict[str, str] = {}
     rule_templates: list[RuleTemplate] = []
     onboarding: Onboarding | None = None
+    label_rules: str = ""  # BK-1.6a / CL-1.4: the collection label rules are kept in: classify always uses it
+
+    @model_validator(mode="after")
+    def _label_rules_is_a_collection(self):
+        if self.label_rules and self.label_rules not in self.collections:
+            raise ValueError(f"label_rules names no collection: {self.label_rules}")
+        return self
 
 
 @lru_cache

@@ -18,7 +18,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases import not run; owners missing for 11 of 12 properties |
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
-| [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, and writes them back one transaction at a time (3 done live) |
+| [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
 | [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
@@ -117,6 +117,11 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 - **Next:** the review list (TE-2.13) between suggesting and writing; suggest the sub-category too; personal
   transactions as their own value; cheaper writing (stay on the filtered list between rows; a learned bulk edit,
   SP-1.7).
+- **Last 60 days (2026-11-13):** every uncategorized Amazon transaction in the Trash; 74 transactions changed in
+  all. About 21.5M tokens (~$43 at ~$2/M) and 3h40m of agent time, of which ~2h10m successful (~1.5 min and
+  ~$0.35 per change); the rest was stops on controls the profile didn't know yet, and planning.
+- **Learning:** history's 105 consistent labels are proposed label rules (change set 2c32cb2faac3, waiting for the
+  manager). Once applied, the next run labels those rows by rule, in code, before history and the model.
 
 ## Inspections by email
 - **Request (demo):** email the agent "where are we with inspection schedules"; it finds what's pending, decides what

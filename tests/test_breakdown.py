@@ -618,6 +618,27 @@ def test_BK_3_4_a_fact_gathering_run_proposes_its_rows_as_records(fake_llm, goog
     assert business.latest("default") == []  # the manager decides (BK-3.1)
 
 
+def test_CL_1_4_BK_3_4_history_rules_are_proposed_without_the_plan_naming_them_even_when_the_run_stops(fake_llm):
+    from bta.engine.planner import Conflicts
+    from bta.tools import classify, files
+    from tests.test_classify import HISTORY, ROWS, _args
+    agent, _ = agent_and_role()
+    files.save_output(agent.customer_id, "rows.csv", ROWS.encode(), None, None)
+    files.save_output(agent.customer_id, "history.csv", HISTORY.encode(), None, None)
+    args = [{"name": k, "value": v} for k, v in _args().items()]  # no "rules": the pack names its collection
+    fake_llm.responses.update({"Conflicts": Conflicts(conflicts=[]), "_Batch": classify._Batch(rows=[]),
+                               "Plan": Plan(status="ok", subtasks=[
+        {"kind": "tool", "site_id": None, "service_id": "classify", "operation": "classify_rows", "goal": "Label rows",
+         "args": args, "success_criteria": "labeled", "action_types": ["read"]},
+        {"kind": "tool", "site_id": None, "service_id": "csv", "operation": "read_rows", "goal": "Read a file",
+         "args": [{"name": "file", "value": "missing.csv"}], "success_criteria": "read", "action_types": ["read"]}])})
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "tool_failed", r["stop_detail"]
+    [cs] = business.change_sets("default")  # drafted although the run stopped after the step that proposed them
+    assert cs["status"] == "waiting_for_review" and [it["collection"] for it in cs["items"]] == ["label_rule"]
+    assert "proposed_changes" not in db.get_run(r["id"])["flags"]
+
+
 def test_UO_1_8_the_report_shows_each_subtasks_instruction(fake_llm, google, capsys):
     from types import SimpleNamespace
 

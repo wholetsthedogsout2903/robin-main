@@ -292,3 +292,13 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   blocking an unknown control or a check refusing to guess, never a wrong change.
 - **Open:** a re-plan once produced a step repeating the next one's writes (removed by hand; the plan check should
   catch it); the planner keeps guessing export column names before the file exists (staged planning, 8g).
+
+## 2026-11-13 (later): The agent keeps what it learns from history
+
+- **Why nothing was learned:** the property run's plan left out classify's `rules`, so nothing was proposed; the
+  finish run proposed 105 label rules, but proposals were drafted only at the end of a run's normal path, and that
+  run was closed by hand (a duplicate step from a re-plan), so they were never drafted.
+- **Fixes (general):** the pack names its label rule collection (`label_rules`, pack v10) and classify always uses
+  it; a run's proposals are drafted when it finishes, whatever the outcome, and stay on the run until drafted.
+- **Rules:** the 105 are change set 2c32cb2faac3, waiting for the manager. Backtest on 3,413 labeled transactions:
+  2,081 labels agree, 27 disagree, 7 conflicts left for review.

@@ -103,7 +103,7 @@ code, not by a model's guess.
 | BK-1.5 | Records are scanned like knowledge entries (UK-1.5): passwords, tokens, card numbers, SINs and SSNs are rejected. Account numbers are allowed but shown masked (last 4) in screens, logs and reports | P0 |
 | BK-1.5a | Facts about people are limited to names, roles, contact details and lease terms (OQ-12). A value that looks like a government ID, a bank or card account number, or a date of birth is rejected in any field of a Contact or Lease, and in Notes | P0 |
 | BK-1.6 | Rule records hold formulas in the same structured form as doc 08 (inputs, expression, rounding), with a worked example and a test before saving | P0 |
-| BK-1.6a | **Label rules.** A collection can hold label rules for `classify_rows` (CL-1.1): a match (a column, and the text it equals or contains, ignoring case) and the value it assigns per label (e.g. a record's name and a choice). Values are checked against the label sets on save (BK-1.2). Label rules come from the manager, from history (CL-1.4) and from review corrections (BK-5.8) | P0 (8h) |
+| BK-1.6a | **Label rules.** A collection can hold label rules for `classify_rows` (CL-1.1): a match (a column, and the text it equals or contains, ignoring case) and the value it assigns per label (e.g. a record's name and a choice). Values are checked against the label sets on save (BK-1.2). Label rules come from the manager, from history (CL-1.4) and from review corrections (BK-5.8). The industry pack names the collection label rules are kept in (`label_rules`); every `classify_rows` call uses it, and history's rules are proposed into it, whether or not the plan names it, so learning never depends on the planner | P0 (8h) |
 | BK-1.7 | A collection can be linked to a source of truth (a sheet range, a site page) and refreshed by a run on request; the refresh produces proposals (BK-3.2), never direct edits | P1 |
 | BK-1.8 | Records unused or unverified for a set period are flagged for review | P1 |
 
@@ -126,7 +126,7 @@ code, not by a model's guess.
 | BK-3.1 | A task agent's run never edits business knowledge. Only the knowledge agent changes records, through change sets (BK-5) | P0 |
 | BK-3.2 | When a run sees something that disagrees with a record (a unit on Apartments.com that isn't in the binder, a DTE account that isn't listed, a property shown as sold), it records a **proposal**: the record, the field, the observed value, and where it was seen. Proposals go to the manager, who accepts or rejects them outside the run | P0 |
 | BK-3.3 | If the disagreement affects the task's result (e.g. a bill for an account with no record, units that don't match the split rule), the step stops with a report instead of continuing on stale facts | P0 |
-| BK-3.4 | A run whose whole job is to gather facts (e.g. "list all the properties under management") may propose new records in bulk from its output; the manager reviews them as one import (BK-1.3) | P0 |
+| BK-3.4 | A run whose whole job is to gather facts (e.g. "list all the properties under management") may propose new records in bulk from its output; the manager reviews them as one import (BK-1.3). A run's proposals are drafted when it ends, however it ends (completed or stopped), so a stop after the step that proposed them loses nothing | P0 |
 
 ### Precedence and safety
 | ID | Requirement | Priority |

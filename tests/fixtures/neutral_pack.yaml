@@ -2,6 +2,7 @@
 id: neutral
 name: Neutral test pack
 version: 1
+label_rules: label_rule
 collections:
   place:
     label: Place
