@@ -59,7 +59,9 @@ PAGE_TEXT_JS = "() => {const PAGE_TEXT_CHARS = " + str(PAGE_TEXT_CHARS) + ";" + 
   const values = [];
   for (const el of document.querySelectorAll('input, textarea, select')) {
     if (el.type === 'hidden' || isSensitive(el)) continue;
-    const v = el.tagName === 'SELECT' ? (el.selectedOptions[0]?.text || '') : el.value;
+    // A checkbox's value is "on" whether or not it's ticked; its state is what matters
+    const v = el.tagName === 'SELECT' ? (el.selectedOptions[0]?.text || '')
+      : ['checkbox', 'radio'].includes(el.type) ? (el.checked ? 'ticked' : '') : el.value;
     if (v) values.push(`[field "${labelOf(el)}" = ${v}]`);
   }
   return JSON.stringify({url: location.href, title: document.title,

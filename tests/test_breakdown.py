@@ -294,27 +294,23 @@ def test_TE_2_13_GA_2_2_approved_rows_over_the_batch_size_go_in_follow_up_runs(s
         review.next_batch(r["id"], "mgr")
 
 
-def test_TE_4_9_fields_match_by_name_and_a_missing_one_stops_instead_of_skipping_rows(suggested):
+def test_TE_4_9_TE_5_8a_fields_match_by_name_and_a_missing_one_is_re_planned_not_skipped(suggested):
     from bta.engine import review
     plan = review_plan()
-    plan.subtasks[1].set_fields = ["Label"]  # planned before the rows existed
-    plan.subtasks[1].locate_by = ["Charge ID"]
+    plan.subtasks[1].set_fields = ["Label"]  # planned before the rows existed: matched as a field name
+    plan.subtasks[1].locate_by = ["Charge ID"]  # not a field the rows have
     suggested.llm.responses["Plan"] = plan
+    fixed = review_plan().subtasks[1].model_copy(update={"locate_by": ["charge"], "set_fields": ["Label"]})
+    suggested.llm.responses["Replacement"] = Replacement(subtasks=[fixed])
     r = run()
     review.approve(r["id"], "mgr", all_ticked=True)
     asyncio.run(orchestrator.execute(r["id"]))
     r = db.get_run(r["id"])
-    assert r["status"] == "stopped" and r["stop_reason"] == "schema_invalid" and "'charge_id'" in r["stop_detail"]
-    assert "charge, label" in r["stop_detail"] and labels_set(suggested.sandbox) == []  # named for a re-plan
-    plan.subtasks[1].locate_by = ["Charge"]
-    suggested.llm.responses["Plan"] = plan
-    r = run()
-    review.approve(r["id"], "mgr", all_ticked=True)
-    asyncio.run(orchestrator.execute(r["id"]))
-    assert db.get_run(r["id"])["status"] == "completed" and ("C-1001", "Tier B") in labels_set(suggested.sandbox)
+    assert r["status"] == "completed", r["stop_detail"]
+    sent = [t for k, t in suggested.llm.calls if k == "Replacement"]
+    assert len(sent) == 1 and "'charge_id'" in sent[0] and "charge, label" in sent[0]  # the rows' real fields
+    assert ("C-1001", "Tier B") in labels_set(suggested.sandbox)
 
-
-# --- removing existing records (TE-4.10) --------------------------------------------------------------------------
 
 def remove_plan() -> Plan:
     return Plan(status="ok", extracted_inputs=[{"name": "gone", "columns": ["charge"], "rows": [["C-1001"]]}],
@@ -373,6 +369,28 @@ def test_TE_4_10_a_record_missing_from_another_page_isnt_removed(removing):
     assert r["status"] == "stopped" and "still shows" in r["stop_detail"] and trashed(removing.sandbox) == []
 
 
+def test_TE_4_10_identical_records_all_due_for_removal_go_one_at_a_time(removing):
+    for c in removing.sandbox.STATE["charges"]:
+        c["id"] = "C-7"  # two records that look the same
+    plan = remove_plan()
+    plan.extracted_inputs[0].rows = [["C-7"], ["C-7"]]
+    removing.llm.responses["Plan"] = plan
+    removing.state.remove_row = None
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert removing.sandbox.STATE["charges"] == []
+
+
+def test_TE_4_10_identical_records_stop_when_only_one_is_due(removing):
+    for c in removing.sandbox.STATE["charges"]:
+        c["id"] = "C-7"
+    plan = remove_plan()
+    plan.extracted_inputs[0].rows = [["C-7"]]
+    removing.llm.responses["Plan"] = plan
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "wrong_record" and trashed(removing.sandbox) == []
+
+
 def test_TE_4_10_GA_1_3_delete_stays_forbidden_where_the_site_forbids_it(labels):
     labels.llm.responses["Plan"] = remove_plan()  # the copied config forbids delete on the sandbox sites
     r = run()
@@ -389,6 +407,25 @@ def test_GA_3_2_an_icon_only_button_is_named_by_its_icon():
     assert _icon_name(node("btn", node("plain"))) == ""
     assert classify("click", tag="button", attrs={"icon": "delete"}).action_type == "delete"
     assert classify("click", tag="button", attrs={"icon": "add"}).action_type == "submit"
+    from bta.config import Marker
+    site = site_profiles()["billing"].model_copy(update={"action_markers": [Marker(icon="edit", action_type="read")],
+                                                          "changes_need_markers": True})
+    assert classify("click", tag="button", attrs={"icon": "edit"}, site=site).action_type == "read"
+    assert classify("click", text="Credit", tag="button", site=site).action_type is None  # exact icon, not text
+    site = site.model_copy(update={"action_markers": [Marker(text="trash", role="tab", action_type="read")]})
+    assert classify("click", text="Trash", tag="button", attrs={"role": "tab"}, site=site).action_type == "read"
+    assert classify("click", text="Trash", tag="button", site=site).action_type != "read"  # a button: still delete
+
+
+def test_TE_2_13_GA_1_4_suggestions_and_removals_are_reviewed_even_if_the_prompt_waives_it():
+    plan = review_plan()
+    plan.subtasks[0].review = False
+    plan.subtasks[0].service_id, plan.subtasks[0].operation = "classify", "classify_rows"
+    assert orchestrator._normalize(plan).subtasks[0].review
+    plan = review_plan()
+    plan.subtasks[0].review = False
+    plan.subtasks[1].action_types = ["read", "delete"]
+    assert orchestrator._normalize(plan).subtasks[0].review
 
 
 def test_TE_2_13_a_review_nobody_acts_on_expires_and_nothing_is_written(suggested):

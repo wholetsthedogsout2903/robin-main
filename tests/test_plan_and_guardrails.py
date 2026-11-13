@@ -244,6 +244,14 @@ def test_GA_3_2_clicking_a_text_field_focuses_it_whatever_its_value_says():
     assert classify("type", tag="div", attrs={"role": "textbox"}).action_type == "edit"  # typing is still an edit
 
 
+def test_GA_3_2_clearing_filters_is_a_read():
+    assert classify("click", text="Clear filters", tag="button").action_type == "read"
+    assert classify("click", text="Filters", tag="button").action_type == "read"
+    assert classify("click", text="Cancel", tag="button").action_type == "read"  # closes a dialog
+    assert classify("click", tag="button", attrs={"class": "RBCL-SearchClearButton"}).action_type == "read"
+    assert classify("click", text="Cancel subscription", tag="button").action_type == "delete"
+
+
 def test_GA_3_2_a_link_with_a_submit_word_only_opens_a_page():
     assert classify("click", text="Add a note", tag="a", attrs={"href": "/charges/C-1/note"}).action_type == "read"
     assert classify("click", text="Add note", tag="button", attrs={"type": "submit"}).action_type == "submit"

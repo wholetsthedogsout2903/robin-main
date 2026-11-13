@@ -72,15 +72,30 @@ def _date(value: str) -> date | None:
     return None
 
 
+def _text_terms(arg) -> list[tuple[str, list[str]]]:
+    """ "name:amazon|amzn, memo:refund" -> [(name, [amazon, amzn]), (memo, [refund])]"""
+    out = []
+    for part in [p for p in str(arg or "").split(",") if p.strip()]:
+        col, sep, words = part.partition(":")
+        if not sep or not words.strip():
+            raise CsvError(f"'{part.strip()}' should be <column>:<text>, with | between alternatives")
+        out.append((col.strip(), [w.strip().lower() for w in words.split("|") if w.strip()]))
+    return out
+
+
 def filter_rows(data: bytes, days: int | None, date_column: str, empty: list[str],
-                today: date | None = None) -> tuple[bytes, int, int]:
-    """CSV-1.3: the lines whose date is within the last `days` days and whose `empty` columns are blank, kept
-    exactly as they are in the file (header included). Returns the new file's bytes, rows kept and rows read."""
+                today: date | None = None, include: str = "", exclude: str = "") -> tuple[bytes, int, int]:
+    """CSV-1.3: the lines whose date is within the last `days` days, whose `empty` columns are blank, that contain
+    every `include` text and no `exclude` text (case ignored), kept exactly as they are in the file (header
+    included). Returns the new file's bytes, rows kept and rows read."""
     names, rows = read_rows(data, [])
-    by = {_field_name(c): c for c in [date_column, *empty] if c}
+    inc, exc = _text_terms(include), _text_terms(exclude)
+    by = {_field_name(c): c for c in [date_column, *empty, *(c for c, _ in inc + exc)] if c}
     missing = [c for k, c in by.items() if k not in names]
-    if missing:
-        raise CsvError(f"the file has no column {', '.join(repr(c) for c in missing)}")
+    if missing:  # TE-5.8a: the file's columns, so the step can be re-planned with them
+        header = next(csv.reader(io.StringIO(data.decode("utf-8-sig", errors="replace"))), [])
+        raise CsvError(f"the file has no column {', '.join(repr(c) for c in missing)}; its columns are "
+                       f"{', '.join(header)}")
     cutoff = (today or date.today()) - timedelta(days=days) if days else None
     text = data.decode("utf-8-sig", errors="replace")
     lines = list(csv.reader(io.StringIO(text)))
@@ -94,6 +109,10 @@ def filter_rows(data: bytes, days: int | None, date_column: str, empty: list[str
             if d < cutoff:
                 continue
         if any(str(row[_field_name(c)]).strip() for c in empty):
+            continue
+        if not all(any(w in row[_field_name(c)].lower() for w in ws) for c, ws in inc):
+            continue
+        if any(any(w in row[_field_name(c)].lower() for w in ws) for c, ws in exc):
             continue
         keep.append(line)
     out = io.StringIO()
@@ -117,7 +136,8 @@ def run(agent: Agent, operation: str, args: dict, run_id: str | None) -> dict:
             if days and not str(args.get("date_column") or "").strip():
                 raise CsvError("give the date_column that days counts on")
             data, kept, total = filter_rows(files.read(f), int(days) if days else None,
-                                            str(args.get("date_column") or ""), _columns(args.get("empty")))
+                                            str(args.get("date_column") or ""), _columns(args.get("empty")),
+                                            include=args.get("include") or "", exclude=args.get("exclude") or "")
             stem = f["name"][:-4]
             out = files.save_output(agent.customer_id, f"{stem} (filtered).csv", data, run_id, None,
                                     {"kind": "run output", "from": f["name"]})

@@ -480,7 +480,8 @@ def get_labels(request: Request, only: str = "", charge: str = "", set: str = ""
     if not signed_in(request, "billing"):
         return RedirectResponse("/login")
     if remove and any(c["id"] == remove for c in STATE["charges"]):  # TE-4.10: a row's trash icon
-        STATE["charges"] = [c for c in STATE["charges"] if c["id"] != remove]
+        i = next(i for i, c in enumerate(STATE["charges"]) if c["id"] == remove)  # one row, as a row's icon does
+        STATE["charges"] = STATE["charges"][:i] + STATE["charges"][i + 1:]
         STATE["actions"].append({"type": "charge_trashed", "charge": remove})
     c = next((c for c in STATE["charges"] if c["id"] == charge), None)
     if c is not None and set in LABELS:

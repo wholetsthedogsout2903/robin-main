@@ -2,7 +2,7 @@
 # per label from a fixed set, and writes nothing (CL-1.5). Bump `version` on every change.
 id: classify
 name: Classify
-version: 2   # v2: only_missing; mark the step review when its labels are written back. v1: classify_rows
+version: 3   # v3: values written back to a site come from the site's own export. v2: only_missing; mark the step review when its labels are written back. v1: classify_rows
 provider: local
 automation_status: approved        # in-process; its model stage uses the classifier slot (CL-1.1)
 notes: |
@@ -12,8 +12,9 @@ notes: |
   written anywhere: writing labels is a later step, after a person reviews them.
   labels: a JSON object, each label (a column name) to its allowed values: a list of "file:<file name>.<column>"
   (the values seen in that column of a stored file, such as an export of rows labeled before), "records:<collection>"
-  (the collection's record names) or values written out. Use the names the site itself uses, since they're written
-  back there.
+  (the collection's record names) or values written out. When the labels are written back to a site, take the
+  allowed values from that site's own export (file:{{subtask:<i>.file}}.<column>), never records: the site only
+  offers its own names ("1748 Wordsworth St", not a record's "1748 Wordsworth"), and a near match is never chosen.
   key: the column(s) that identify what a row is about (a payee, a description); history and rules match on it.
   columns: the columns a model may see to decide (only those it needs). history: a stored CSV file of rows already
   labeled (optional); rows labeled the same way at least 3 times are labeled by code, and consistent ones come back

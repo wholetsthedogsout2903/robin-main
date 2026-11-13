@@ -89,7 +89,11 @@ def allowed_values(customer_id: str, sources: list[str]) -> list[str]:
             name, _, column = src[5:].rpartition(".")
             if not name or not column:
                 raise ClassifyError(f"'{src}' should be file:<file name>.<column>")
-            values += [r.get(csv_rows._field_name(column), "") for r in _read(customer_id, name)]
+            file_rows = _read(customer_id, name)
+            if file_rows and csv_rows._field_name(column) not in file_rows[0]:  # TE-5.8a: named for a re-plan
+                raise ClassifyError(f"the file '{name}' has no column '{column}'; its columns are "
+                                    f"{', '.join(file_rows[0])}")
+            values += [r.get(csv_rows._field_name(column), "") for r in file_rows]
         elif src.startswith("records:"):
             recs = business.latest(customer_id, [src[8:]])
             index = business.by_id(recs)
@@ -175,12 +179,34 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
     rows = _read(cid, f["name"])
     spec = _json(args["labels"], dict, "labels")
     labels = [csv_rows._field_name(k) for k in spec]
-    allowed = {csv_rows._field_name(k): set(allowed_values(cid, v if isinstance(v, list) else [v]))
-               for k, v in spec.items()}
-    empty = [k for k, v in allowed.items() if not v]
-    if empty:
-        raise ClassifyError(f"no allowed values for {', '.join(empty)}")
-    if str(args.get("only_missing") or "").strip().lower() in ("yes", "true", "1"):  # CL-1.6
+    # TE-5.8a: every reference to a file or column is checked at once, so one re-plan can fix them all
+    problems, allowed = [], {}
+    for k, v in spec.items():
+        try:
+            allowed[csv_rows._field_name(k)] = set(allowed_values(cid, v if isinstance(v, list) else [v]))
+        except (ClassifyError, files.FileError) as e:
+            problems.append(f"{k}: {e}")
+            allowed[csv_rows._field_name(k)] = set()
+    problems += [f"no allowed values for {k} (its sources gave none)" for k, v in allowed.items()
+                 if not v and not any(p.startswith(f"{k}:") for p in problems)]
+    key_ = _names(args["key"])
+    shown_ = _names(args.get("columns")) or key_
+    missing_ = sorted({c for c in key_ + shown_ if rows and c not in rows[0]})
+    if missing_:
+        problems.append(f"'{f['name']}' has no column {', '.join(missing_)}")
+    if problems:
+        cols = f"'{f['name']}' has the columns {', '.join(rows[0]) if rows else 'none'}"
+        hist = str(args.get("history") or "").strip()
+        if hist:
+            try:
+                h = _read(cid, files.resolve(cid, hist)["name"])
+                cols += f"; '{hist}' has the columns {', '.join(h[0]) if h else 'none'}"
+            except (ClassifyError, files.FileError) as e:
+                problems.append(f"history: {e}")
+        raise ClassifyError("the step doesn't fit its files (no column or no values): " + "; ".join(problems)
+                            + f". {cols}")
+    only_missing = str(args.get("only_missing") or "").strip().lower() in ("yes", "true", "1")
+    if only_missing:  # CL-1.6
         rows = [r for r in rows if any(not str(r.get(lb, "")).strip() for lb in labels)]
     key = _names(args["key"])
     shown = _names(args.get("columns")) or key  # CL-1.3: only the columns the model needs
@@ -192,6 +218,11 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
     values = [{} for _ in rows]
     sources = [{} for _ in rows]
     reasons = [""] * len(rows)
+    if only_missing:  # CL-1.6: a label a row already has is kept: not suggested, and empty so nothing rewrites it
+        for i, r in enumerate(rows):
+            for label in labels:
+                if str(r.get(label, "")).strip():
+                    values[i][label], sources[i][label] = None, "kept"
 
     def give(i: int, label: str, value: str, source: str) -> None:
         if label not in values[i] and value in allowed[label]:  # CL-1.2: only allowed values
@@ -240,8 +271,9 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
                                  + [str(r.get(lb, "")).strip() for lb in labels])
                            for r in history_rows if any(str(r.get(lb, "")).strip() for lb in labels))
         system = prompts.load("classify")
-        for b in range(0, len(todo), BATCH):
-            batch = todo[b:b + BATCH]
+        pending = [todo[b:b + BATCH] for b in range(0, len(todo), BATCH)]
+        while pending:
+            batch = pending.pop(0)
             body = json.dumps({
                 "goal": args.get("goal", ""),
                 "labels": {lb: sorted(allowed[lb]) for lb in labels},
@@ -249,7 +281,14 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
                              for e in similar_examples(examples, [key_text(rows[i], key) for i in batch])],
                 "rows": [{"index": i, **{c: rows[i].get(c, "") for c in shown}} for i in batch],
             }, ensure_ascii=False)
-            result = await llm.structured("classifier", meter, system, body, _Batch)
+            try:
+                result = await llm.structured("classifier", meter, system, body, _Batch)
+            except Exception as e:  # CL-1.1: an answer cut off at the output limit: the batch is split and retried
+                if "truncat" not in str(e).lower() or len(batch) == 1:
+                    raise
+                half = len(batch) // 2
+                pending[:0] = [batch[:half], batch[half:]]
+                continue
             for out in result.rows:
                 if out.index not in batch:
                     continue

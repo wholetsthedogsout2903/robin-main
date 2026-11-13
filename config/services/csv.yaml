@@ -2,7 +2,7 @@
 # filtered copies; it never changes a stored file. Bump `version` on every change.
 id: csv
 name: CSV
-version: 2   # v2: filter_rows. v1: read_rows
+version: 3   # v3: filter_rows include/exclude text. v2: filter_rows. v1: read_rows
 provider: local
 automation_status: approved        # Python's standard csv module; runs in-process
 notes: |
@@ -11,7 +11,8 @@ notes: |
   in its output_fields); a later read_rows subtask uses it as {{subtask:<i>.file}}. read_rows outputs one row per
   line of the file, keyed by the header's column names in lower case with underscores ("Payee Name" -> payee_name).
   filter_rows makes a new file with only the lines that match: dated within the last `days` days (by date_column),
-  and/or blank in the `empty` columns ("the ones with no property"). Prefer it to a site's own filter controls: one
+  and/or blank in the `empty` columns ("the ones with no property"), and/or containing (include) or not containing
+  (exclude) a text in a column, case ignored: "name:amazon|amzn" (| between alternatives, comma between columns). Prefer it to a site's own filter controls: one
   export of everything, then filter in code. It outputs the new file's name in "file", for {{subtask:<i>.file}}.
 operations:
   read_rows:
@@ -24,5 +25,7 @@ operations:
     args:
       file: "file name in the file store"
       days: "keep rows dated within this many days before today; optional"
-      date_column: "the column holding each row's date, as in the header; needed with days"
+      date_column: "the column holding each row's date, as in the header (needed with days); optional"
       empty: "comma-separated columns that must be blank; optional"
+      include: "keep only rows whose column contains a text: <column>:<text>|<text>, ...; optional"
+      exclude: "drop rows whose column contains a text: <column>:<text>|<text>, ...; optional"

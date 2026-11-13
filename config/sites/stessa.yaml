@@ -3,7 +3,7 @@
 # the first runs. SP-1.3: bump `version` on every change.
 id: stessa
 name: Stessa
-version: 7   # v7: moving a transaction to Trash (its row's delete icon, TE-4.10). v6: edits allowed for a transaction's category, sub-category and property (8h trial). v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
+version: 9   # v9: the Trash tab is a view. v8: row icons named exactly: the pencil opens a transaction's edit panel, the bin is delete. v7: moving a transaction to Trash (its row's delete icon, TE-4.10). v6: edits allowed for a transaction's category, sub-category and property (8h trial). v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
 base_url: https://app.stessa.com/
 # app.stessa.com/web/auth0/signin hands sign-in to auth.roofstock.com (Auth0, Stessa's parent company Roofstock);
 # the app's scripts load from assets-vuejs.stessa.com (seen 2026-11-10).
@@ -38,6 +38,10 @@ notes: |
 irreversible_markers: []
 # Edits only (role site_permissions). Changing controls are named so they're classified, and blocked.
 action_markers:
+  # A transaction row's icon buttons have no text (seen by run 6644bdafa22a): named by their icon (GA-3.2)
+  - {icon: "edit", action_type: read}             # opens the transaction's edit panel; its own controls are checked
+  - {icon: "delete", action_type: delete}         # moves the transaction to the Trash
+  - {text: "trash", role: "tab", action_type: read}  # the Trash tab (seen by run fe340437b7ac): a view of deleted ones
   - {text: "needs review", action_type: read}
   - {text: "export csv", action_type: read}       # FS-1.5: the download is saved to the file store by code
   - {text: "all transactions", action_type: read}

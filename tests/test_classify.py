@@ -130,3 +130,26 @@ def test_CL_1_6_only_missing_labels_only_rows_without_a_value(agent, fake_llm, t
     fake_llm.responses["_Batch"] = classify._Batch(rows=[])
     rows = run(agent, file="part.csv", history="", only_missing="yes")["rows"]
     assert [r["payee"] for r in rows] == ["Beta Ltd"]  # the row that has its labels isn't suggested again
+
+
+def test_CL_1_6_a_label_a_row_already_has_is_kept_not_suggested(agent, fake_llm):
+    files.save_output(agent.customer_id, "half.csv", "Payee,Ref,Amount,Group,Kind\nBeta Ltd,r2,-2,G-1,\n".encode(),
+                      None, None)
+    rows = run(agent, file="half.csv", only_missing="yes")["rows"]
+    assert rows[0]["group"] == "" and rows[0]["group_source"] == "kept"  # not rewritten
+    assert rows[0]["kind"] == "K-b" and rows[0]["kind_source"] == "history"
+
+
+def test_CL_1_1_a_batch_whose_answer_is_cut_off_is_split_and_retried(agent, fake_llm):
+    sizes = []
+
+    def answer(text):
+        rows = json.loads(text[text.index("{"):])["rows"]
+        sizes.append(len(rows))
+        if len(rows) > 1:
+            raise RuntimeError("Model output was truncated at max_output_tokens")
+        return classify._Batch(rows=[classify._Row(index=r["index"], values=[classify._Value(label="Group", value="G-1")],
+                                                   reason="") for r in rows])
+    fake_llm.responses["_Batch"] = answer
+    rows = run(agent, history="")["rows"]
+    assert all(r["group"] == "G-1" for r in rows) and sizes[0] == 5 and sizes.count(1) == 5

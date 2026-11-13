@@ -146,6 +146,8 @@ class Marker(BaseModel):
     text: str | None = None
     url: str | None = None
     link_class: str | None = None  # GA-3.2: an <a> without an address, by a class it carries (a script-driven link)
+    icon: str | None = None        # GA-3.2: an icon-only button, by its icon's name exactly ("edit", "delete")
+    role: str | None = None        # GA-3.2: only an element with this role ("tab": a view, never an action)
     action_type: ActionType
 
 

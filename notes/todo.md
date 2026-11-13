@@ -127,6 +127,11 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       for the browsing agent; record input and output tokens separately (cost estimates are ±20% without it).
 - [ ] Eval for TE-4.9 on Stessa-like pages (EV-7b): the run's fixes are unit-tested on the sandbox; add the eval case.
 - [ ] Learned site knowledge (SP-1.7, P1): notes and markers proposed from runs, loosening only after review.
+- [ ] Plan check: a step that repeats another step's writes on the same rows (a re-plan produced one, 2026-11-13).
+- [ ] Classify: the same payee for two kinds of payment (a city's water bills and property taxes) needs the amount
+      to tell them apart; send such rows to review instead of the payee's usual label.
+- [ ] Staged planning (8g) first for exports: detail a step that reads a file only once the file exists (the
+      planner guessed "Description" for Stessa's "Name" on every run).
 - [ ] Browser Use warns `thinking_level="low" is not supported` for gemini-3.5-flash: the setting may be ignored
       on every model call (cost and latency). Check how its Google client maps it.
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.

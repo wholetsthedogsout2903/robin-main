@@ -270,3 +270,25 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - **User feedback:** the CSV review loses the site's choice lists, so the user approved only the confident rows and
   does the rest by hand (todo).
 - **Batch 1:** 10 of 20 written by the time of this note; ~200k tokens a transaction (re-finding each one).
+
+## 2026-11-13: Finishing the last 60 days on Stessa, as real tasks
+
+- **Tasks (as a user would send them, the manager's part played by a driver that approves the agent's ticked rows):**
+  (1) move every uncategorized Amazon transaction of the last 60 days to the Trash, refunds included; (2) fill in
+  whatever is missing of category, sub-category and property, never changing what's set, shared costs staying at
+  the portfolio.
+- **Result (export 2026-11-13, last 60 days):** every uncategorized Amazon transaction is in the Trash (37 + 10
+  over two passes, plus the run after the user's go-ahead); 18 others got their labels; 171 left: 85 complete,
+  1 without a category, 46 without a sub-category, 55 without a property (11 of them transfers).
+- **General fixes found on the way:** icon-only buttons named by their icon, read from the page when the DOM
+  snapshot leaves it out; markers by exact icon and by role (a "Trash" tab is a view); "Clear filters", "Cancel"
+  and a search box's clear button are reads; removing records (TE-4.10) with code checks before and after and
+  the verifier told what code checked; identical records all due for removal go one at a time; a checkbox's
+  state, not its value, in page text; reviews enforced in code for classify suggestions and removals (a prompt
+  can't waive them); steps planned before their file existed re-planned by the run itself (TE-5.8a), with one
+  more try when the re-plan fails validation; classify checks every file and column at once, splits a batch
+  whose answer is cut off, keeps labels already set; filter_rows by text.
+- **Cost and speed:** the agent re-finds each transaction (100-200k tokens each); most stops were the guard
+  blocking an unknown control or a check refusing to guess, never a wrong change.
+- **Open:** a re-plan once produced a step repeating the next one's writes (removed by hand; the plan check should
+  catch it); the planner keeps guessing export column names before the file exists (staged planning, 8g).

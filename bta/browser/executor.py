@@ -73,10 +73,30 @@ async def _element(browser_session, index: int | None) -> tuple[str, str, dict]:
     attrs = dict(node.attributes or {})
     text = node.get_all_children_text(max_depth=3).strip()
     if not text and not attrs.get("aria-label") and not attrs.get("title"):
-        icon = _icon_name(node)
+        icon = _icon_name(node) or await _icon_from_page(browser_session, node)
         if icon:
             attrs["icon"] = icon
     return node.tag_name, text, attrs
+
+
+_ICON_JS = """(xp) => {
+  const el = document.evaluate(xp.startsWith('/') ? xp : '/' + xp, document, null,
+                               XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  if (!el) return '';
+  return [...el.querySelectorAll('svg, i, span, use, img')].slice(0, 6)
+    .map(e => [e.getAttribute('class'), e.getAttribute('data-icon'), e.getAttribute('data-testid')].join(' ')).join(' ');
+}"""
+
+
+async def _icon_from_page(browser_session, node) -> str:
+    """GA-3.2: the icon inside a button, read from the page when the DOM snapshot leaves the icon out."""
+    try:
+        page = await browser_session.get_current_page()
+        classes = str(await page.evaluate(_ICON_JS, node.xpath) or "")
+    except Exception:
+        return ""
+    holder = type("N", (), {"attributes": {"class": classes}, "children_nodes": []})
+    return _icon_name(type("N", (), {"attributes": {}, "children_nodes": [holder]}))
 
 
 _ICON_CLASS = re.compile(r"^([A-Za-z]+?)-?[Ii]con$")

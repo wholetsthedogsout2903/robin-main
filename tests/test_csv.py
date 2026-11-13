@@ -104,3 +104,32 @@ def test_CSV_1_3_filter_rows_makes_a_new_stored_file_and_leaves_the_original(tmp
     out = tools.run(agent, "csv", "filter_rows", {"file": "all.csv", "empty": "Group"}, "run1")
     assert out["file"] == "all (filtered).csv" and out["rows_kept"] == 1
     assert files.read(files.resolve(agent.customer_id, "all.csv")).count(b"\n") == 3  # unchanged
+
+
+def test_CSV_1_3_filter_rows_by_text_in_a_column():
+    from bta.tools import csv_rows
+    data = b"Date,Name\n01/02/2026,AMAZON MKTPL*1\n01/03/2026,Amzn Mktp\n01/04/2026,Hardware Co\n"
+    out, kept, _ = csv_rows.filter_rows(data, None, "", [], include="Name:amazon|amzn")
+    assert kept == 2
+    out, kept, _ = csv_rows.filter_rows(data, None, "", [], exclude="Name:amazon|amzn")
+    assert kept == 1 and out.decode().splitlines()[1] == "01/04/2026,Hardware Co"
+    with pytest.raises(csv_rows.CsvError, match="column"):
+        csv_rows.filter_rows(data, None, "", [], include="amazon")
+
+
+def test_TE_5_8a_a_step_naming_a_column_the_file_lacks_is_re_planned_by_the_run(fake_llm):
+    from bta.engine.planner import Plan, Replacement
+    agent, _ = agent_and_role()
+    files.save_output(agent.customer_id, "all.csv", b"Date,Name,Group\n01/02/2026,A,\n01/03/2026,B,G\n", None, None)
+    step = {"kind": "tool", "site_id": None, "service_id": "csv", "operation": "filter_rows", "goal": "Keep A",
+            "success_criteria": "filtered", "action_types": ["edit"],
+            "args": [{"name": "file", "value": "all.csv"}, {"name": "include", "value": "Description:a"}]}
+    fake_llm.responses["Plan"] = Plan(status="ok", subtasks=[step])
+    fixed = {**step, "args": [{"name": "file", "value": "all.csv"}, {"name": "include", "value": "Name:a"}]}
+    fake_llm.responses["Replacement"] = Replacement(subtasks=[fixed])
+    run_id = orchestrator.submit("filter it", "alice")
+    asyncio.run(orchestrator.execute(run_id))
+    r = db.get_run(run_id)
+    assert r["status"] == "completed", r["stop_detail"]
+    replan = [k for k, t in fake_llm.calls if k == "Replacement"]
+    assert len(replan) == 1 and "its columns are Date, Name, Group" in [t for k, t in fake_llm.calls if k == "Replacement"][0]

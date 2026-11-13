@@ -195,7 +195,7 @@ def request_retry(run_id: str, user_id: str, n: int) -> None:
               token_base=run["tokens"] or 0)
 
 
-async def request_replan(run_id: str, user_id: str, n: int) -> None:
+async def request_replan(run_id: str, user_id: str, n: int, note: str = "") -> None:
     """TE-5.8: the planner rewrites only subtask n into 1 to 3 subtasks. Earlier subtasks are fixed, the whole new
     plan is validated again, and it may not add an irreversible action type."""
     run, plan = _recoverable(run_id, user_id, n)
@@ -208,7 +208,7 @@ async def request_replan(run_id: str, user_id: str, n: int) -> None:
     agent, role = agent_and_role(run["agent_id"])
     meter = TokenMeter(role.limits.max_tokens_per_run + (run["tokens"] or 0), run["tokens"] or 0)  # a new attempt
     outputs = {s["idx"]: s["output"] or [] for s in db.subtasks(run_id) if s["idx"] < n}
-    stop = f"{report.REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}"
+    stop = f"{report.REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}" + note
     new = await planner.replan(run["prompt"], plan, n, outputs, stop, role, site_profiles(), service_profiles(), meter)
     if not 1 <= len(new) <= 3:
         raise PromptRejected("The re-plan didn't return 1 to 3 subtasks.")
@@ -302,7 +302,37 @@ async def execute(run_id: str) -> dict:
     finally:
         if ctx.runtime is not None:
             await ctx.runtime.close()
-    return _finish(ctx, stop)
+    rep = _finish(ctx, stop)
+    if stop is not None and ((stop.reason == "tool_failed" and ("no column" in stop.detail
+                                                                 or "no allowed values" in stop.detail))
+                             or (stop.reason == "schema_invalid" and "the input rows have no field" in stop.detail)):
+        return await _replan_for_columns(run_id) or rep
+    return rep
+
+
+async def _replan_for_columns(run_id: str) -> dict | None:
+    """TE-5.8a: a step planned before its file existed may name a column the file (or its rows) don't have (an
+    export's header differs from the site's screen). Its error lists the real columns, so the run re-plans that
+    one step itself, once, and goes on. Nothing has changed: a tool step only read a file, and a form step stops on
+    this before its first row (request_replan refuses a step that did any)."""
+    run = db.get_run(run_id)
+    failed = next((s for s in db.subtasks(run_id) if s["status"] not in ("completed", "pending")), None)
+    done = set((run["flags"] or {}).get("column_replans", []))
+    if failed is None or failed["idx"] in done:  # a form step stops on this before its first row (_match_row_fields)
+        return None
+    flags = {**(run["flags"] or {}), "column_replans": sorted(done | {failed["idx"]})}
+    db.update("runs", {"id": run_id}, flags=flags)
+    db.add_event(run_id, failed["idx"], "replan", f"Subtask {failed['idx'] + 1} named a column its file doesn't "
+                                                  "have; re-planning it with the file's columns (TE-5.8a)")
+    note = ""
+    for attempt in range(2):  # a re-plan that fails validation gets one more try, told why
+        try:
+            await request_replan(run_id, run["user_id"], failed["idx"], note)
+            return await execute(run_id)
+        except PromptRejected as e:
+            db.add_event(run_id, failed["idx"], "replan", f"Couldn't re-plan it: {e}")
+            note = f"\nYour last re-plan was refused: {e}. Fix that too."
+    return None
 
 
 def _wait_for_answers(ctx: RunContext, items: list[QuestionItem]) -> dict:
@@ -391,6 +421,12 @@ def _normalize(plan: Plan) -> Plan:
         s.locate_by = [safe_field_name(f) for f in s.locate_by]
         if s.match_records:
             s.match_records.field = safe_field_name(s.match_records.field)
+    for s in plan.subtasks:  # TE-2.13: a model's suggestions, or rows to remove, are reviewed before a step acts on
+        m = re.fullmatch(r"subtask:(\d+)", s.input_source or "")  # them; a prompt can't waive that (GA-1.4)
+        if m and int(m.group(1)) < len(plan.subtasks) and s.kind == "form":
+            src = plan.subtasks[int(m.group(1))]
+            if (src.service_id, src.operation) == ("classify", "classify_rows") or "delete" in s.action_types:
+                src.review = True
     return plan
 
 
@@ -1005,7 +1041,7 @@ def _match_row_fields(s: SubtaskPlan, rows: list[dict]) -> SubtaskPlan:
 
 
 async def _agent_edit(ctx: RunContext, idx: int, s: SubtaskPlan, site, r_i: int, row: dict,
-                      entries: list[dict]) -> str:
+                      entries: list[dict], twins: int = 1) -> str:
     """TE-4.9: an existing record whose page has no form for the values (edited in place, custom controls). Code
     checks the record before any change, the agent may only edit (and only this row's values count as choices),
     and code reads the values back after. One record per iteration; each counts toward GA-2.1."""
@@ -1015,7 +1051,13 @@ async def _agent_edit(ctx: RunContext, idx: int, s: SubtaskPlan, site, r_i: int,
         raise StopRun("unexpected_page", f"row {r_i + 1}: this page saves changes as they're made, so it can't be "
                                          "filled without saving")
     ids = {k: row.get(k) for k in s.locate_by}
-    await check_record(ctx, r_i, row, s.locate_by)  # TE-4.7, before the first change
+    shown = 1
+    if removing and twins > 1:  # TE-4.10: identical records all due for removal: any one of them may go first
+        shown = (await record_part(ctx, row, s.locate_by))["blocks"]
+        if not 1 <= shown <= twins:
+            await check_record(ctx, r_i, row, s.locate_by)  # stops with the usual message
+    else:
+        await check_record(ctx, r_i, row, s.locate_by)  # TE-4.7, before the first change
     ctx.reserve_irreversible(idx, f"{s.goal} — row {r_i + 1}")  # GA-2.1
     allowed = {"edit", "delete"} if removing else {"edit"}  # delete only where the role allows it (ctx.forbidden)
     guard = Guard(ctx, idx, site, ctx.forbidden | ctx.role.forbidden_on(site.id) | (READ_ONLY_FORBIDDEN - allowed),
@@ -1037,10 +1079,10 @@ async def _agent_edit(ctx: RunContext, idx: int, s: SubtaskPlan, site, r_i: int,
     if removing:  # the record no longer shows on the page it was found on (not just on some other page)
         if (await ctx.runtime.url()).split("#")[0] != found_on.split("#")[0]:
             await ctx.runtime.goto(found_on)
-        if (await record_part(ctx, row, s.locate_by))["blocks"]:
+        if (await record_part(ctx, row, s.locate_by))["blocks"] != shown - 1:  # one fewer than before
             raise StopRun("readback_mismatch", f"row {r_i + 1}: the record still shows after removing it")
         ctx.emit(idx, "check", f"Row {r_i + 1}: the record no longer shows")
-        return ""
+        return f"REMOVED: code checked that the record no longer shows on the page it was found on ({found_on})"
     await check_record(ctx, r_i, row, s.locate_by)  # still one record shown
     text = (await record_part(ctx, row, s.locate_by, list(to_set.values())))["text"]
     missing = [f"{k} “{v}”" for k, v in to_set.items() if _norm(v) not in text]
@@ -1088,7 +1130,11 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
             await _open_form(ctx, idx, s, site, checkpoint, entries, r_i, row)
             try:
                 if removing:  # TE-4.10: the agent removes it, between code checks
-                    record = await _agent_edit(ctx, idx, s, site, r_i, row, entries)
+                    ident = [str(row.get(k, "")) for k in s.locate_by]
+                    twins = sum(1 for j, other in enumerate(rows_in) if j >= r_i
+                                and [str(other.get(k, "")) for k in s.locate_by] == ident
+                                and checkpoint["rows"].get(str(j), {}).get("status") != "done")
+                    record = await _agent_edit(ctx, idx, s, site, r_i, row, entries, twins=max(twins, 1))
                     break
                 try:
                     await fill_and_submit(ctx, idx, r_i, s, row, entries, before_submit)
@@ -1107,8 +1153,10 @@ async def _form(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict], 
             fields = [f.name for f in s.output_fields]
             verdict = await verify(ctx, idx, f"The submission for this input row succeeded: {json.dumps(row)}. "
                                              f"{s.success_criteria}", fields=fields,
-                                   claim=f"Code found this record's own part of the page (the page may show its date or "
-                                         f"amount in another form, like 10/23/26): {record}" if record else None)
+                                   claim=(record if record.startswith("REMOVED") else
+                                          f"Code found this record's own part of the page (the page may show its "
+                                          f"date or amount in another form, like 10/23/26): {record}") if record
+                                   else None)
             ctx.record_irreversible(idx, r_i, f"{s.goal} — row {r_i + 1}", verdict.passed, verdict.evidence)
             if not verdict.passed:
                 checkpoint["rows"][str(r_i)] = {"status": "submitted_unverified"}

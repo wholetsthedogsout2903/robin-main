@@ -31,7 +31,7 @@ _GENERAL = [
     ("change_settings", r"\b(settings|preferences|configure|save changes to account)\b"),
     ("send", r"\b(send|email|e-mail|invite|share)\b"),
     ("create_draft", r"\bsave( as)? draft\b"),
-    ("read", r"\b(next|previous|prev|more|show|view|open|filter|search|sort|expand|collapse|details|refresh"
+    ("read", r"\b(next|previous|prev|more|show|view|open|filters?|clear filters?|cancel|search|sort|expand|collapse|details|refresh"
              r"|load|page \d+|close|dismiss)\b"),
     ("submit", r"\b(submit|save|create|post|confirm|apply|update|add)\b"),
 ]
@@ -55,7 +55,14 @@ def domain_allowed(url: str, domains: list[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
 
-def _match_marker(markers, text: str, url: str | None):
+def _match_marker(markers, text: str, url: str | None, icon: str = "", role: str = ""):
+    for m in markers:  # icon markers match an icon-only button's icon exactly; it has no text to match
+        if m.icon and icon and m.icon.lower() == icon.lower():
+            return m
+    for m in markers:  # a marker for one role ("tab") matches only that role
+        if m.role and m.role == role and m.text and m.text.lower() == text.strip().lower():
+            return m
+    markers = [m for m in markers if not m.role]
     for m in markers:  # link_class markers are matched separately, after the general classifier
         if m.text and m.text.lower() in text.lower():
             return m
@@ -107,10 +114,10 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
                                    attrs.get("icon")])).strip()  # an icon-only button is named by its icon
     target_url = url if kind == "navigate" else attrs.get("href")
     if site:
-        m = _match_marker(site.irreversible_markers, label, target_url)
+        m = _match_marker(site.irreversible_markers, label, target_url, attrs.get("icon", ""), attrs.get("role", ""))
         if m:
             return Classification(m.action_type, True, f"site marker '{m.text or m.url}' (irreversible)")
-        m = _match_marker(site.action_markers, label, target_url)
+        m = _match_marker(site.action_markers, label, target_url, attrs.get("icon", ""), attrs.get("role", ""))
         if m:
             return Classification(m.action_type, m.action_type in IRREVERSIBLE_TYPES,
                                   f"site marker '{m.text or m.url}'")
@@ -149,6 +156,8 @@ def _general(text: str, tag: str, attrs: dict, label: str) -> Classification:
         return Classification("edit", False, f"{role or attrs.get('type') or 'toggle'} changes a setting")
     if not text.strip() and any(_SEARCH_ICON.match(c) for c in str(attrs.get("class", "")).split()):
         return Classification("read", False, "search icon")  # runs the search typed next to it
+    if re.search(r"search[-_]?clear|clear[-_]?search", str(attrs.get("class", "")), re.I):
+        return Classification("read", False, "clears a search box")
     if attrs.get("data-dismiss") or attrs.get("data-bs-dismiss"):
         return Classification("read", False, "closes a dialog")  # Bootstrap's dismiss button
     if "dropdown-toggle" in str(attrs.get("class", "")).split() or "dropdown" in (attrs.get("data-toggle"),

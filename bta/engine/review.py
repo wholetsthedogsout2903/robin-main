@@ -53,10 +53,12 @@ def label_sources(row: dict) -> list[str]:
 
 
 def _default_approve(row: dict) -> str:
-    """A row is ticked when every label it was given has a source (classify's `<label>_source`); others wait for
-    the reviewer to fill them in or leave them."""
+    """A row is ticked when a label was suggested for it (classify's `<label>_source`: rule, record, history or
+    model); a label left blank is simply not written. A row with nothing suggested waits for the reviewer."""
     sources = label_sources(row)
-    return "yes" if all(str(row[k]).strip() for k in sources) else ""
+    if not sources:
+        return "yes"
+    return "yes" if any(str(row[k]).strip() not in ("", "kept") for k in sources) else ""
 
 
 def as_csv(run_id: str) -> str:
