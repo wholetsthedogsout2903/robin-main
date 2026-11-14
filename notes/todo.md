@@ -1,7 +1,7 @@
 # Todo
 
 The open work. What's been done is in [`progress.md`](progress.md); each workflow's status is in
-[`workflows.md`](workflows.md).
+[`workflows.md`](workflows.md); the demo plan is in [`demo.md`](demo.md) and the pilot plan in [`pilot.md`](pilot.md).
 
 Marked **[spec]** where a spec change is needed first. Ordered by value within each group.
 
