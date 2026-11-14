@@ -11,48 +11,9 @@ access to the partners' data. The internal pilot (the owner as customer zero) ru
 
 ## 1. The Robin website
 
-Separate repo, separate Google Cloud (Firebase) project. Shares no code or data with the platform; submissions are
-exported (CSV) and imported when the two merge.
-
-### Pages
-- **Sign up / sign in** (Firebase Authentication: email and password, Google sign-in, password reset, email
-  verification).
-- **Submit a workflow** (the form below), then **the estimate**.
-- **My submissions**: each with its estimate and a status we set (received, reviewing, piloting, not yet).
-- **Admin** (us): every submission, filters, CSV export, set status.
-
-### The form
-| # | Question | Kind |
-|---|---|---|
-| 1 | Give it a short name ("Categorize last month's transactions") | Text |
-| 2 | What do you do, step by step? | Long text |
-| 3 | Which websites or apps do you use for it? | Text (several) |
-| 4 | **How long does it take each time?** | Number, in minutes or hours |
-| 5 | **How often do you do it?** | Daily (workdays) · Weekly · Every 2 weeks · Monthly · Quarterly · Yearly |
-| 6 | Who does it? | You · Someone on your team · An outside bookkeeper or assistant |
-| 7 | **What would you rather spend that time on?** | Long text |
-| 8 | Example files (a blank form, an export) | Optional upload |
-
-Under the form: "Don't include passwords, account numbers or logins. Robin never needs them here." The text is
-checked for things that look like secrets before it's saved; if found, the submission is refused with that message.
-
-### The estimate (computed in code, never by a model)
-- Times a month: daily 21 (workdays), weekly 4.33, every 2 weeks 2.17, monthly 1, quarterly 0.33, yearly 0.083.
-- Hours today a month = minutes each time × times a month ÷ 60.
-- Robin still asks the person to check its work. Checking time per time = the larger of 5 minutes and 15% of the
-  manual time. Both numbers are assumptions until the pilot measures them.
-- **Hours back a month** = hours today − checking time; also shown a year.
-- Shown as: "If Robin takes this on, you'd get back about **6 hours a month** (72 a year) for *what they wrote in
-  question 7*. You'd spend about 20 minutes a month checking Robin's work."
-- Rounded (to the half hour under 10 hours, to the hour above), and labeled an estimate. Stored with the answers
-  and the formula's version, so estimates can be recomputed when the pilot gives real numbers.
-- Workflows under 10 minutes a month: "Robin may not save you much here", still accepted.
-
-### Cost and effort
-- Firebase Hosting, Authentication and Firestore stay within their free tiers at pilot traffic: about $0-5 a month
-  plus a domain (about $1). Uploads need the pay-as-you-go plan (pennies at this scale).
-- About 1 week, including the admin view and export.
-- A public site collecting sign-ups will likely need a security or infra sign-off.
+Its own repo, `robin-site` (next to this one): the design, the estimate and the costs are in its `DESIGN.md`. In
+short: sign up, submit a workflow (how long it takes, how often, what they'd rather do), see the time Robin could
+give back. Firebase free tiers: about $0-5 a month plus a domain. Nothing runs there.
 
 ## 2. The platform for pilots
 
