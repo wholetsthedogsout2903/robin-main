@@ -463,6 +463,14 @@ def test_LG_1_6_blockers_stop_the_run_without_bypass(sandbox, seeded_credentials
     assert db.one("SELECT * FROM notifications WHERE user_id = 'mgr' AND kind = 'login_failure'")
 
 
+@pytest.mark.parametrize("text", ["Your password has expired.", "You must reset your password",
+                                  "Password change required to continue"])
+def test_LG_1_6_a_password_to_reset_is_a_blocker_in_page_text_or_the_sign_in_agents_report(text):
+    from bta.browser.login import blocker_in
+    assert blocker_in(f"The page showed: '{text}'.") == "credentials_expired"
+    assert blocker_in("Signed in; the dashboard loaded.") is None
+
+
 def test_LG_1_6_invisible_captcha_on_a_signed_in_page_isnt_a_blocker(sandbox, seeded_credentials, make_ctx):
     sandbox.STATE["scenario"] = {"invisible_captcha": True}
     for site in ("ledger", "billing"):  # through a TOTP step and an emailed-code step

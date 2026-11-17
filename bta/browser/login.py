@@ -29,7 +29,8 @@ BLOCKER_TEXT = [
     ("captcha", r"captcha|verify you are (a )?human|i'?m not a robot"),
     ("account_locked", r"account (is |has been )?locked|too many (failed )?(login |sign-in )?attempts"),
     ("suspicious_login", r"unusual (sign-in|login|activity)|suspicious"),
-    ("credentials_expired", r"password (has )?expired|credentials (have )?expired"),
+    ("credentials_expired", r"password (has )?expired|credentials (have )?expired"
+                            r"|(must|need to) (reset|change) your password|password (reset|change) (is )?required"),
     ("unsupported_mfa", r"text message|\bsms\b|sent a code to your phone|push notification"
                         r"|security key|approve (this|the) sign-in"),
 ]
@@ -58,6 +59,14 @@ async def _click(ctx: RunContext, selector: str) -> None:
     await ctx.runtime.eval("(s) => { const b = document.querySelector(s); if (b) b.click(); return !!b; }", selector)
 
 
+def blocker_in(text: str) -> str | None:
+    """LG-1.6: the blocker a page's text (or the sign-in agent's report of it) describes, if any."""
+    for kind, pattern in BLOCKER_TEXT:
+        if re.search(pattern, text or "", re.I):
+            return kind
+    return None
+
+
 async def _blocker(ctx: RunContext, site: SiteProfile) -> str | None:
     try:
         if await ctx.runtime.eval(VISIBLE_JS, BLOCKER_SELECTOR):  # invisible reCAPTCHA isn't a blocker
@@ -65,9 +74,9 @@ async def _blocker(ctx: RunContext, site: SiteProfile) -> str | None:
         text = (await ctx.runtime.page_text())["text"]
     except Exception:
         return None
-    for kind, pattern in BLOCKER_TEXT:
-        if re.search(pattern, text, re.I):
-            return kind
+    kind = blocker_in(text)
+    if kind:
+        return kind
     if not site.verification.channels and re.search(EMAILED_CODE_TEXT, text, re.I):
         return "unsupported_mfa"
     return None
@@ -164,6 +173,7 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
                   use_vision=True,
                   use_judge=False, calculate_cost=False, generate_gif=False, enable_signal_handler=False)
     submitted_at = time.time()
+    report = ""
     try:
         history = await asyncio.wait_for(agent.run(max_steps=AGENT_LOGIN_MAX_STEPS), timeout=AGENT_LOGIN_SECONDS)
         report = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<email>", history.final_result() or "no report")
@@ -172,6 +182,11 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
         ctx.emit(None, "error_trace", "agent sign-in: timed out")
     finally:
         values.clear()
+    # LG-1.6: a blocker the agent saw (a form in a frame may hide it from the page's text) stops before anything is
+    # taken for a verification challenge.
+    kind = await _blocker(ctx, site) or blocker_in(report)
+    if kind:
+        raise _fail(ctx, site, kind, "login_blocked", account)
     outcome = await _wait_for(ctx, site, ["ok", "challenge", "invalid"], seconds=15)
     if outcome == "challenge":
         return await _answer_challenge(ctx, site, submitted_at)
