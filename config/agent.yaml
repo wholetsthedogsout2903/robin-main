@@ -23,7 +23,9 @@ roles:
 - id: ops-basic
   name: Ops basic
   allowed_sites: [ledger, billing, apartments, dte, bsaonline, dwsd, stessa]
-  allowed_services: [google_sheets, google_drive, pdf, docusign, csv, classify, gmail]  # GA-1.9: tools capability (doc 10)
+  allowed_services: [google_sheets, google_drive, pdf, docusign, csv, classify, gmail, texts]  # GA-1.9: tools capability (doc 10)
+  # SM-1.7 / CH-3.1: the texts service writes only to contractors, picked by trade; anyone else is refused by code.
+  text_recipients: {collection: contact, where: {roles: contractor}, match: trades}
   # GA-1.10 / BK-2.7: business knowledge it may read. It never edits it (BK-3.1): no business_knowledge service.
   knowledge_collections: [property, unit, contact, lease, utility_account, charge_format, playbook, rule, label_rule, inspection, note, system]
   # GA-1.1a: per-site narrowing. DTE is read-only; Apartments.com allows one-time bills only.

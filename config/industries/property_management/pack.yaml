@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 10   # v10: label_rules names the label rule collection, so classify always uses it and history proposes into it. v9: inspections (a city's rental inspections and certificates: what's due, scheduled, done). v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 11   # v11: a contact's trades (what work a contractor does), for picking who to text (SM-1.7); roles and trades are planner-visible, so a plan asks for a trade that exists. v10: label_rules names the label rule collection, so classify always uses it and history proposes into it. v9: inspections (a city's rental inspections and certificates: what's due, scheduled, done). v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 label_rules: label_rule   # BK-1.6a / CL-1.4
 
@@ -84,7 +84,8 @@ collections:
     fields:
       name: {type: string, required: true}         # a person's or company's name, e.g. "Example Holdings, LLC"
       kind: {type: choice, options: [person, company, LLC, trust], default: person}
-      roles: {type: string}                        # e.g. "owner", "tenant", "vendor"
+      roles: {type: string, planner_visible: true}   # comma-separated, e.g. "owner", "tenant", "vendor", "contractor"
+      trades: {type: string, planner_visible: true}  # a contractor's kinds of work, comma-separated, e.g. "handyman, HVAC"
       mailing_address: {type: string, planner_visible: true}
       phone: {type: string}
       email: {type: string}

@@ -466,3 +466,21 @@ undrafted on the run. Now:
   rows where two rules conflict (left for review); 12 rules are involved in a disagreement.
 - Not done, by the product owner's call: matching an amount. A fixed amount breaks the first time a bill changes.
   Next ideas are rules on more than one column (the account) and recent amounts as a hint when a payee splits.
+
+## Texting contractors, written but not sent (SM-1.6, SM-1.7)
+The product owner wants maintenance requests texted to contractors (no follow-up). There's no SMS provider yet
+(procurement and carrier registration, OQ-8), so the first step is the text the agent would send, shown in the
+report. Simplest reading:
+- A local `texts` service with one operation, `draft_text` (`create_draft`). No provider interface yet: when one is
+  procured, sending becomes its own operation and the `send` action type, behind SM-1.4's interface.
+- Recipients are a narrow answer to OQ-15 for texts only: the role's `text_recipients` (contacts whose roles include
+  contractor, matched on trades). The plan asks for a trade or a name; code picks one person and their number, so a
+  number never reaches a plan or a prompt. Tenants and anyone else are refused by code. Emails and texts to tenants
+  stay P1.
+- Contacts' roles and trades are planner-visible (pack v11): without them a plan asked for "heating" when the
+  contractor's trade is "HVAC" (eval M2). Phone numbers stay hidden.
+- A classify label's allowed values can be a field's values across records (`records:contact.trades`), for sorting
+  many requests by trade before texting.
+- Not decided yet: who's texted when two contractors share a trade (today the step stops and says so), and
+  emergencies (no heat, a leak). A playbook can say both once the product owner decides.
+

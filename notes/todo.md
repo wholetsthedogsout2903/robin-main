@@ -10,6 +10,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       (`uv run bta changes show 2c32cb2faac3`). Either apply it, or reject it and let the next Stessa run propose
       them itself (cleaner as a product demo: the same rules come back for review). It was drafted by hand from a
       run that was closed by hand; a run now drafts its own proposals however it ends.
+- [ ] Enter your contractors (name, roles: contractor, trades, phone) as contact records by import, so the
+      maintenance texts have someone to go to (`notes/workflows.md`, maintenance requests).
+- [ ] Decide who's texted when two contractors share a trade, and what happens for emergencies.
 - [ ] Undo or keep change sets `8745159c1ecf` and `34829febcbda` (property facts imported from chat; they cause
       "prompt overrode knowledge" warnings).
 

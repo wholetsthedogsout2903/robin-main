@@ -81,6 +81,15 @@ class Limits(BaseModel):
     max_subtasks: int
 
 
+class TextRecipients(BaseModel):
+    """SM-1.7 / CH-3.1: who the texts service may write to: the records of one collection whose `where` fields contain
+    the given values. Code picks the one whose `match` field contains what the plan asks for; anyone else is refused."""
+    collection: str
+    where: dict[str, str] = {}
+    match: str
+    phone: str = "phone"
+
+
 class Role(BaseModel):
     id: str
     name: str
@@ -90,6 +99,7 @@ class Role(BaseModel):
     # Services are narrowed the same way, keyed by service id (GA-1.9).
     site_permissions: dict[str, dict[ActionType, Literal["forbidden"]]] = {}
     knowledge_collections: list[str] = []   # GA-1.10 / BK-2.7: business knowledge collections it may read
+    text_recipients: TextRecipients | None = None   # SM-1.7: none means the texts service has no one to write to
     action_rules: dict[str, Literal["allowed", "forbidden"]]
     limits: Limits
 

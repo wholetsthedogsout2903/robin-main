@@ -75,6 +75,7 @@ def build(run_id: str) -> dict:
             for q, a in zip(row["items"], row["answers"] or [None] * len(row["items"]))],  # TE-2.3b
         "change_sets": flags.get("change_sets", []),
         "proposals": flags.get("proposals", []),
+        "texts": flags.get("texts", []),  # SM-1.6
         "proposal_issues": [m for x in flags.get("proposal_issues", []) for m in (x if isinstance(x, list) else [x])],
         "flagged_records": flags.get("flagged_records", []),
         "replanned": [h["replaced_subtask"] + 1 for h in run["plan_history"] or []],  # TE-5.8
@@ -117,6 +118,9 @@ def as_text(rep: dict) -> str:
         lines.append(f"Asked: {q['question']} — answer: {q['answer'] if q['answer'] is not None else '(none yet)'}")
     for cs in rep.get("change_sets", []):
         lines.append(f"Change set: {cs}")
+    for t in rep.get("texts", []):  # SM-1.6
+        lines.append(f"Text for {t['to']} ({t['phone']}), {'sent' if t['sent'] else 'not sent'}:")
+        lines += [f"    {x}" for x in t["message"].splitlines()]
     for p in rep.get("proposals", []):
         lines.append(f"Proposal for the manager: {p}")
     for m in rep.get("proposal_issues", []):  # BK-6.2: what an import left out, and why

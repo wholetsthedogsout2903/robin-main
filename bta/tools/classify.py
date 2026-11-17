@@ -81,7 +81,8 @@ def _read(customer_id: str, name: str) -> list[dict]:
 
 def allowed_values(customer_id: str, sources: list[str]) -> list[str]:
     """A label's allowed values: "file:<name>.<column>" (the values seen in that column of a stored file),
-    "records:<collection>" (the collection's record names), or a value written out."""
+    "records:<collection>" (the collection's record names), "records:<collection>.<field>" (the values in that field,
+    comma-separated ones split), or a value written out."""
     values: list[str] = []
     for src in sources:
         src = str(src).strip()
@@ -95,9 +96,11 @@ def allowed_values(customer_id: str, sources: list[str]) -> list[str]:
                                     f"{', '.join(file_rows[0])}")
             values += [r.get(csv_rows._field_name(column), "") for r in file_rows]
         elif src.startswith("records:"):
-            recs = business.latest(customer_id, [src[8:]])
+            coll, _, field = src[8:].partition(".")
+            recs = business.latest(customer_id, [coll])
             index = business.by_id(recs)
-            values += [business.name(r, index) for r in recs]
+            values += [v for r in recs for v in str(r["fields"].get(field) or "").split(",")] if field \
+                else [business.name(r, index) for r in recs]
         else:
             values.append(src)
     return sorted({v.strip() for v in values if v and v.strip()})

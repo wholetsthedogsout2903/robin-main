@@ -63,7 +63,7 @@ records and calculations can bind to fields without a model reading free text.
 | **System** | purpose (rent portal, utility, bookkeeping sheet, documents), site or service id, location (a sheet URL, a file name): which system plays which part, so "add them to the portal" resolves | optional links to Properties | P0 |
 | **Charge format** | name, service, amount, due date, memo: how the customer posts a bill-back to the rent portal ("due date = the bill's due date; memo = Water {period}") | optional link to a Property (empty: every property) | P0 |
 | **Playbook** | name, when (the situation it applies to), steps: how the customer does a recurring job ("catching up on unposted water bills: compare the rent portal's last posted water bill with the provider's bill history") | optional link to a Property (empty: every property) | P0 |
-| **Contact** | name, kind (person, company, LLC, trust), roles (owner, responsible party, tenant, vendor), mailing address, phone, email | linked from Properties (owner, responsible party) and Leases (tenants) | P0 |
+| **Contact** | name, kind (person, company, LLC, trust), roles (owner, responsible party, tenant, vendor, contractor), trades (a contractor's kinds of work, for picking who to text, SM-1.7), mailing address, phone, email | linked from Properties (owner, responsible party) and Leases (tenants) | P0 |
 | **Lease** | unit, tenants, start date, end date (empty: month to month), monthly rent, rent due day, security deposit, deposit held at (bank name and address), utilities arrangement, fees (cleaning, key replacement, late), status (active, ended) | belongs to Unit; tenants are Contacts | P0 |
 
 New collections are a reviewed schema change (like a site profile change), not something a run or user can create.

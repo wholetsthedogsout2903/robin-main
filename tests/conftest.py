@@ -51,6 +51,8 @@ def isolated(tmp_path, monkeypatch):
     raw = yaml.safe_load((cfg / "agent.yaml").read_text())
     for r in raw["roles"]:
         r["knowledge_collections"] = ["place", "item", "account", "party", "agreement", "rule", "label_rule", "note", "system"]
+        if r.get("text_recipients"):  # SM-1.7: the neutral pack's parties with kind "helper", matched by skill
+            r["text_recipients"] = {"collection": "party", "where": {"kinds": "helper"}, "match": "skills"}
     (cfg / "agent.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
     monkeypatch.setenv("BTA_DATA_DIR", str(tmp_path / "data"))
     import bta.config as c

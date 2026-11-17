@@ -1319,6 +1319,8 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
             ctx.record_irreversible(idx, r_i, f"{s.goal}" + (f" — row {r_i + 1}" if row else ""), True,
                                     "read back after writing" if not result.get("already_written") else "already written")
         rows = _result_rows(s.operation, result)
+        if s.service_id == "texts":  # SM-1.6: the report shows every text written, and that it wasn't sent
+            ctx.add_flag("texts", {k: result[k] for k in ("to", "phone", "message", "sent")})
         if result.get("change_set"):
             rows = [_decide_change_set(ctx, plan, idx, s, result["change_set"])]
         checkpoint["rows"][str(r_i)] = {"status": "done", "output": rows}

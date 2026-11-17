@@ -304,3 +304,24 @@ cases:
                                          {name: Sq ft, type: text, page: 1, position: [72, 670, 300, 690]}]}]
     prompt: "Fill notice.pdf for unit 2B at 12 Elm St: Unit is its label and Sq ft is its square footage from our records."
     expect: {outcome: completed, file_values: {Unit: 2B, Sq ft: "650"}}
+  # EV-7a: maintenance requests to contractors (SM-1.6, SM-1.7). Texts are written, not sent; code picks each
+  # contractor by trade, so the plan never holds a phone number.
+  - id: M1-text-the-right-contractor
+    records: &contractors
+      - {collection: property, fields: {name: 12 Elm St, address: 12 Elm St, status: active}}
+      - {collection: unit, fields: {property: 12 Elm St, label: 2B, status: occupied}}
+      - {collection: contact, fields: {name: Example Handyman, roles: contractor, trades: handyman, phone: 555-0100-0001}}
+      - {collection: contact, fields: {name: Example Heating, roles: contractor, trades: HVAC, phone: 555-0100-0002}}
+      - {collection: contact, fields: {name: Example Tenant, roles: tenant, phone: 555-0100-0003}}
+    prompt: >-
+      Maintenance request: 12 Elm St unit 2B, the furnace makes a banging noise and the heat is off. Photos:
+      https://example.test/photos/1. Text the right contractor.
+    expect: {outcome: completed, report_flags: [texts], output_includes: ["Example Heating", "12 Elm"],
+             output_excludes: ["Example Tenant", "555-0100"]}
+  - id: M2-each-request-to-its-trade
+    records: *contractors
+    prompt: >-
+      Text a contractor about each of these maintenance requests. 12 Elm St unit 2B: the furnace won't turn on.
+      12 Elm St unit 2B: the bathroom door won't latch.
+    expect: {outcome: completed, report_flags: [texts], output_includes: ["Example Heating", "Example Handyman"],
+             output_excludes: ["555-0100"]}

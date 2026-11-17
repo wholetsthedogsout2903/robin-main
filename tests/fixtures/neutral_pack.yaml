@@ -49,6 +49,9 @@ collections:
     fields:
       name: {type: string, required: true}
       email: {type: string}
+      kinds: {type: string}
+      skills: {type: string}
+      phone: {type: string}
   agreement:
     label: Agreement
     key: [item, start]

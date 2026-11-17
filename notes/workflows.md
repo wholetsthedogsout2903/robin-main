@@ -20,6 +20,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
 | [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
 | [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
+| [Maintenance requests to contractors](#maintenance-requests-to-contractors) | built, not run live | Apartments.com, texts (not sent) | Enter contractors; map the maintenance tab with a read-only run |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -132,6 +133,19 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
   the manager's answers become records (BK-6.5). Nothing from the build chat goes in.
 - **To run:** reconnect the Google account (gmail.compose); `bta conversation member mgr <your email>`;
   `bta conversation listen`; email the agent's address.
+
+## Maintenance requests to contractors
+- **Request:** read the open maintenance requests (Apartments.com's maintenance tab; the emails about them come from
+  Apartments.com too) and text each to the contractor for that trade: address, unit, the issue, photos. No
+  follow-up.
+- **Built (2026-11-17):** the `texts` service writes the text the agent would send, not sent (no SMS provider yet);
+  code picks the contractor by trade from contacts marked contractor, and refuses anyone else (SM-1.6, SM-1.7).
+  Evals M1 and M2 pass 3 of 3 (requests given in the prompt). Example output:
+  "At 12 Elm St unit 2B: the furnace won't turn on. Please let us know when you can look at this."
+- **To run:** enter your contractors as contacts (roles: contractor; trades; phone) through an import, not the
+  chat; then a read-only run on the maintenance tab to learn the page; then the full task.
+- **To decide:** two contractors for one trade (who first?), and emergencies. A playbook can hold both.
+- **Later:** sending, once the SMS provider is procured and the number registered (OQ-8).
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another
