@@ -517,7 +517,8 @@ don't become new rule drafts the way corrected review rows do (BK-5.8): the corr
 - Maintenance coordination runs as its own agent (maintenance-1, role "maintenance"): it reads the rent portal's
   requests and writes texts to contractors, and nothing else, so a mistake there can't reach bills or sheets. It's
   config only; the build's two-agent minimum (GA-1.6) is a floor, and the data model already carries more. It has its
-  own browser profile and logins, like any agent, so its Apartments.com sign-in is set with `--agent maintenance-1`.
+  own browser profile, and uses the task agent's Apartments.com login (`logins_from`, CR-1.1b): a business has one
+  rent portal login and shouldn't enter or rotate it per agent. The role, not the login, limits it to reading.
 - A live run (4c37a6c9cdfa) asked Apartments.com for a "category" it doesn't show, and stopped. The text step now
   takes the request's own words in "to": code matches a name or trade first, and otherwise the classifier model picks
   one of the list's trades (only those; unsure stops with the list). The text service's notes tell the planner to

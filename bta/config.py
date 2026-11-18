@@ -119,6 +119,7 @@ class Agent(BaseModel):
     role_id: str
     browser_profile_ref: str
     capabilities: list[Literal["browser", "channels", "tools", "delegate"]] = ["browser", "channels", "tools"]
+    logins_from: str | None = None  # CR-1.1b: another agent of the customer whose site logins this one uses
 
 
 class LoginConfig(BaseModel):

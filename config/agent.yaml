@@ -26,6 +26,7 @@ agents:
   role_id: maintenance
   browser_profile_ref: maintenance-1
   capabilities: [browser, channels, tools]
+  logins_from: agent-1               # CR-1.1b: the business's one rent portal login; its role still limits it to reading
 
 roles:
 - id: ops-basic

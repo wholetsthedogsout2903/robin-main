@@ -48,6 +48,25 @@ def test_CR_1_1_CR_1_4_CR_2_6_secrets_are_encrypted_at_rest_and_keyed_by_agent_a
     assert not (settings().data_path / "bta.sqlite3").read_bytes().count(b"fake-pass-123")
 
 
+def test_CR_1_1b_an_agent_uses_another_agents_logins_only_when_its_config_says_so(monkeypatch):
+    from bta.config import agents
+    borrower = next(a for a, _ in agents().values() if a.id != "agent-1")
+    credentials.save("agent-1", "billing", "user@example.test", "fake-pass-123", None, "store", "admin")
+    assert not credentials.exists(borrower.id, "billing")  # never by default
+    monkeypatch.setattr(borrower, "logins_from", "agent-1")
+    assert credentials.exists(borrower.id, "billing") and credentials.accounts(borrower.id, "billing") == [""]
+    with credentials.fetch(borrower.id, "billing", "run-2") as c:
+        assert c.password == "fake-pass-123"
+    [audit] = db.query("SELECT * FROM credential_audit WHERE run_id = 'run-2'")
+    assert audit["agent_id"] == borrower.id and audit["action"] == "fetched:login of agent-1"  # audited as the user
+    credentials.save(borrower.id, "billing", "user@example.test", "fake-pass-456", None, "manual", "mgr")
+    with credentials.fetch("agent-1", "billing", "run-3") as c:
+        assert c.password == "fake-pass-456"  # a shared login is changed in one place
+    monkeypatch.setattr(borrower, "logins_from", "nobody")
+    with pytest.raises(credentials.CredentialError, match="logins_from"):
+        credentials.exists(borrower.id, "billing")
+
+
 def test_CR_2_4_CR_2_5_fetch_is_audited_without_the_value_and_cleared_after_use():
     credentials.save("agent-1", "billing", "user@example.test", "fake-pass-123", None, "store", "admin")
     with credentials.fetch("agent-1", "billing", "run-1") as c:

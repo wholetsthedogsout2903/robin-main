@@ -91,10 +91,25 @@ def key(site_id: str, account: str | None = None) -> str:
     return f"{site_id}@{account}" if account else site_id
 
 
+def owner(agent_id: str) -> str:
+    """CR-1.1b: the agent whose site logins `agent_id` uses: its own, or the agent its config names (one step, same
+    customer). What it may do with them is still its own role's business; every use is audited under `agent_id`."""
+    from bta.config import agents
+    known = agents()
+    a = known.get(agent_id, (None,))[0]
+    if a is None or not a.logins_from:
+        return agent_id
+    lender = known.get(a.logins_from, (None,))[0]
+    if lender is None or lender.customer_id != a.customer_id or lender.logins_from:
+        raise CredentialError(f"agent {agent_id} names logins_from {a.logins_from}, which isn't another agent of its "
+                              "customer with logins of its own")
+    return lender.id
+
+
 def accounts(agent_id: str, site_id: str) -> list[str]:
     """The labels of a site's stored logins; "" is the site's only, unlabeled login."""
     rows = db.query("SELECT site_id FROM credential_refs WHERE agent_id = ? AND (site_id = ? OR site_id LIKE ?)",
-                    agent_id, site_id, site_id.replace("%", "") + "@%")
+                    owner(agent_id), site_id, site_id.replace("%", "") + "@%")
     return sorted(r["site_id"].partition("@")[2] for r in rows)
 
 
@@ -118,6 +133,7 @@ def save(agent_id: str, site_id: str, username: str, password: str, totp_secret:
     """
     if totp_secret:
         pyotp.TOTP(totp_secret).now()  # fail early on an invalid secret, without echoing it
+    actor, agent_id = agent_id, owner(agent_id)  # CR-1.1b: a shared login is changed in one place
     _store().put(secret_path(agent_id, site_id),
                  {"username": username, "password": password, "totp_secret": totp_secret or None})
     db.execute(
@@ -127,17 +143,17 @@ def save(agent_id: str, site_id: str, username: str, password: str, totp_secret:
         "status = 'ok', updated_at = excluded.updated_at",
         agent_id, site_id, secret_path(agent_id, site_id), source, entered_by, db.now(),
     )
-    _audit(agent_id, site_id, None, f"saved:{source}", entered_by)
+    _audit(actor, site_id, None, f"saved:{source}", entered_by)
 
 
 def delete(agent_id: str, site_id: str, actor: str) -> None:
-    _store().delete(secret_path(agent_id, site_id))
-    db.execute("DELETE FROM credential_refs WHERE agent_id = ? AND site_id = ?", agent_id, site_id)
+    _store().delete(secret_path(owner(agent_id), site_id))
+    db.execute("DELETE FROM credential_refs WHERE agent_id = ? AND site_id = ?", owner(agent_id), site_id)
     _audit(agent_id, site_id, None, "deleted", actor)
 
 
 def ref(agent_id: str, site_id: str) -> dict | None:
-    return db.one("SELECT * FROM credential_refs WHERE agent_id = ? AND site_id = ?", agent_id, site_id)
+    return db.one("SELECT * FROM credential_refs WHERE agent_id = ? AND site_id = ?", owner(agent_id), site_id)
 
 
 def exists(agent_id: str, site_id: str) -> bool:
@@ -146,13 +162,14 @@ def exists(agent_id: str, site_id: str) -> bool:
 
 
 def set_status(agent_id: str, site_id: str, status: str) -> None:
-    db.update("credential_refs", {"agent_id": agent_id, "site_id": site_id}, status=status, updated_at=db.now())
+    db.update("credential_refs", {"agent_id": owner(agent_id), "site_id": site_id}, status=status, updated_at=db.now())
 
 
 def fetch(agent_id: str, site_id: str, run_id: str) -> Credentials:
     """CR-2.4: fetched just in time. CR-2.5: each fetch is audit-logged without the value."""
-    value = _store().get(secret_path(agent_id, site_id))
-    _audit(agent_id, site_id, run_id, "fetched", "credential_service")
+    value = _store().get(secret_path(owner(agent_id), site_id))
+    _audit(agent_id, site_id, run_id, "fetched" if owner(agent_id) == agent_id else f"fetched:login of {owner(agent_id)}",
+           "credential_service")
     if value is None:
         raise CredentialError(f"no credentials stored for site {site_id}")
     return Credentials(value["username"], value["password"], value.get("totp_secret"))
