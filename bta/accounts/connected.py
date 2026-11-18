@@ -244,7 +244,7 @@ def check_docusign(agent: Agent) -> str:
 # --- Twilio, the texts provider (SM-1.1; TODO(OQ-8): chosen for testing, procurement pending) -------------------
 
 TWILIO_API = "https://api.twilio.com/2010-04-01"
-TWILIO_NAMES = {  # what each value is usually called in a .env file
+TWILIO_NAMES = {  # what each value is usually called in a .env file, most specific first
     "account_sid": ("TWILIO_ACCOUNT_SID", "TWILIO_SID", "ACCOUNT_SID"),
     "auth_token": ("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "AUTH_TOKEN"),
     "from": ("TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER", "TWILIO_NUMBER", "TWILIO_FROM"),
@@ -252,14 +252,42 @@ TWILIO_NAMES = {  # what each value is usually called in a .env file
 }
 
 
-def env_values(path: str) -> dict[str, str]:
-    """The Twilio values in a .env file, by their usual names. Nothing is printed or logged."""
+def _guess(key: str, value: str) -> str | None:
+    """Which Twilio value a variable holds when its name isn't one of the usual ones: by name, then by shape."""
+    k = key.upper()
+    if "SID" in k or re.fullmatch(r"AC[0-9a-f]{32}", value):
+        return "account_sid"
+    if "TOKEN" in k or "SECRET" in k:
+        return "auth_token"
+    if re.fullmatch(r"\+?[\d\s().-]{10,}", value):
+        return "test_to" if re.search(r"TEST|(^|_)TO($|_)|MY|OWN|PERSONAL|MOBILE|CELL", k) else "from"
+    return None
+
+
+def env_file(path: str) -> dict[str, str]:
+    """A .env file's variables. Nothing is printed or logged."""
     found = {}
     for line in open(path, encoding="utf-8").read().splitlines():
         key, sep, value = line.strip().removeprefix("export ").partition("=")
-        if sep and not key.startswith("#"):
+        if sep and key.strip() and not key.strip().startswith("#"):
             found[key.strip()] = value.strip().strip("'\"")
-    return {k: next((found[n] for n in names if found.get(n)), "") for k, names in TWILIO_NAMES.items()}
+    return found
+
+
+def env_values(path: str) -> tuple[dict[str, str], dict[str, str]]:
+    """The Twilio values in a .env file, and the variable each came from: the usual names first, then a guess from
+    the name or the value's shape. Only names are ever shown."""
+    found = env_file(path)
+    values, source = {k: "" for k in TWILIO_NAMES}, {}
+    for k, names in TWILIO_NAMES.items():
+        name = next((n for n in names if found.get(n)), None)
+        if name:
+            values[k], source[k] = found[name], name
+    for name, v in found.items():
+        k = _guess(name, v) if v and name not in source.values() else None
+        if k and not values[k]:
+            values[k], source[k] = v, name
+    return values, source
 
 
 def check_twilio(secret: dict) -> str:

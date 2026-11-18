@@ -420,27 +420,28 @@ def cmd_connect(args) -> None:
     from bta.accounts import connected
     db.init()
     agent, _ = agent_and_role()
-    if args.action == "twilio":  # SM-1.1: the values go straight to the secrets store and are never shown
-        values = connected.env_values(args.env_file) if args.env_file else {}
-        for k, prompt in (("account_sid", "Twilio account SID"), ("auth_token", "Twilio auth token"),
-                          ("from", "Twilio sending number (+1...)")):
-            if not values.get(k):
-                values[k] = getpass.getpass(f"{prompt}: ").strip()
+    if args.action == "twilio":  # SM-1.1: read from the owner's file, straight to the secrets store; never shown
+        if not args.env_file or not os.path.isfile(args.env_file):
+            sys.exit("Pass --env-file <file>: the .env file holding the Twilio values")
+        values, source = connected.env_values(args.env_file)
         if args.live:
-            values["test_to"] = ""
-        elif not values.get("test_to"):
-            values["test_to"] = getpass.getpass("Your own mobile number (+1...); every text goes there while "
-                                                "testing: ").strip()
-            if not values["test_to"]:
-                sys.exit("A test number is needed unless you pass --live")
-        found = [k for k in ("account_sid", "auth_token", "from", "test_to") if values.get(k)]
+            values["test_to"], source["test_to"] = "", "--live"
+        labels = {"account_sid": "account SID", "auth_token": "auth token", "from": "sending number",
+                  "test_to": "test number (your own mobile; every text goes there while testing)"}
+        for k, label in labels.items():
+            print(f"  {label}: " + (f"from {source[k]}" if source.get(k) else "not found"))
+        missing = [k for k in labels if not values.get(k) and not (k == "test_to" and args.live)]
+        if missing:
+            names = ", ".join(sorted(connected.env_file(args.env_file)))
+            sys.exit(f"Variables in the file: {names or 'none'}.\nAdd to the file: "
+                     + ", ".join(f"{connected.TWILIO_NAMES[k][0]}=..." for k in missing)
+                     + " (the test number as +1 and ten digits), then run this again.")
         try:
             acct = connected.connect_twilio(agent, values, "admin-cli")
         except connected.NotConnected as e:
             sys.exit(f"Not connected: {e}")
         print(f"Connected Twilio, sending from {acct['account']}"
-              + (". Every text goes to your test number." if values.get("test_to") else ". Texts go to their recipients.")
-              + f" ({len(found)} values stored in the secrets store.)")
+              + (". Every text goes to your test number." if values.get("test_to") else ". Texts go to their recipients."))
         return
     if args.action == "google":
         if not args.client_secrets or not os.path.isfile(args.client_secrets):
