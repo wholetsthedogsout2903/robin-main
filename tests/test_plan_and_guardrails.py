@@ -523,6 +523,7 @@ def test_TE_5_2_an_optional_output_field_may_be_empty_but_a_required_one_may_not
     assert validate_rows([{"amount": "10.00"}], fields) == []
     assert validate_rows([{"period": "x"}], fields) == ["row 1: missing 'amount'"]
     assert validate_rows([{"amount": "ten"}], fields) == ["row 1: 'amount' is not a number"]
+    assert validate_rows([{"amount": "none"}], fields) == []  # the record has none
 
 
 def test_TE_2_4_a_hand_written_subtask_is_validated_and_runs_without_the_planner(seeded_credentials):

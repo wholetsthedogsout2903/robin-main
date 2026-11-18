@@ -21,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from bta import db
+from bta import db, prompts
 from bta.knowledge import business, onboarding
 from bta.accounts import credentials
 from bta.tools import files
@@ -655,9 +655,10 @@ def review_change_set(request: Request, cs_id: str, message: str = ""):
                   can_decide=business.can_decide(user.id, cs["customer_id"]) and cs["status"] == "waiting_for_review")
 
 
-def _review_form(cs: dict, form) -> tuple[set[int], dict[int, dict]]:
-    """BK-5.3a: the items left ticked, and each value the reviewer changed."""
+def _review_form(cs: dict, form) -> tuple[set[int], dict[int, dict], dict[int, str]]:
+    """BK-5.3a: the items left ticked, each value the reviewer changed, and their feedback per item."""
     keep = {int(k.split(":")[1]) for k in form if k.startswith("keep:")}
+    feedback = {int(k.split(":")[1]): str(v).strip() for k, v in form.items() if k.startswith("fb:") and str(v).strip()}
     edits: dict[int, dict] = {}
     for row in _review_rows(cs):
         for f in row["fields"]:
@@ -672,7 +673,23 @@ def _review_form(cs: dict, form) -> tuple[set[int], dict[int, dict]]:
                 new = str(form.get(f"f:{row['i']}:{f['name']}", f["value"])).strip()
                 if new != f["value"].strip():
                     edits.setdefault(row["i"], {})[f["name"]] = new
-    return keep, edits
+    return keep, edits, feedback
+
+
+def _send_back(cs: dict, feedback: dict[int, str], user_id: str) -> str | None:
+    """BK-5.3a: the items the manager gave feedback on go back to the knowledge agent, with what was drafted, for a
+    new change set. Returns its run's id; the caller starts it once the review is saved."""
+    keeper = next((a for a, r in agents().values() if "business_knowledge" in r.allowed_services), None)
+    if keeper is None or not feedback:
+        return None
+    rows = {r["i"]: r for r in _review_rows(cs)}
+    lines = []
+    for i, text in sorted(feedback.items()):
+        it = cs["items"][i]
+        fields = "; ".join(f"{f['name']}: {f['shown']}" for f in rows[i]["fields"] if f["shown"])
+        lines.append(f"- {it['op']} {it['collection']} \"{it['name']}\"" + (f" ({fields[:400]})" if fields else "")
+                     + f". My feedback: {text}")
+    return orchestrator.submit(prompts.load("change_feedback", items="\n".join(lines)), user_id, keeper.id)
 
 
 @app.post("/knowledge/changes/{cs_id}/{how}")
@@ -684,13 +701,23 @@ async def decide_change_set(request: Request, cs_id: str, how: str):
     cs = business.change_set(cs_id)
     try:
         if how == "apply" and "reviewed" in form and cs is not None:
-            keep, edits = _review_form(cs, form)
-            business.apply(cs_id, user.id, keep, edits)
+            keep, edits, feedback = _review_form(cs, form)
+            run_id = _send_back(cs, feedback, user.id)  # a rejected prompt or a busy agent stops before anything
+            try:
+                business.apply(cs_id, user.id, keep, edits, feedback)
+            except business.BusinessError:
+                if run_id:
+                    db.update("runs", {"id": run_id}, status="stopped", stop_reason="user_stop",
+                              stop_detail="the review it came from wasn't saved", ended_at=db.now())
+                raise
+            if run_id:
+                _start(run_id)
+                return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
         else:
             {"apply": business.apply, "reject": business.reject, "undo": business.undo}[how](cs_id, user.id)
     except KeyError:
         raise HTTPException(status_code=404)
-    except business.BusinessError as e:
+    except (business.BusinessError, orchestrator.PromptRejected) as e:
         back = f"/knowledge/changes/{cs_id}" if "reviewed" in form else "/knowledge/business"
         return RedirectResponse(f"{back}?message={html.escape(str(e))}", status_code=303)
     return RedirectResponse(f"/knowledge/business?message={how}+done", status_code=303)

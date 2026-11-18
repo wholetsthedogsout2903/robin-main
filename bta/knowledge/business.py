@@ -529,14 +529,15 @@ def _write(record_id: str, version: int, customer_id: str, coll: str, fields: di
 EDITABLE = {"string", "text", "number", "choice", "facts"}
 
 
-def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict]) -> list[dict]:
-    """BK-5.3a: the change set's items as the reviewer left them: items not kept are marked dropped, and corrected
-    values are checked like any change (BK-5.2). A kept item can't link to a record that was left out."""
+def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict], feedback: dict[int, str]) -> list[dict]:
+    """BK-5.3a: the change set's items as the reviewer left them: items not kept, or sent back with feedback, are
+    marked dropped, and corrected values are checked like any change (BK-5.2). A kept item can't link to a record
+    that was left out."""
     records = latest(cs["customer_id"])
     items, dropped = [], set()
     for i, it in enumerate(cs["items"]):
-        if i not in keep:
-            items.append({**it, "dropped": True})
+        if i not in keep or feedback.get(i):
+            items.append({**it, "dropped": True, **({"feedback": feedback[i]} if feedback.get(i) else {})})
             dropped.add(it["record_id"])
             continue
         it = dict(it)
@@ -560,14 +561,16 @@ def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict]) -> list[dict]:
         for v in it["after"].values():
             if (v in dropped if isinstance(v, str) else isinstance(v, list) and dropped.intersection(v)):
                 raise BusinessError(f"'{it['name']}' links to a record you left out; keep both or leave both out")
-    if all(it.get("dropped") for it in items):
+    if all(it.get("dropped") and not it.get("feedback") for it in items):
         raise BusinessError("every item was left out; reject the change set instead")
     return items
 
 
-def apply(cs_id: str, actor: str, keep: set[int] | None = None, edits: dict[int, dict] | None = None) -> list[str]:
+def apply(cs_id: str, actor: str, keep: set[int] | None = None, edits: dict[int, dict] | None = None,
+          feedback: dict[int, str] | None = None) -> list[str]:
     """BK-5.3 / BK-1.4: applies a change set as new record versions. Only the manager (or an admin) decides, and may
-    leave items out (`keep`, by position) and correct values (`edits`) first (BK-5.3a)."""
+    leave items out (`keep`, by position), correct values (`edits`) or send items back with feedback first (BK-5.3a).
+    With nothing left to apply, the change set is "returned"."""
     cs = change_set(cs_id)
     if cs is None:
         raise BusinessError("change set not found")
@@ -575,8 +578,13 @@ def apply(cs_id: str, actor: str, keep: set[int] | None = None, edits: dict[int,
         raise BusinessError("only the agent's manager or an admin can apply a change set")
     if cs["status"] != "waiting_for_review":
         raise BusinessError(f"this change set is {cs['status'].replace('_', ' ')}")
-    if keep is not None or edits:
-        cs["items"] = _reviewed(cs, set(range(len(cs["items"]))) if keep is None else keep, edits or {})
+    feedback = {i: f.strip() for i, f in (feedback or {}).items() if f and f.strip()}
+    if keep is not None or edits or feedback:
+        cs["items"] = _reviewed(cs, set(range(len(cs["items"]))) if keep is None else keep, edits or {}, feedback)
+    if all(it.get("dropped") for it in cs["items"]):
+        db.update("change_sets", {"id": cs_id}, status="returned", decided_by=actor, decided_at=db.now(),
+                  items=cs["items"])
+        return []
     for it in cs["items"]:  # nothing changed underneath since it was drafted
         if it.get("dropped"):
             continue

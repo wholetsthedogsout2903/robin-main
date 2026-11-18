@@ -512,6 +512,10 @@ the same checks as a drafted change; links and formulas are left out and drafted
 editing them needs the same name matching and testing the knowledge agent does. Left-out items stay on the change
 set, marked, so its history shows what was decided; undo restores only what was applied. Corrected label rules
 don't become new rule drafts the way corrected review rows do (BK-5.8): the correction is the rule.
+Correcting field by field is too much for a long list (2026-11-18), so each item also takes feedback in plain words.
+Those items are held back and sent to the knowledge agent in one run (the drafted values plus the feedback, from
+`bta/prompts/change_feedback.md`); it drafts what the feedback still calls for, and the manager reviews that as a new
+change set. The run is submitted before anything is applied, so a rejected prompt or a busy agent changes nothing.
 
 ## A maintenance agent, and picking the trade from a request's own words (GA-1.6, SM-1.7)
 - Maintenance coordination runs as its own agent (maintenance-1, role "maintenance"): it reads the rent portal's

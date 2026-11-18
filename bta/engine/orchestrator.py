@@ -875,6 +875,8 @@ def validate_rows(rows: list[dict], fields) -> list[str]:
             if v is None or v == "":
                 if not getattr(f, "optional", False):
                     errors.append(f"row {i + 1}: missing '{f.name}'")
+            elif business._PLACEHOLDER.fullmatch(str(v).strip()):
+                continue  # "none": the step says the record has none (browse_step), whatever the type
             elif f.type == "number":
                 try:
                     Decimal(str(v).replace(",", "").replace("$", ""))

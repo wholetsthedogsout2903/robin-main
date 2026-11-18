@@ -236,6 +236,35 @@ def test_BK_5_3a_the_review_page_applies_the_ticked_items_with_corrections():
     assert [(p["fields"]["name"], p["fields"]["address"]) for p in business.latest(CUSTOMER, ["place"])] == [("P", "two")]
 
 
+def test_BK_5_3a_items_with_feedback_go_back_to_the_knowledge_agent_and_the_rest_is_applied(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    from tests.test_security import login
+    monkeypatch.setattr(web, "_start", lambda run_id: None)
+    cs_id, _ = business.draft(CUSTOMER, [change("add", "place", name="P", address="one"),
+                                         change("add", "place", name="Q", address="two")], "alice", None, {})
+    with TestClient(web.app) as c:
+        login(c, "mgr", "dev-mgr")
+        assert 'name="fb:1"' in c.get(f"/knowledge/changes/{cs_id}").text
+        r = c.post(f"/knowledge/changes/{cs_id}/apply", follow_redirects=False,
+                   data={"reviewed": "1", "keep:0": "on", "keep:1": "on", "fb:1": "no longer applies"})
+        assert r.status_code == 303 and r.headers["location"].endswith("/live")
+    run = db.get_run(r.headers["location"].split("/")[2])
+    assert run["agent_id"] == KEEPER and run["status"] == "queued"
+    assert 'add place "Q" (name: Q; address: two). My feedback: no longer applies' in run["prompt"]
+    assert '"P"' not in run["prompt"]  # only the items with feedback go back
+    assert [p["fields"]["name"] for p in business.latest(CUSTOMER, ["place"])] == ["P"]
+    cs = business.change_set(cs_id)
+    assert cs["status"] == "applied" and cs["items"][1]["feedback"] == "no longer applies"
+
+
+def test_BK_5_3a_a_change_set_with_only_feedback_is_returned_and_nothing_is_applied():
+    cs_id, _ = business.draft(CUSTOMER, [change("add", "place", name="P")], "alice", None, {})
+    assert business.apply(cs_id, "mgr", {0}, {}, {0: "wrong place"}) == []
+    assert business.change_set(cs_id)["status"] == "returned" and business.latest(CUSTOMER, ["place"]) == []
+
+
 # --- the knowledge agent (BK-5) -------------------------------------------------------------------------------------
 
 def test_GA_1_6_two_agents_with_their_own_roles():

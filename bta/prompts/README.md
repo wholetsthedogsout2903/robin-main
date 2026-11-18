@@ -26,6 +26,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `rows_to_changes.md` | form_mapper | `engine/orchestrator.py` | Maps a step's rows to record changes (BK-3.4) |
 | `import_rules.md` | form_mapper | `engine/orchestrator.py` | Added to `rows_to_changes` for an onboarding import (BK-6.2) |
 | `classify.md` | classifier | `tools/classify.py` | Labels the rows rules and history couldn't, from allowed values (CL-1.1 to CL-1.3) |
+| `change_feedback.md` | planner (as a task for the knowledge agent) | `web/app.py` | The manager's feedback on drafted changes, sent back for a new draft (BK-5.3a). `$items` |
 | `formula.md` | formula_builder | `knowledge/user.py` | Turns a plain-language formula into a spec (UK-2.3) |
 
 A file's text is the prompt exactly: no header or comments, since they'd reach the model. `load` drops one trailing
