@@ -420,6 +420,28 @@ def cmd_connect(args) -> None:
     from bta.accounts import connected
     db.init()
     agent, _ = agent_and_role()
+    if args.action == "twilio":  # SM-1.1: the values go straight to the secrets store and are never shown
+        values = connected.env_values(args.env_file) if args.env_file else {}
+        for k, prompt in (("account_sid", "Twilio account SID"), ("auth_token", "Twilio auth token"),
+                          ("from", "Twilio sending number (+1...)")):
+            if not values.get(k):
+                values[k] = getpass.getpass(f"{prompt}: ").strip()
+        if args.live:
+            values["test_to"] = ""
+        elif not values.get("test_to"):
+            values["test_to"] = getpass.getpass("Your own mobile number (+1...); every text goes there while "
+                                                "testing: ").strip()
+            if not values["test_to"]:
+                sys.exit("A test number is needed unless you pass --live")
+        found = [k for k in ("account_sid", "auth_token", "from", "test_to") if values.get(k)]
+        try:
+            acct = connected.connect_twilio(agent, values, "admin-cli")
+        except connected.NotConnected as e:
+            sys.exit(f"Not connected: {e}")
+        print(f"Connected Twilio, sending from {acct['account']}"
+              + (". Every text goes to your test number." if values.get("test_to") else ". Texts go to their recipients.")
+              + f" ({len(found)} values stored in the secrets store.)")
+        return
     if args.action == "google":
         if not args.client_secrets or not os.path.isfile(args.client_secrets):
             sys.exit("Pass --client-secrets <file>: the OAuth client JSON (Desktop app type) from the Google Cloud "
@@ -609,9 +631,13 @@ def main() -> None:
     s.add_argument("--interval", type=int, default=20, help="listen: seconds between passes")
     s.set_defaults(fn=cmd_conversation)
 
-    s = sub.add_parser("connect", help="connect the customer's Google account by OAuth consent (doc 10)")
-    s.add_argument("action", choices=["google", "check"])
+    s = sub.add_parser("connect", help="connect the customer's Google account by OAuth consent (doc 10), or Twilio "
+                                       "for texts (SM-1.1)")
+    s.add_argument("action", choices=["google", "twilio", "check"])
     s.add_argument("--client-secrets", help="OAuth client JSON (Desktop app type) for `connect google`")
+    s.add_argument("--env-file", help="for `connect twilio`: a .env file holding the Twilio values (read, never shown)")
+    s.add_argument("--live", action="store_true", help="for `connect twilio`: texts go to their real recipients; "
+                                                       "without it a test number gets every text")
     s.set_defaults(fn=cmd_connect)
 
     s = sub.add_parser("tool", help="run one tool operation by hand, to test a service step by step (doc 10)")

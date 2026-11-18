@@ -21,9 +21,9 @@ def helpers():
          change("add", "party", name="Party C", kinds="other", skills="skill four", phone="555-0100-5555"))
 
 
-def text(**args):
+def text(operation="draft_text", **args):
     agent, _ = agent_and_role()
-    return tools.run(agent, "texts", "draft_text", {"to": "skill one", "body": "Place P, item 1: it's broken.", **args},
+    return tools.run(agent, "texts", operation, {"to": "skill one", "body": "Place P, item 1: it's broken.", **args},
                      "run1")
 
 
@@ -36,12 +36,13 @@ def test_SM_1_6_a_text_is_written_not_sent_and_its_number_is_masked(helpers):
     assert text(body="Wait...")["message"] == "Wait..."
 
 
-def test_SM_1_6_there_is_no_send_operation_and_writing_is_create_draft():
+def test_SM_1_6_writing_is_create_draft_and_sending_is_an_irreversible_send():
     p = service_profiles()["texts"]
-    assert list(p.operations) == ["draft_text"] and p.operations["draft_text"].action_type == "create_draft"
+    assert p.operations["draft_text"].action_type == "create_draft" and not p.operations["draft_text"].irreversible
+    assert p.operations["send_text"].action_type == "send" and p.operations["send_text"].irreversible
     agent, _ = agent_and_role()
     with pytest.raises(tools.ToolError):
-        tools.run(agent, "texts", "send_text", {"to": "skill one", "body": "x"}, None)
+        tools.run(agent, "texts", "page_someone", {"to": "skill one", "body": "x"}, None)
 
 
 def test_SM_1_7_code_picks_the_one_recipient_by_skill_or_name(helpers):
@@ -132,3 +133,95 @@ def test_CL_1_1_a_labels_allowed_values_can_be_a_records_field(helpers):
     agent, _ = agent_and_role()
     assert classify.allowed_values(agent.customer_id, ["records:party.skills"]) == [
         "skill four", "skill one", "skill three", "skill two"]
+
+
+# --- sending (SM-1.1): a fake Twilio, fake keys --------------------------------------------------------------------
+
+class _Twilio:
+    def __init__(self, status="queued"):
+        self.sent, self.status = [], status
+
+    def post(self, url, data=None, auth=None, timeout=None):
+        self.sent.append(data)
+        return _Resp({"sid": "SM-test-1"})
+
+    def get(self, url, auth=None, timeout=None):
+        return _Resp({"status": self.status, "sid": "SM-test-1"})
+
+
+class _Resp:
+    ok, status_code, headers = True, 200, {"content-type": "application/json"}
+
+    def __init__(self, body):
+        self.body = body
+
+    def json(self):
+        return self.body
+
+    def raise_for_status(self):
+        pass
+
+
+FAKE_KEYS = {"account_sid": "AC-fake", "auth_token": "fake-token-123", "from": "+15550100000"}
+
+
+@pytest.fixture
+def twilio(monkeypatch):
+    import requests
+
+    from bta.accounts import connected
+    fake = _Twilio()
+    monkeypatch.setattr(requests, "post", fake.post)
+    monkeypatch.setattr(requests, "get", fake.get)
+    agent, _ = agent_and_role()
+    connected.connect_twilio(agent, {**FAKE_KEYS, "test_to": "+15550109999"}, "admin")
+    return fake
+
+
+def test_SM_1_1_while_testing_every_text_goes_to_the_test_number_marked_with_who_it_was_for(helpers, twilio):
+    out = text(links="", operation="send_text")
+    assert out["sent"] is True and out["test"] is True and out["to"] == "Helper A"
+    [sent] = twilio.sent
+    assert sent["To"] == "+15550109999" and sent["Body"].startswith("[Test: for Helper A] Place P")
+    assert PHONE not in str(sent) and PHONE not in str(out)  # the recipient's own number is never used
+    assert "fake-token-123" not in str(db.query("SELECT * FROM connected_accounts")) + str(out)
+
+
+def test_SM_1_1_TL_1_7_a_send_is_never_repeated_and_a_failed_one_stops(helpers, twilio):
+    import asyncio
+
+    from bta.engine.llm import TokenMeter
+    from bta.tools import texts
+    agent, _ = agent_and_role()
+    with pytest.raises(tools.ToolError, match="may already have sent"):
+        asyncio.run(texts.run(agent, "send_text", {"to": "skill one", "body": "x"}, "r", TokenMeter(10 ** 9),
+                              attempted=True))
+    assert twilio.sent == []
+    twilio.status = "failed"
+    with pytest.raises(tools.ToolError, match="failed"):
+        text(operation="send_text")
+
+
+def test_SM_1_1_sending_needs_the_connection_and_the_keys_come_from_an_env_file(helpers, tmp_path):
+    from bta.accounts import connected
+    with pytest.raises(connected.NotConnected, match="texting isn't connected"):
+        text(operation="send_text")
+    env = tmp_path / ".env"
+    env.write_text("# keys\nexport TWILIO_ACCOUNT_SID=AC-fake\nTWILIO_AUTH_TOKEN='fake-token-123'\n"
+                   "TWILIO_PHONE_NUMBER=\"+15550100000\"\nOTHER=x\n")
+    assert connected.env_values(str(env)) == {**FAKE_KEYS, "test_to": ""}
+
+
+def test_TE_2_1_the_planner_is_offered_only_operations_the_agent_can_use_now(helpers, monkeypatch):
+    from bta.engine.orchestrator import _usable_services
+    agent, role = agent_and_role()
+    monkeypatch.setitem(role.action_rules, "send", "allowed")
+    assert list(_usable_services(role, agent.customer_id)["texts"].operations) == ["draft_text"]  # not connected yet
+    import requests
+    fake = _Twilio()
+    monkeypatch.setattr(requests, "get", fake.get)
+    from bta.accounts import connected
+    connected.connect_twilio(agent, {**FAKE_KEYS, "test_to": "+15550109999"}, "admin")
+    assert list(_usable_services(role, agent.customer_id)["texts"].operations) == ["draft_text", "send_text"]
+    monkeypatch.setitem(role.action_rules, "send", "forbidden")
+    assert list(_usable_services(role, agent.customer_id)["texts"].operations) == ["draft_text"]

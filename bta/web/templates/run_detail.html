@@ -28,7 +28,7 @@
 <tr><th>Knowledge used</th><td>{% for k in r.knowledge_used %}{{ k.name }} v{{ k.version }} (subtask {{ k.subtask }})<br>{% else %}none{% endfor %}</td></tr>
 {% if r.records_used %}<tr><th>Records used</th><td>{% for k in r.records_used %}{{ k.name }} v{{ k.version }} (subtask {{ k.subtask }})<br>{% endfor %}</td></tr>{% endif %}
 {% if r.questions %}<tr><th>Questions</th><td>{% for q in r.questions %}{{ q.question }} — {{ q.answer if q.answer is not none else '(no answer)' }}<br>{% endfor %}</td></tr>{% endif %}
-{% for t in r.texts %}<tr><th>Text for {{ t.to }}</th><td><span class="muted">{{ t.phone }} · {{ 'sent' if t.sent else 'not sent' }}</span><br>{{ t.message|replace('\n', ' ') }}</td></tr>{% endfor %}
+{% for t in r.texts %}<tr><th>Text for {{ t.to }}</th><td><span class="muted">{{ t.phone }} · {{ ('sent to the test number' if t.test else 'sent') if t.sent else 'not sent' }}</span><br>{{ t.message|replace('\n', ' ') }}</td></tr>{% endfor %}
 {% if r.change_sets or r.proposals %}<tr><th>Business knowledge</th><td>{% for c in r.change_sets %}change set {{ c }}<br>{% endfor %}{% for p in r.proposals %}proposal {{ p }}<br>{% endfor %}<a href="/knowledge/business">Review</a></td></tr>{% endif %}
 {% if r.replanned %}<tr><th>Re-planned</th><td>subtask(s) {{ r.replanned|join(', ') }}</td></tr>{% endif %}
 {% if r.knowledge_conflicts %}<tr><th>Prompt overrode knowledge</th><td>{% for c in r.knowledge_conflicts %}{{ c }}<br>{% endfor %}</td></tr>{% endif %}

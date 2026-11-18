@@ -119,7 +119,8 @@ def as_text(rep: dict) -> str:
     for cs in rep.get("change_sets", []):
         lines.append(f"Change set: {cs}")
     for t in rep.get("texts", []):  # SM-1.6
-        lines.append(f"Text for {t['to']} ({t['phone']}), {'sent' if t['sent'] else 'not sent'}:")
+        sent = ("sent to the test number" if t.get("test") else "sent") if t["sent"] else "not sent"
+        lines.append(f"Text for {t['to']} ({t['phone']}), {sent}:")
         lines += [f"    {x}" for x in t["message"].splitlines()]
     for p in rep.get("proposals", []):
         lines.append(f"Proposal for the manager: {p}")

@@ -6,6 +6,7 @@ authorized HTTP session, never the token itself.
 
 import json
 import os
+import re
 import secrets
 import time
 import urllib.parse
@@ -238,3 +239,54 @@ def check_docusign(agent: Agent) -> str:
         raise NotConnected(f"DocuSign returned HTTP {r.status_code}")
     set_status(agent.customer_id, "docusign", "connected")
     return r.json().get("accountName", "")
+
+
+# --- Twilio, the texts provider (SM-1.1; TODO(OQ-8): chosen for testing, procurement pending) -------------------
+
+TWILIO_API = "https://api.twilio.com/2010-04-01"
+TWILIO_NAMES = {  # what each value is usually called in a .env file
+    "account_sid": ("TWILIO_ACCOUNT_SID", "TWILIO_SID", "ACCOUNT_SID"),
+    "auth_token": ("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "AUTH_TOKEN"),
+    "from": ("TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER", "TWILIO_NUMBER", "TWILIO_FROM"),
+    "test_to": ("TEXTS_TEST_TO", "TWILIO_TEST_TO", "TWILIO_TO_NUMBER", "TEST_PHONE_NUMBER"),
+}
+
+
+def env_values(path: str) -> dict[str, str]:
+    """The Twilio values in a .env file, by their usual names. Nothing is printed or logged."""
+    found = {}
+    for line in open(path, encoding="utf-8").read().splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and not key.startswith("#"):
+            found[key.strip()] = value.strip().strip("'\"")
+    return {k: next((found[n] for n in names if found.get(n)), "") for k, names in TWILIO_NAMES.items()}
+
+
+def check_twilio(secret: dict) -> str:
+    """CA-1.4: confirms the account answers, without sending anything. Returns the sending number, masked."""
+    import requests
+    r = requests.get(f"{TWILIO_API}/Accounts/{secret['account_sid']}.json",
+                     auth=(secret["account_sid"], secret["auth_token"]), timeout=20)
+    if r.status_code in (401, 403, 404):
+        raise NotConnected("Twilio didn't accept the account SID and auth token")
+    r.raise_for_status()
+    return f"••••{re.sub(r'\D', '', secret['from'])[-4:]}"
+
+
+def connect_twilio(agent: Agent, values: dict[str, str], entered_by: str) -> dict:
+    """SM-1.1: Twilio's keys go straight to the secrets store (CR-1.4). `test_to`, while set, receives every text
+    instead of its recipient: testing reaches no one else."""
+    secret = {k: str(values.get(k) or "").strip() for k in TWILIO_NAMES}
+    missing = [k for k in ("account_sid", "auth_token", "from") if not secret[k]]
+    if missing:
+        raise NotConnected(f"missing {', '.join(missing)}")
+    shown = check_twilio(secret)
+    credentials.save_connected_token(agent.id, agent.customer_id, "twilio", secret, entered_by)
+    return _save_row(agent.customer_id, "twilio", shown, "sms test" if secret["test_to"] else "sms")
+
+
+def twilio_secret(agent: Agent, run_id: str | None) -> dict:
+    secret = credentials.connected_token(agent.id, agent.customer_id, "twilio", run_id)
+    if not secret:
+        raise NotConnected("texting isn't connected: run `bta connect twilio --env-file <file>`")
+    return secret

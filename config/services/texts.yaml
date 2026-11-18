@@ -1,13 +1,15 @@
-# SP-1.6 / TL-1.8: text messages (doc 09 SM-1.6, SM-1.7), a local service. There's no SMS provider yet (OQ-8), so it
-# writes the text the agent would send and the run's report shows it; nothing is sent. Bump `version` on every change.
+# SP-1.6 / TL-1.8: text messages (doc 09 SM-1.1, SM-1.6, SM-1.7). draft_text writes the text and the run's report
+# shows it; send_text sends it through Twilio (TODO(OQ-8): for testing, procurement pending), to the connection's test
+# number while one is set. Bump `version` on every change.
 id: texts
 name: Text messages
-version: 2   # v2: "to" can be the request's own words; photos described by the read step. v1: draft_text (written, not sent)
+version: 3   # v3: send_text (Twilio; to a test number while one is set). v2: "to" can be the request's own words; photos described by the read step. v1: draft_text (written, not sent)
 provider: local
 automation_status: approved        # in-process; nothing leaves the platform
 notes: |
-  For a short text to one person on the role's text recipient list (SM-1.7), such as a contractor. Nothing is sent
-  yet: the run's report shows the text and who it's for, and says it wasn't sent. "to" is what's needed: a kind of
+  For a short text to one person on the role's text recipient list (SM-1.7), such as a contractor. send_text sends
+  it; draft_text only writes it for the run's report, for a task that asks to prepare or show the text rather than
+  send it. "to" is what's needed: a kind of
   work, a recipient's name, or the request's own words (its description, and what its photos show), from which the
   recipient is picked among the list's kinds of work; never put a phone number in a plan. Don't ask a site for a
   category or kind of work it may not show: read the request's description and pass it as "to". When a request has
@@ -18,7 +20,12 @@ notes: |
 operations:
   draft_text:
     action_type: create_draft
-    args:
+    args: &text_args
       to: "what the text is for (a kind of work) or the recipient's name; code picks the recipient"
       body: "the text (plain, short)"
       links: "web addresses to add after the body, e.g. photos, space-separated; optional"
+  send_text:
+    action_type: send
+    irreversible: true             # TL-1.5: reserved before the call, never resent, its status read back
+    connection: twilio             # until it's connected, a task gets the written text instead
+    args: *text_args

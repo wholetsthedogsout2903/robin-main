@@ -209,7 +209,8 @@ async def request_replan(run_id: str, user_id: str, n: int, note: str = "") -> N
     meter = TokenMeter(role.limits.max_tokens_per_run + (run["tokens"] or 0), run["tokens"] or 0)  # a new attempt
     outputs = {s["idx"]: s["output"] or [] for s in db.subtasks(run_id) if s["idx"] < n}
     stop = f"{report.REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}" + note
-    new = await planner.replan(run["prompt"], plan, n, outputs, stop, role, site_profiles(), service_profiles(), meter)
+    new = await planner.replan(run["prompt"], plan, n, outputs, stop, role, site_profiles(),
+                                 _usable_services(role, agent.customer_id), meter)
     if not 1 <= len(new) <= 3:
         raise PromptRejected("The re-plan didn't return 1 to 3 subtasks.")
     old_types = subtask_action_types(plan.subtasks[n]) & IRREVERSIBLE_TYPES
@@ -444,6 +445,20 @@ def _usable_records(ctx: RunContext) -> list[dict]:
     return usable
 
 
+def _usable_services(role, customer_id: str) -> dict:
+    """TE-2.1 / GA-1.9: the planner is offered only the operations this agent can use now: its role allows the
+    action type on that service, and the connected account an operation needs is connected."""
+    from bta.accounts import connected
+    out = {}
+    for sid, p in service_profiles().items():
+        ops = {n: o for n, o in p.operations.items()
+               if role.allows(o.action_type) and o.action_type not in role.forbidden_on(sid)
+               and (not o.connection or connected.account(customer_id, o.connection))}
+        if ops:
+            out[sid] = p.model_copy(update={"operations": ops})
+    return out
+
+
 def _record_questions(refs: list[str], records: list[dict]) -> tuple[list[dict], list[QuestionItem]]:
     """BK-2.2: every reference must match exactly one record. Code words a question for each one that doesn't."""
     index = business.by_id(records)
@@ -574,7 +589,7 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
     pack = industry_pack()
     file_index = _file_index(ctx)
     context = {
-        "services": service_profiles(),
+        "services": _usable_services(ctx.role, ctx.agent.customer_id),
         "business_index": business.planner_index(records, ctx.role.knowledge_collections)
         if ctx.role.knowledge_collections else None,
         "pack": {"industry": pack.name, "glossary": pack.glossary,
@@ -1313,7 +1328,8 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
                 result = await classify.run(ctx.agent, call, ctx.meter)
                 _propose_label_rules(ctx, idx, call, result)
             elif s.service_id == "texts":  # SM-1.7: picking the recipient may use the classifier, on the run's meter
-                result = await texts.run(ctx.agent, s.operation, call, ctx.run_id, ctx.meter)
+                result = await texts.run(ctx.agent, s.operation, call, ctx.run_id, ctx.meter,
+                                         attempted=bool(cp and cp["status"] == "submitting"))
             else:
                 result = tools.run(ctx.agent, s.service_id, s.operation, call, ctx.run_id, ctx.user_id, origin)
         except tools.ToolError as e:
@@ -1329,7 +1345,7 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
                                     "read back after writing" if not result.get("already_written") else "already written")
         rows = _result_rows(s.operation, result)
         if s.service_id == "texts":  # SM-1.6: the report shows every text written, and that it wasn't sent
-            ctx.add_flag("texts", {k: result[k] for k in ("to", "phone", "message", "sent")})
+            ctx.add_flag("texts", {k: result[k] for k in ("to", "phone", "message", "sent", "test") if k in result})
         if result.get("change_set"):
             rows = [_decide_change_set(ctx, plan, idx, s, result["change_set"])]
         checkpoint["rows"][str(r_i)] = {"status": "done", "output": rows}

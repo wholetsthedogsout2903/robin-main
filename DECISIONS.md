@@ -529,3 +529,13 @@ change set. The run is submitted before anything is applied, so a rejected promp
   pass the description, and to have the read step describe a request's photos, rather than ask a site for a category.
 - Photos are described by the browser agent while it reads the request (it sees the page), not by a separate image
   step: the file store holds only PDF and CSV (FS-1.4).
+
+## Sending texts through Twilio, to a test number first (SM-1.8)
+- The product owner chose Twilio for testing (2026-11-18), ahead of procurement and carrier registration (OQ-8 stays
+  open for real recipients). Its keys are loaded from a file the owner keeps, by `bta connect twilio --env-file`,
+  straight into the secrets store; nothing prints them.
+- Until `--live` is chosen, the connection holds a test number and every text goes there, marked "[Test: for
+  <name>]". Testing reaches no contractor, and switching is one command.
+- The planner is now offered only the operations an agent can use now: its role allows the action type on that
+  service, and any connection the operation needs is there. Before this, the task agent (which can't send) was
+  offered send_text, chose it, and failed validation; without a connection a task now gets the written text.

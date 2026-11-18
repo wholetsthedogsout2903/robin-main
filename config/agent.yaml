@@ -67,8 +67,8 @@ roles:
     max_tokens_per_run: 600000     # GA-2.3
     max_subtasks: 5                # TE-2.4
 
-# Maintenance requests only: reads the rent portal (no changes there) and writes texts to contractors, never sent
-# until a provider is connected (SM-1.6). No bills, sheets or other sites.
+# Maintenance requests only: reads the rent portal (no changes there) and texts contractors (SM-1.6), to the test
+# number while the texts connection has one. No bills, sheets or other sites.
 - id: maintenance
   name: Maintenance
   allowed_sites: [apartments]
@@ -83,13 +83,13 @@ roles:
     create_draft: allowed          # a text, written but not sent
     edit: forbidden
     submit: forbidden
-    send: forbidden
+    send: allowed                  # texts only: the site permits no send (site_permissions)
     delete: forbidden
     pay: forbidden
     publish: forbidden
     change_settings: forbidden
   limits:
-    max_irreversible_actions: 0
+    max_irreversible_actions: 10   # texts sent in one run
     max_batch_size: 20
     max_tokens_per_run: 600000
     max_subtasks: 5
