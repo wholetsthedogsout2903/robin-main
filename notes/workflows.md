@@ -20,7 +20,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
 | [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
 | [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
-| [Maintenance requests to contractors](#maintenance-requests-to-contractors) | built, not run live | Apartments.com, texts (not sent) | Apartments.com password reset; enter contractors; map the maintenance tab |
+| [Maintenance requests to contractors](#maintenance-requests-to-contractors) | built, not run live | Apartments.com, texts (not sent) | Enter contractors, then the full task |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -144,7 +144,11 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
   "At 12 Elm St unit 2B: the furnace won't turn on. Please let us know when you can look at this."
 - **Live run (2026-11-17, f21c969057d9, read only):** stopped at sign-in: Apartments.com asks for the login's
   password to be reset. It was taken for an email-code check; now it stops as a blocker ("credentials expired").
-- **To run:** reset the Apartments.com password, then `bta creds set apartments`; enter your contractors as contacts (roles: contractor; trades; phone) through an import, not the
+- **Live read (2026-11-18, 175a14bd2d84):** completed: 3 open requests read from the maintenance tab, each opened
+  for its details (no unit numbers: single-family; one has photos). ~394k tokens, 3m20s. Fixed on the way: a
+  password to reset is a blocker; request cards and "Back to ..." links are navigation; "none" for a detail a
+  record doesn't have. The Google connection had expired (reconnected in the web app).
+- **To run:** enter your contractors as contacts (roles: contractor; trades; phone) through an import, not the
   chat; then a read-only run on the maintenance tab to learn the page; then the full task.
 - **To decide:** two contractors for one trade (who first?), and emergencies. A playbook can hold both.
 - **Later:** sending, once the SMS provider is procured and the number registered (OQ-8).

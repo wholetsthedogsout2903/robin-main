@@ -92,7 +92,8 @@ Subtasks:
   operation then runs once per row) and {{subtask:<i>.<field>}} (a field of an earlier subtask's one-row output,
   e.g. the file a PDF operation wrote). Values the prompt gives once can be written into the arguments directly.
 - output_fields: the fields each output row must have. Mark a field optional when the prompt or notes say it may not
-  be shown ("if shown"); an empty optional value doesn't fail the row. When a later subtask uses an earlier subtask's rows, the
+  be shown ("if shown"), or when it's a detail some records don't have (a sub-number of an address, a second
+  contact, an attachment); an empty optional value doesn't fail the row. When a later subtask uses an earlier subtask's rows, the
   earlier subtask must extract every value it needs.
 - match_records: when a subtask's output rows carry an external identifier of business records (an account
   number shown on a site), name the collection, the system and the output field, so code matches them (BK-2.5).

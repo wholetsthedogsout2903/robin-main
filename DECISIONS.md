@@ -484,3 +484,13 @@ report. Simplest reading:
 - Not decided yet: who's texted when two contractors share a trade (today the step stops and says so), and
   emergencies (no heat, a leak). A playbook can say both once the product owner decides.
 
+## Clickable cards, back links and details a record doesn't have (GA-3.2, GA-3.3, TE-5.2)
+Found on live Apartments.com maintenance runs (2026-11-18):
+- A list of records where each item is a wordless <button> (named only by an icon) can't be judged by its label.
+  A site profile can name such buttons by class (`button_class`, like `link_class` for script links); an action
+  word on one still blocks it. Pausing to ask the manager about an unknown control stays a [spec] to-do.
+- "Back to ...", "Go back" and "Return to ..." are navigation in the general classifier, even as a script link.
+- A required output field a record simply doesn't have (a single-family home's unit) failed every row and retried
+  the whole browse (600k tokens). The browser agent now writes "none" when the page shows there's none, and leaves
+  a field empty only when it couldn't find it; the verifier still checks the rows against the page.
+

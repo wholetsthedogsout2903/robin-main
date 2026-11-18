@@ -32,7 +32,7 @@ _GENERAL = [
     ("send", r"\b(send|email|e-mail|invite|share)\b"),
     ("create_draft", r"\bsave( as)? draft\b"),
     ("read", r"\b(next|previous|prev|more|show|view|open|filters?|clear filters?|cancel|search|sort|expand|collapse|details|refresh"
-             r"|load|page \d+|close|dismiss)\b"),
+             r"|load|page \d+|close|dismiss|back to|go back|return to)\b|^\s*back\s*$"),  # "Back to ..." leaves a page
     ("submit", r"\b(submit|save|create|post|confirm|apply|update|add)\b"),
 ]
 _READ_CONTROLS = {"tab", "menuitem", "option", "link", "search"}
@@ -124,12 +124,13 @@ def classify(kind: str, *, text: str = "", tag: str = "", attrs: dict | None = N
     if kind == "navigate":
         return Classification("read", False, "navigation")
     c = _general(text, tag, attrs, label)
-    if site and c.action_type is None and tag == "a":  # a script-driven link: the site may name its kind by class
-        classes = str(attrs.get("class", "")).split()
-        m = next((m for m in site.action_markers if m.link_class and m.link_class in classes), None)
+    if site and c.action_type is None and tag in ("a", "button"):  # the site may name a script-driven link's or a
+        classes = str(attrs.get("class", "")).split()                  # list item button's kind by its class
+        m = next((m for m in site.action_markers
+                  if (m.link_class if tag == "a" else m.button_class) in classes), None)
         if m:  # only when no action word matched, so an "Approve" link with the same class stays blocked
-            return Classification(m.action_type, m.action_type in IRREVERSIBLE_TYPES, f"site marker link class "
-                                                                                     f"'{m.link_class}'")
+            return Classification(m.action_type, m.action_type in IRREVERSIBLE_TYPES, f"site marker {tag} class "
+                                                                                     f"'{m.link_class or m.button_class}'")
     if options_page and c.action_type == "edit":  # GA-3.3b: a report or export page's options change nothing
         return Classification("read", False, "chooses an option on a read-only page")
     if site and site.changes_need_markers and c.action_type != "read":  # GA-3.3a
