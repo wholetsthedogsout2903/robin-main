@@ -209,14 +209,18 @@ def test_SM_1_1_sending_needs_the_connection_and_the_keys_come_from_an_env_file(
     env = tmp_path / ".env"
     env.write_text("# keys\nexport TWILIO_ACCOUNT_SID=AC-fake\nTWILIO_AUTH_TOKEN='fake-token-123'\n"
                    "TWILIO_PHONE_NUMBER=\"+15550100000\"\nOTHER=x\n")
-    assert connected.env_values(str(env)) == ({**FAKE_KEYS, "test_to": ""}, {
+    assert connected.env_values(str(env)) == ({**FAKE_KEYS, "api_key": "", "api_secret": "", "test_to": ""}, {
         "account_sid": "TWILIO_ACCOUNT_SID", "auth_token": "TWILIO_AUTH_TOKEN", "from": "TWILIO_PHONE_NUMBER"})
-    env.write_text("SID=AC0123456789abcdef0123456789abcdef\nKEY_SECRET=fake-token-123\nTWILIO=+1 555 010 0000\n"
+    env.write_text("SID=AC0123456789abcdef0123456789abcdef\nAUTH_KEY_SECRET=fake-token-123\nTWILIO=+1 555 010 0000\n"
                    "MY_CELL=+15550109999\n")  # unusual names: guessed from the name or the value's shape
     values, source = connected.env_values(str(env))
     assert values == {"account_sid": "AC0123456789abcdef0123456789abcdef", "auth_token": "fake-token-123",
-                      "from": "+1 555 010 0000", "test_to": "+15550109999"}
+                      "api_key": "", "api_secret": "", "from": "+1 555 010 0000", "test_to": "+15550109999"}
     assert source["test_to"] == "MY_CELL" and source["from"] == "TWILIO"
+    env.write_text("HF_TOKEN=x\nTWILIO_SID=SK0123456789abcdef0123456789abcdef\nTWILIO_CLIENT_SECRET=s\n")
+    values, _ = connected.env_values(str(env))  # an API key pair; another service's token is never taken
+    assert (values["api_key"], values["api_secret"], values["auth_token"]) == ("SK0123456789abcdef0123456789abcdef", "s", "")
+    assert connected.twilio_missing(values) == ["account_sid", "from", "test_to"]
 
 
 def test_TE_2_1_the_planner_is_offered_only_operations_the_agent_can_use_now(helpers, monkeypatch):

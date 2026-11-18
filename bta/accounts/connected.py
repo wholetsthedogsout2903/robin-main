@@ -245,8 +245,10 @@ def check_docusign(agent: Agent) -> str:
 
 TWILIO_API = "https://api.twilio.com/2010-04-01"
 TWILIO_NAMES = {  # what each value is usually called in a .env file, most specific first
-    "account_sid": ("TWILIO_ACCOUNT_SID", "TWILIO_SID", "ACCOUNT_SID"),
+    "account_sid": ("TWILIO_ACCOUNT_SID", "ACCOUNT_SID"),
     "auth_token": ("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "AUTH_TOKEN"),
+    "api_key": ("TWILIO_API_KEY", "TWILIO_API_KEY_SID", "TWILIO_KEY_SID"),   # an API key pair instead of the auth token
+    "api_secret": ("TWILIO_API_SECRET", "TWILIO_API_KEY_SECRET", "TWILIO_CLIENT_SECRET"),
     "from": ("TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER", "TWILIO_NUMBER", "TWILIO_FROM"),
     "test_to": ("TEXTS_TEST_TO", "TWILIO_TEST_TO", "TWILIO_TO_NUMBER", "TEST_PHONE_NUMBER"),
 }
@@ -255,9 +257,15 @@ TWILIO_NAMES = {  # what each value is usually called in a .env file, most speci
 def _guess(key: str, value: str) -> str | None:
     """Which Twilio value a variable holds when its name isn't one of the usual ones: by name, then by shape."""
     k = key.upper()
-    if "SID" in k or re.fullmatch(r"AC[0-9a-f]{32}", value):
+    if value.startswith("AC") and re.fullmatch(r"AC[0-9a-f]{32}", value):
         return "account_sid"
-    if "TOKEN" in k or "SECRET" in k:
+    if value.startswith("SK") and re.fullmatch(r"SK[0-9a-f]{32}", value):
+        return "api_key"
+    if "SID" in k:
+        return "account_sid"
+    if "TWILIO" in k and "SECRET" in k:
+        return "api_secret"
+    if ("TOKEN" in k or "SECRET" in k) and ("TWILIO" in k or "AUTH" in k):  # not another service's token
         return "auth_token"
     if re.fullmatch(r"\+?[\d\s().-]{10,}", value):
         return "test_to" if re.search(r"TEST|(^|_)TO($|_)|MY|OWN|PERSONAL|MOBILE|CELL", k) else "from"
@@ -283,20 +291,36 @@ def env_values(path: str) -> tuple[dict[str, str], dict[str, str]]:
         name = next((n for n in names if found.get(n)), None)
         if name:
             values[k], source[k] = found[name], name
-    for name, v in found.items():
+    for name, v in sorted(found.items(), key=lambda kv: "TWILIO" not in kv[0].upper()):  # Twilio's own names first
         k = _guess(name, v) if v and name not in source.values() else None
         if k and not values[k]:
             values[k], source[k] = v, name
     return values, source
 
 
+def twilio_missing(values: dict) -> list[str]:
+    """What sending still needs: the account SID, its auth token or an API key pair, a sending number, a test number."""
+    need = ["account_sid", "from", "test_to"]
+    if values.get("api_key") or values.get("api_secret"):
+        need += ["api_key", "api_secret"]
+    else:
+        need += ["auth_token"]
+    return [k for k in need if not values.get(k)]
+
+
+def twilio_auth(secret: dict) -> tuple[str, str]:
+    """Basic auth for Twilio's API: an API key pair when there is one, else the account SID and auth token."""
+    if secret.get("api_key") and secret.get("api_secret"):
+        return secret["api_key"], secret["api_secret"]
+    return secret["account_sid"], secret["auth_token"]
+
+
 def check_twilio(secret: dict) -> str:
     """CA-1.4: confirms the account answers, without sending anything. Returns the sending number, masked."""
     import requests
-    r = requests.get(f"{TWILIO_API}/Accounts/{secret['account_sid']}.json",
-                     auth=(secret["account_sid"], secret["auth_token"]), timeout=20)
+    r = requests.get(f"{TWILIO_API}/Accounts/{secret['account_sid']}.json", auth=twilio_auth(secret), timeout=20)
     if r.status_code in (401, 403, 404):
-        raise NotConnected("Twilio didn't accept the account SID and auth token")
+        raise NotConnected("Twilio didn't accept the account SID with that auth token or API key")
     r.raise_for_status()
     return f"••••{re.sub(r'\D', '', secret['from'])[-4:]}"
 
@@ -305,7 +329,7 @@ def connect_twilio(agent: Agent, values: dict[str, str], entered_by: str) -> dic
     """SM-1.1: Twilio's keys go straight to the secrets store (CR-1.4). `test_to`, while set, receives every text
     instead of its recipient: testing reaches no one else."""
     secret = {k: str(values.get(k) or "").strip() for k in TWILIO_NAMES}
-    missing = [k for k in ("account_sid", "auth_token", "from") if not secret[k]]
+    missing = [k for k in twilio_missing(secret) if k != "test_to"]
     if missing:
         raise NotConnected(f"missing {', '.join(missing)}")
     shown = check_twilio(secret)

@@ -426,16 +426,24 @@ def cmd_connect(args) -> None:
         values, source = connected.env_values(args.env_file)
         if args.live:
             values["test_to"], source["test_to"] = "", "--live"
-        labels = {"account_sid": "account SID", "auth_token": "auth token", "from": "sending number",
+        labels = {"account_sid": "account SID (starts AC)", "auth_token": "auth token",
+                  "api_key": "API key SID (starts SK)", "api_secret": "API key secret",
+                  "from": "sending number (your Twilio number)",
                   "test_to": "test number (your own mobile; every text goes there while testing)"}
         for k, label in labels.items():
-            print(f"  {label}: " + (f"from {source[k]}" if source.get(k) else "not found"))
-        missing = [k for k in labels if not values.get(k) and not (k == "test_to" and args.live)]
+            kind = f", starts {values[k][:2]}" if k in ("account_sid", "api_key") and values.get(k) else ""
+            print(f"  {label}: " + (f"from {source[k]}{kind}" if source.get(k) else "not found"))
+        missing = [k for k in connected.twilio_missing(values) if not (k == "test_to" and args.live)]
+        if values.get("account_sid", "").startswith("SK"):  # an API key's SID where the account SID belongs
+            values["api_key"], values["account_sid"] = values["account_sid"], ""
+            missing = ["account_sid"] + [k for k in missing if k != "account_sid"]
         if missing:
             names = ", ".join(sorted(connected.env_file(args.env_file)))
+            hints = {"account_sid": "AC...", "auth_token": "...", "api_key": "SK...", "api_secret": "...",
+                     "from": "+1 and ten digits", "test_to": "+1 and ten digits"}
             sys.exit(f"Variables in the file: {names or 'none'}.\nAdd to the file: "
-                     + ", ".join(f"{connected.TWILIO_NAMES[k][0]}=..." for k in missing)
-                     + " (the test number as +1 and ten digits), then run this again.")
+                     + ", ".join(f"{connected.TWILIO_NAMES[k][0]}={hints[k]}" for k in missing)
+                     + ", then run this again.")
         try:
             acct = connected.connect_twilio(agent, values, "admin-cli")
         except connected.NotConnected as e:

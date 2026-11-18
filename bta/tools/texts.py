@@ -117,7 +117,7 @@ def _send(agent: Agent, name: str, phone: str, message: str, run_id: str | None)
     test = bool(secret.get("test_to"))
     to = secret["test_to"] if test else phone
     body = f"[Test: for {name}] {message}" if test else message
-    auth = (secret["account_sid"], secret["auth_token"])
+    auth = connected.twilio_auth(secret)
     url = f"{connected.TWILIO_API}/Accounts/{secret['account_sid']}/Messages.json"
     r = requests.post(url, data={"To": to, "From": secret["from"], "Body": body}, auth=auth, timeout=20)
     if not r.ok:
