@@ -958,6 +958,8 @@ async def _browse(ctx: RunContext, idx: int, s: SubtaskPlan, rows_in: list[dict]
             if attempt == retries:
                 raise StopRun("schema_invalid" if schema_errors else "verification_failed", reason)
             ctx.emit(idx, "retry", f"Verification failed ({reason[:200]}); retrying once")
+        rows = [{k: "" if isinstance(v, str) and business._PLACEHOLDER.fullmatch(v.strip()) else v
+                 for k, v in r.items()} for r in rows]  # TE-5.2: "none" told the checker it's absent; later steps see it empty
         checkpoint["rows"][str(r_i)] = {"status": "done", "output": rows}
         _save_checkpoint(ctx, idx, checkpoint)
         outputs.extend(rows)

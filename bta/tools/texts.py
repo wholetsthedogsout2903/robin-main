@@ -82,7 +82,8 @@ async def pick(agent: Agent, wanted: str, meter: llm.TokenMeter) -> dict:
 async def run(agent: Agent, operation: str, args: dict, run_id: str | None, meter: llm.TokenMeter) -> dict:
     if operation != "draft_text":  # SM-1.6: there's no send operation until a provider is connected
         raise _tool_error(f"'{operation}' is not an operation of Text messages")
-    body = str(args.get("body") or "").strip()
+    body = re.sub(r"[ \t]+([:,.;])", r"\1", re.sub(r"[ \t]{2,}", " ", str(args.get("body") or ""))).strip()  # an empty value filled in
+    body = re.sub(r"(?<!\.)\.\.(?!\.)", ".", body)  # a value's own full stop, then the template's
     links = [x for x in re.split(r"[\s,]+", str(args.get("links") or "")) if x]
     bad = [x for x in links if not _LINK.match(x)]
     if bad:

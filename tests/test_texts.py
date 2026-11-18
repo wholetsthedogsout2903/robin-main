@@ -32,6 +32,8 @@ def test_SM_1_6_a_text_is_written_not_sent_and_its_number_is_masked(helpers):
     assert out["to"] == "Helper A" and out["sent"] is False and "Not sent" in out["next"]
     assert out["message"] == "Place P, item 1: it's broken.\nhttps://example.test/photo1\nhttps://example.test/photo2"
     assert PHONE not in str(out) and out["phone"].endswith("1234")
+    assert text(body="Place P  : it's broken.. ", links="")["message"] == "Place P: it's broken."  # empty values filled in
+    assert text(body="Wait...")["message"] == "Wait..."
 
 
 def test_SM_1_6_there_is_no_send_operation_and_writing_is_create_draft():

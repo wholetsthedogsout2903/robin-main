@@ -345,6 +345,18 @@ def test_TE_5_2_output_is_validated_against_the_schema(engine):
     assert r["stop_reason"] == "schema_invalid" and "net_amount" in r["stop_detail"]
 
 
+def test_TE_5_2_none_satisfies_the_check_and_later_steps_see_it_empty(engine):
+    p = late_fee_plan()
+    p.knowledge_refs, p.subtasks = [], p.subtasks[:1]
+    p.subtasks[0].knowledge = []
+    engine.llm.responses["Plan"] = p
+    engine.state.browse_rows = [{"invoice": "none", "net_amount": "10", "days_overdue": "N/A"}]
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    [out] = db.subtasks(r["id"])[0]["output"]
+    assert out["invoice"] == "" and out["days_overdue"] == "" and out["net_amount"] == "10"
+
+
 def test_GA_3_8_only_the_run_owner_can_stop_and_stop_takes_effect(engine):
     engine.llm.responses["Plan"] = charge_plan()
     run_id = orchestrator.submit("p", "alice")
