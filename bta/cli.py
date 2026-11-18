@@ -426,7 +426,10 @@ def cmd_connect(args) -> None:
                      "console > APIs & Services > Credentials")
         print("A browser will open on Google's consent screen. Sign in as the customer's Google account and allow "
               "read-only Gmail and Sheets access.")
-        acct = connected.connect_google(agent, args.client_secrets, "admin-cli")
+        try:
+            acct = connected.connect_google(agent, args.client_secrets, "admin-cli")
+        except connected.NotConnected as e:
+            sys.exit(str(e))
         print(f"Connected {acct['account']} ({acct['scopes']})")
         return
     acct = connected.account(agent.customer_id, "google")

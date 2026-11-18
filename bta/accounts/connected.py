@@ -37,6 +37,10 @@ def account(customer_id: str, provider: str) -> dict | None:
 def connect_google(agent: Agent, client_secrets: str, entered_by: str) -> dict:
     """CA-1.1, admin CLI: Google's consent screen through the installed-app flow (a Desktop client)."""
     from google_auth_oauthlib.flow import InstalledAppFlow
+    with open(client_secrets) as f:
+        if "installed" not in json.load(f):  # a Web client's redirect addresses don't fit this flow's random port
+            raise NotConnected("this OAuth client isn't a Desktop app client; create one in the Google Cloud console "
+                               "(APIs & Services > Credentials > Create OAuth client ID > Desktop app) and pass its JSON")
     scopes = list(GOOGLE_SCOPES.values())
     creds = InstalledAppFlow.from_client_secrets_file(client_secrets, scopes).run_local_server(
         port=0, prompt="consent", authorization_prompt_message="")
