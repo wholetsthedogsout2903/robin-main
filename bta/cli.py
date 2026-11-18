@@ -175,7 +175,7 @@ def _show_change_set(cs_id: str) -> None:
     print(f"Change set {cs['id']} ({cs['status'].replace('_', ' ')}), requested by {cs['requested_by']}"
           + (f", run {cs['run_id']}" if cs["run_id"] else "") + f", source: {(cs['origin'] or {}).get('source', '')}")
     for it in cs["items"]:
-        print(f"  {it['op']:6} {it['collection']}: {it['name']}")
+        print(f"  {it['op']:6} {it['collection']}: {it['name']}" + ("  (left out)" if it.get("dropped") else ""))
         if it["op"] != "retire":
             for k, v in (it["after"] or {}).items():
                 before = (it["before"] or {}).get(k)

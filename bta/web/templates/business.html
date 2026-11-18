@@ -13,12 +13,14 @@ change sets; the knowledge agent drafts them and runs propose corrections. Accou
 
 <h2>Change sets</h2>
 <table><tr><th>Change set</th><th>Status</th><th>Requested by</th><th>Changes</th><th></th></tr>
-{% for cs in change_sets %}<tr><td>{{ cs.id }}<br><span class="muted">{{ cs.created_at|dt }}{% if cs.run_id %} · <a href="/runs/{{ cs.run_id }}">run</a>{% endif %}</span></td>
+{% for cs in change_sets %}<tr><td><a href="/knowledge/changes/{{ cs.id }}">{{ cs.id }}</a><br><span class="muted">{{ cs.created_at|dt }}{% if cs.run_id %} · <a href="/runs/{{ cs.run_id }}">run</a>{% endif %}</span></td>
 <td>{{ cs.status|replace('_', ' ') }}</td><td>{{ cs.requested_by }}<br><span class="muted">{{ (cs.origin or {}).get('source', '') }}</span></td>
-<td>{% for it in cs['items'] %}<b>{{ it.op }}</b> {{ it.collection }}: {{ it.name }}
-{% if it.after %}<br><span class="muted">{% for k, v in it.after.items() %}{% if not it.before or it.before.get(k) != v %}{{ k }}: {{ v if v is string else ('(formula)' if v is mapping else (v|length) ~ ' linked') }}{% if it.before and it.before.get(k) is not none %} (was {{ it.before.get(k) if it.before.get(k) is string else ('(formula)' if it.before.get(k) is mapping else (it.before.get(k)|length) ~ ' linked') }}){% endif %}; {% endif %}{% endfor %}</span>{% endif %}<br>{% endfor %}</td>
+<td>{% for it in cs['items'][:10] %}{% if it.dropped %}<s>{% endif %}<b>{{ it.op }}</b> {{ it.collection }}: {{ it.name }}
+{% if it.after %}<br><span class="muted">{% for k, v in it.after.items() %}{% if not it.before or it.before.get(k) != v %}{{ k }}: {{ v if v is string else ('(formula)' if v is mapping else (v|length) ~ ' linked') }}{% if it.before and it.before.get(k) is not none %} (was {{ it.before.get(k) if it.before.get(k) is string else ('(formula)' if it.before.get(k) is mapping else (it.before.get(k)|length) ~ ' linked') }}){% endif %}; {% endif %}{% endfor %}</span>{% endif %}{% if it.dropped %}</s> (left out){% endif %}<br>{% endfor %}
+{% if cs['items']|length > 10 %}<a href="/knowledge/changes/{{ cs.id }}">and {{ cs['items']|length - 10 }} more</a>{% endif %}</td>
 <td>{% if can_decide and cs.status == 'waiting_for_review' %}
-<form method="post" action="/knowledge/changes/{{ cs.id }}/apply" style="display:inline"><button>Apply</button></form>
+<a href="/knowledge/changes/{{ cs.id }}">Review</a>
+<form method="post" action="/knowledge/changes/{{ cs.id }}/apply" style="display:inline"><button>Apply all</button></form>
 <form method="post" action="/knowledge/changes/{{ cs.id }}/reject" style="display:inline"><button>Reject</button></form>
 {% elif can_decide and cs.status == 'applied' %}<form method="post" action="/knowledge/changes/{{ cs.id }}/undo"><button>Undo</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</table>

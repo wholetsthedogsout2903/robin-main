@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block body %}
+<h1>Change set {{ cs.id }}</h1>
+<p><a href="/knowledge/business">Back to Business</a> · {{ cs.status|replace('_', ' ') }} · requested by {{ cs.requested_by }}
+{% if cs.run_id %} · <a href="/runs/{{ cs.run_id }}">run</a>{% endif %} · {{ (cs.origin or {}).get('source', '') }}</p>
+{% if message %}<p class="error">{{ message }}</p>{% endif %}
+{% if can_decide %}<p class="muted">Untick what shouldn't be saved and correct any value, then apply. Corrected values are
+checked like any change. Links and formulas can't be corrected here: leave the item out and ask the knowledge agent.</p>
+<form method="post" action="/knowledge/changes/{{ cs.id }}/apply"><input type="hidden" name="reviewed" value="1">
+<p><button type="button" onclick="document.querySelectorAll('.keep').forEach(c => c.checked = true)">Tick all</button>
+<button type="button" onclick="document.querySelectorAll('.keep').forEach(c => c.checked = false)">Untick all</button></p>{% endif %}
+<table><tr><th>Keep</th><th>Change</th><th>Fields</th></tr>
+{% for r in rows %}{% set it = r.item %}<tr{% if it.dropped %} class="muted"{% endif %}>
+<td>{% if can_decide %}<input type="checkbox" class="keep" name="keep:{{ r.i }}" checked>{% elif it.dropped %}left out{% endif %}</td>
+<td><b>{{ it.op }}</b> {{ it.collection }}<br>{{ it.name }}{% if it.corrected %}<br><span class="muted">corrected: {{ it.corrected|join(', ') }}</span>{% endif %}</td>
+<td>{% for f in r.fields %}<div>{{ f.name }}{% if it.op == 'update' and f.changed %} <span class="muted">(changed)</span>{% endif %}:
+{% if can_decide and f.editable %}
+  {% if f.type == 'facts' %}{% for k, v in (f.value or {}).items() %} {{ k }} <input name="fact:{{ r.i }}:{{ f.name }}:{{ k }}" value="{{ v }}">{% endfor %}
+  {% elif f.type == 'choice' %}<select name="f:{{ r.i }}:{{ f.name }}"><option value=""></option>{% for o in f.options %}<option{% if o == f.value %} selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+  {% elif f.type == 'text' %}<textarea name="f:{{ r.i }}:{{ f.name }}" rows="2" cols="50">{{ f.value }}</textarea>
+  {% else %}<input name="f:{{ r.i }}:{{ f.name }}" value="{{ f.value }}" size="30">{% endif %}
+{% else %}{{ f.shown if f.shown is string else f.shown }}{% endif %}</div>{% endfor %}</td></tr>
+{% endfor %}</table>
+{% if can_decide %}<p><button type="submit">Apply the ticked items</button></p></form>
+<form method="post" action="/knowledge/changes/{{ cs.id }}/reject"><button>Reject all</button></form>{% endif %}
+{% endblock %}

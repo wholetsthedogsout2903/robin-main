@@ -622,16 +622,77 @@ async def onboarding_import(request: Request, n: int):
     return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
 
 
-@app.post("/knowledge/changes/{cs_id}/{how}")
-def decide_change_set(request: Request, cs_id: str, how: str):
-    """BK-5.3 / BK-5.4: the manager (or an admin) applies, rejects or undoes a change set."""
+def _review_rows(cs: dict) -> list[dict]:
+    """BK-5.3a: each item with its fields as the review form shows them: editable values as text, the rest as shown."""
+    index = business.by_id(business.latest(cs["customer_id"], include_retired=True))
+    index.update({it["record_id"]: {"id": it["record_id"], "collection": it["collection"], "fields": it["after"]}
+                  for it in cs["items"] if it["op"] == "add"})  # links to records added in this set
+    rows = []
+    for i, it in enumerate(cs["items"]):
+        c = business.collection(it["collection"])
+        fields = []
+        for k, fd in c.fields.items():
+            v, was = (it["after"] or {}).get(k), (it["before"] or {}).get(k)
+            if it["after"] is None or (v is None and fd.type not in business.EDITABLE):
+                continue
+            shown = business.shown_fields({"collection": it["collection"], "fields": {k: v}}, index).get(k, "") \
+                if v is not None else ""
+            fields.append({"name": k, "type": fd.type, "options": fd.options, "value": v if fd.type == "facts" else
+                           ("" if v is None else str(v)), "shown": shown, "changed": was != v,
+                           "editable": fd.type in business.EDITABLE})
+        rows.append({"i": i, "item": it, "fields": fields})
+    return rows
+
+
+@app.get("/knowledge/changes/{cs_id}", response_class=HTMLResponse)
+def review_change_set(request: Request, cs_id: str, message: str = ""):
+    """BK-5.3a: the manager goes through a change set item by item before applying it."""
     user = require(request)
+    cs = business.change_set(cs_id)
+    if cs is None or cs["customer_id"] != agent_and_role()[0].customer_id:
+        raise HTTPException(status_code=404)
+    return render(request, "change_set.html", user, cs=cs, rows=_review_rows(cs), message=message,
+                  can_decide=business.can_decide(user.id, cs["customer_id"]) and cs["status"] == "waiting_for_review")
+
+
+def _review_form(cs: dict, form) -> tuple[set[int], dict[int, dict]]:
+    """BK-5.3a: the items left ticked, and each value the reviewer changed."""
+    keep = {int(k.split(":")[1]) for k in form if k.startswith("keep:")}
+    edits: dict[int, dict] = {}
+    for row in _review_rows(cs):
+        for f in row["fields"]:
+            if not f["editable"]:
+                continue
+            if f["type"] == "facts":
+                prefix = f"fact:{row['i']}:{f['name']}:"
+                new = {k[len(prefix):]: str(v).strip() for k, v in form.items() if k.startswith(prefix)}
+                if new != {k: str(v) for k, v in (f["value"] or {}).items()}:
+                    edits.setdefault(row["i"], {})[f["name"]] = new
+            else:
+                new = str(form.get(f"f:{row['i']}:{f['name']}", f["value"])).strip()
+                if new != f["value"].strip():
+                    edits.setdefault(row["i"], {})[f["name"]] = new
+    return keep, edits
+
+
+@app.post("/knowledge/changes/{cs_id}/{how}")
+async def decide_change_set(request: Request, cs_id: str, how: str):
+    """BK-5.3 / BK-5.4: the manager (or an admin) applies, rejects or undoes a change set; applied from the review
+    page, it leaves out the unticked items and takes the corrected values (BK-5.3a)."""
+    user = require(request)
+    form = await request.form()
+    cs = business.change_set(cs_id)
     try:
-        {"apply": business.apply, "reject": business.reject, "undo": business.undo}[how](cs_id, user.id)
+        if how == "apply" and "reviewed" in form and cs is not None:
+            keep, edits = _review_form(cs, form)
+            business.apply(cs_id, user.id, keep, edits)
+        else:
+            {"apply": business.apply, "reject": business.reject, "undo": business.undo}[how](cs_id, user.id)
     except KeyError:
         raise HTTPException(status_code=404)
     except business.BusinessError as e:
-        return RedirectResponse(f"/knowledge/business?message={html.escape(str(e))}", status_code=303)
+        back = f"/knowledge/changes/{cs_id}" if "reviewed" in form else "/knowledge/business"
+        return RedirectResponse(f"{back}?message={html.escape(str(e))}", status_code=303)
     return RedirectResponse(f"/knowledge/business?message={how}+done", status_code=303)
 
 

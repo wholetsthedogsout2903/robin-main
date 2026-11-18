@@ -190,6 +190,52 @@ def test_BK_5_4_undo_restores_previous_versions_and_never_overwrites_later_chang
         business.undo(cs2, "mgr")
 
 
+def test_BK_5_3a_the_reviewer_leaves_items_out_and_corrects_values_before_applying():
+    cs_id, _ = business.draft(CUSTOMER, [change("add", "place", name="P", address="one", facts='{"f": "x"}'),
+                                         change("add", "item", place="P", label="a", size="1", state="active"),
+                                         change("add", "place", name="Q")], "alice", None, {})
+    with pytest.raises(business.BusinessError, match="'size' isn't a number|isn't a number"):
+        business.apply(cs_id, "mgr", {0, 1, 2}, {1: {"size": "ten"}})  # a correction is checked like any change
+    with pytest.raises(business.BusinessError, match="only text, number, choice and facts"):
+        business.apply(cs_id, "mgr", {0, 1, 2}, {1: {"place": "Q"}})  # a link is drafted again instead
+    with pytest.raises(business.BusinessError, match="links to a record you left out"):
+        business.apply(cs_id, "mgr", {1, 2}, {})
+    with pytest.raises(business.BusinessError, match="reject the change set instead"):
+        business.apply(cs_id, "mgr", set(), {})
+    assert business.change_set(cs_id)["status"] == "waiting_for_review"  # a refused review changes nothing
+    business.apply(cs_id, "mgr", {0, 1}, {0: {"address": "two", "facts": {"f": "y"}}, 1: {"state": "IDLE"}})
+    assert [(r["fields"]["name"], r["fields"].get("address"), r["fields"].get("facts")) for r in
+            business.latest(CUSTOMER, ["place"])] == [("P", "two", {"f": "y"})]
+    [item] = business.latest(CUSTOMER, ["item"])
+    assert item["fields"]["state"] == "idle" and item["fields"]["size"] == "1"
+    cs = business.change_set(cs_id)
+    assert [it.get("dropped", False) for it in cs["items"]] == [False, False, True]
+    assert cs["items"][0]["corrected"] == ["address", "facts"]
+    business.undo(cs_id, "mgr")  # undo skips what was left out
+    assert business.latest(CUSTOMER, ["place", "item"]) == []
+
+
+def test_BK_5_3a_the_review_page_applies_the_ticked_items_with_corrections():
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    from tests.test_security import login
+    cs_id, _ = business.draft(CUSTOMER, [change("add", "place", name="P", address="one"),
+                                         change("add", "place", name="Q")], "alice", None, {})
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        assert 'name="keep:0"' not in c.get(f"/knowledge/changes/{cs_id}").text
+        assert c.post(f"/knowledge/changes/{cs_id}/apply", data={"reviewed": "1", "keep:0": "on"}).status_code == 200
+        assert business.change_set(cs_id)["status"] == "waiting_for_review"  # alice can't decide
+        login(c, "mgr", "dev-mgr")
+        page = c.get(f"/knowledge/changes/{cs_id}").text
+        assert 'name="keep:1"' in page and 'name="f:0:address" value="one"' in page
+        r = c.post(f"/knowledge/changes/{cs_id}/apply", follow_redirects=False,
+                   data={"reviewed": "1", "keep:0": "on", "f:0:name": "P", "f:0:address": "two"})
+        assert r.status_code == 303 and "apply+done" in r.headers["location"]
+    assert [(p["fields"]["name"], p["fields"]["address"]) for p in business.latest(CUSTOMER, ["place"])] == [("P", "two")]
+
+
 # --- the knowledge agent (BK-5) -------------------------------------------------------------------------------------
 
 def test_GA_1_6_two_agents_with_their_own_roles():

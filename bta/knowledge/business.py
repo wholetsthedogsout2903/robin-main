@@ -525,8 +525,49 @@ def _write(record_id: str, version: int, customer_id: str, coll: str, fields: di
                cs_id)
 
 
-def apply(cs_id: str, actor: str) -> list[str]:
-    """BK-5.3 / BK-1.4: applies a change set as new record versions. Only the manager (or an admin) decides."""
+# BK-5.3a: the field types a reviewer corrects in place; links, formulas and account numbers are drafted again instead.
+EDITABLE = {"string", "text", "number", "choice", "facts"}
+
+
+def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict]) -> list[dict]:
+    """BK-5.3a: the change set's items as the reviewer left them: items not kept are marked dropped, and corrected
+    values are checked like any change (BK-5.2). A kept item can't link to a record that was left out."""
+    records = latest(cs["customer_id"])
+    items, dropped = [], set()
+    for i, it in enumerate(cs["items"]):
+        if i not in keep:
+            items.append({**it, "dropped": True})
+            dropped.add(it["record_id"])
+            continue
+        it = dict(it)
+        fix = edits.get(i, {}) if it["after"] is not None else {}
+        if fix:
+            c = collection(it["collection"])
+            if any(k not in c.fields or c.fields[k].type not in EDITABLE for k in fix):
+                raise BusinessError(f"'{it['name']}': only text, number, choice and facts fields can be corrected here")
+            out, issues = check_fields(i, it["collection"], {**it["after"], **fix}, records)
+            problems = [x.message for x in issues if x.field in fix]
+            if problems:
+                raise BusinessError(f"'{it['name']}': {'; '.join(problems)}")
+            it["after"] = {**{k: v for k, v in it["after"].items() if k not in fix},
+                           **{k: out[k] for k in fix if k in out}}
+            it["corrected"] = sorted(fix)
+            it["name"] = name({"collection": it["collection"], "fields": it["after"]}, by_id(records))
+        items.append(it)
+    for it in items:
+        if it.get("dropped") or it["after"] is None:
+            continue
+        for v in it["after"].values():
+            if (v in dropped if isinstance(v, str) else isinstance(v, list) and dropped.intersection(v)):
+                raise BusinessError(f"'{it['name']}' links to a record you left out; keep both or leave both out")
+    if all(it.get("dropped") for it in items):
+        raise BusinessError("every item was left out; reject the change set instead")
+    return items
+
+
+def apply(cs_id: str, actor: str, keep: set[int] | None = None, edits: dict[int, dict] | None = None) -> list[str]:
+    """BK-5.3 / BK-1.4: applies a change set as new record versions. Only the manager (or an admin) decides, and may
+    leave items out (`keep`, by position) and correct values (`edits`) first (BK-5.3a)."""
     cs = change_set(cs_id)
     if cs is None:
         raise BusinessError("change set not found")
@@ -534,12 +575,18 @@ def apply(cs_id: str, actor: str) -> list[str]:
         raise BusinessError("only the agent's manager or an admin can apply a change set")
     if cs["status"] != "waiting_for_review":
         raise BusinessError(f"this change set is {cs['status'].replace('_', ' ')}")
+    if keep is not None or edits:
+        cs["items"] = _reviewed(cs, set(range(len(cs["items"]))) if keep is None else keep, edits or {})
     for it in cs["items"]:  # nothing changed underneath since it was drafted
+        if it.get("dropped"):
+            continue
         if it["base_version"] is not None and get(it["record_id"])["version"] != it["base_version"]:
             raise BusinessError(f"'{it['name']}' changed after this change set was drafted; draft it again")
     ids, new_ids = [], {}
     origin = {"change_set": cs_id, "run_id": cs["run_id"], "requested_by": cs["requested_by"], **(cs["origin"] or {})}
     for it in cs["items"]:
+        if it.get("dropped"):
+            continue
         fields = dict(it["after"] or it["before"])
         c = collection(it["collection"])
         for k, fd in c.fields.items():  # links to records added earlier in this set
@@ -582,12 +629,13 @@ def undo(cs_id: str, actor: str) -> None:
         raise BusinessError("only the agent's manager or an admin can undo a change set")
     if cs["status"] != "applied":
         raise BusinessError("only an applied change set can be undone")
-    current = {it["record_id"]: get(it["record_id"]) for it in cs["items"]}
-    for it in cs["items"]:
+    kept = [it for it in cs["items"] if not it.get("dropped")]
+    current = {it["record_id"]: get(it["record_id"]) for it in kept}
+    for it in kept:
         if current[it["record_id"]]["change_set_id"] != cs_id:
             raise BusinessError(f"'{it['name']}' changed after this change set; undo that change first")
     origin = {"undo_of": cs_id}
-    for it in reversed(cs["items"]):
+    for it in reversed(kept):
         cur = current[it["record_id"]]
         if it["op"] == "add":
             _write(cur["id"], cur["version"] + 1, cs["customer_id"], cur["collection"], cur["fields"],

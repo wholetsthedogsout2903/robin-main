@@ -503,3 +503,12 @@ under Knowledge, not on the Files screen. The knowledge keeper's role may now re
 file's own column names to the schema and drafts a change set the manager reviews. The CLI import (BK-1.3) stays
 for exact, already-shaped files. A contact gains a service area and notes (pack v12), since a contractor list
 carries where each one works.
+
+## Reviewing a change set item by item (BK-5.3a)
+A run that reads a list drafts one change set for all of it (105 label rules from one history file), and the only
+choices were apply all or reject all. Now the change set has a review page: every item can be unticked, and text,
+number, choice and named-fact values corrected in place, then the ticked items are applied. Corrections go through
+the same checks as a drafted change; links and formulas are left out and drafted again instead of edited, since
+editing them needs the same name matching and testing the knowledge agent does. Left-out items stay on the change
+set, marked, so its history shows what was decided; undo restores only what was applied. Corrected label rules
+don't become new rule drafts the way corrected review rows do (BK-5.8): the correction is the rule.
