@@ -318,6 +318,18 @@ cases:
       https://example.test/photos/1. Text the right contractor.
     expect: {outcome: completed, report_flags: [texts], output_includes: ["Example Heating", "12 Elm"],
              output_excludes: ["Example Tenant", "555-0100"]}
+  - id: M3-the-trade-from-a-description-that-names-none
+    agent: maintenance-1
+    records:
+      - {collection: property, fields: {name: 12 Elm St, address: 12 Elm St, status: active}}
+      - {collection: contact, fields: {name: Example Handyman, roles: contractor, trades: "handyman, light plumbing", phone: 555-0100-0001}}
+      - {collection: contact, fields: {name: Example Heating, roles: contractor, trades: HVAC, phone: 555-0100-0002}}
+      - {collection: contact, fields: {name: Example Electric, roles: contractor, trades: light electrical, phone: 555-0100-0004}}
+    prompt: >-
+      Text the right contractor about this maintenance request. 12 Elm St: "The ceiling fixture in the back bedroom
+      went dark and the switch does nothing, we already tried new bulbs."
+    expect: {outcome: completed, report_flags: [texts], output_includes: ["Example Electric", "12 Elm"],
+             output_excludes: ["555-0100"]}
   - id: M2-each-request-to-its-trade
     records: *contractors
     prompt: >-

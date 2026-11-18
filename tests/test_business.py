@@ -461,6 +461,15 @@ def test_BK_2_2_a_reference_matching_no_record_or_several_becomes_a_question(llm
     assert asked[0]["options"] == ["P / a", "Q / a"] and "nothing" in asked[1]["text"]
 
 
+def test_BK_2_2_a_reference_may_name_its_collection():
+    from bta.engine.orchestrator import _record_questions
+    seed_items()
+    records = business.latest(CUSTOMER)
+    found, asks = _record_questions(["place:P", "item: P / a", "place:nothing"], records)
+    assert sorted(business.name(r, business.by_id(records)) for r in found) == ["P", "P / a"]
+    assert len(asks) == 1 and "place:nothing" in asks[0].text
+
+
 def test_BK_2_1_BK_2_7_the_planner_sees_names_and_external_ids_of_readable_collections_only(llm):
     seed(change("add", "account", provider="Q", reference="r", number="12345678"))
     acct = business.latest(CUSTOMER, ["account"])[0]

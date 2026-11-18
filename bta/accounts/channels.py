@@ -51,9 +51,7 @@ def usable(agent_id: str, ch: VerificationChannel) -> bool:
 
 def _agent(agent_id: str) -> Agent:
     from bta.config import agent_and_role
-    agent, _ = agent_and_role()
-    assert agent.id == agent_id  # one agent in this build
-    return agent
+    return agent_and_role(agent_id)[0]
 
 
 def check(agent_id: str, channel_type: str) -> str:

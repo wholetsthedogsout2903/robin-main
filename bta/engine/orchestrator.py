@@ -18,7 +18,7 @@ from bta.tools import files
 from bta.knowledge import user as knowledge
 from bta.engine import llm
 from bta.browser import login
-from bta.tools import classify, pdf
+from bta.tools import classify, pdf, texts
 from bta.engine import planner
 from bta.engine import questions
 from bta.engine import report
@@ -448,8 +448,11 @@ def _record_questions(refs: list[str], records: list[dict]) -> tuple[list[dict],
     """BK-2.2: every reference must match exactly one record. Code words a question for each one that doesn't."""
     index = business.by_id(records)
     resolved, asks = [], []
+    pack = industry_pack().collections
     for ref in refs:
-        found = business.resolve(ref, records)
+        coll, _, rest = ref.partition(":")  # the planner sometimes names the collection: "place:P"
+        found = business.resolve(rest.strip(), records, coll.strip()) if rest.strip() and coll.strip() in pack \
+            else business.resolve(ref, records)
         if len(found) == 1:
             resolved.append(found[0])
         elif found:
@@ -1305,6 +1308,8 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
             if s.service_id == "classify":  # CL-1.1: its model stage runs on the run's token meter
                 result = await classify.run(ctx.agent, call, ctx.meter)
                 _propose_label_rules(ctx, idx, call, result)
+            elif s.service_id == "texts":  # SM-1.7: picking the recipient may use the classifier, on the run's meter
+                result = await texts.run(ctx.agent, s.operation, call, ctx.run_id, ctx.meter)
             else:
                 result = tools.run(ctx.agent, s.service_id, s.operation, call, ctx.run_id, ctx.user_id, origin)
         except tools.ToolError as e:

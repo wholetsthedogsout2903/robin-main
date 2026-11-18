@@ -274,7 +274,7 @@ def cmd_creds(args) -> None:
     from bta import db
     from bta.accounts import credentials
     db.init()
-    agent, _ = agent_and_role()
+    agent, _ = agent_and_role(args.agent)
     if args.action == "list":
         for site, p in site_profiles().items():
             if p.login_config is None:
@@ -311,7 +311,7 @@ def cmd_channel(args) -> None:
     from bta.accounts import channels
     from bta.config import BUILT_CHANNELS
     db.init()
-    agent, _ = agent_and_role()
+    agent, _ = agent_and_role(args.agent)
     if args.action == "list":
         for a in channels.accounts(agent.id):
             print(f"{a['type']:6} {a['backend']:6} {a['address']}  ({a['status']})")
@@ -582,6 +582,7 @@ def main() -> None:
     s.add_argument("action", choices=["list", "set", "delete", "seed-sandbox"])
     s.add_argument("site", nargs="?")
     s.add_argument("--account", help="a label for one of the site's several logins, e.g. 'Owner A' (CR-1.1a)")
+    s.add_argument("--agent", help="the agent whose login it is (default: the first in config/agent.yaml)")
     s.set_defaults(fn=cmd_creds)
 
     s = sub.add_parser("channel", help="the agent's channels for verification codes (doc 09)")
@@ -589,6 +590,7 @@ def main() -> None:
     s.add_argument("type", nargs="?", default="email", choices=["email", "sms", "slack", "teams"])
     s.add_argument("--backend", choices=["imap", "gmail"], default="imap")
     s.add_argument("--host", default="imap.gmail.com", help="IMAP host for the imap backend")
+    s.add_argument("--agent", help="the agent whose channel it is (default: the first in config/agent.yaml)")
     s.set_defaults(fn=cmd_channel)
 
     s = sub.add_parser("review", help="review a run's suggestions before anything is written (TE-2.13)")

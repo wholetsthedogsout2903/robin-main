@@ -512,3 +512,15 @@ the same checks as a drafted change; links and formulas are left out and drafted
 editing them needs the same name matching and testing the knowledge agent does. Left-out items stay on the change
 set, marked, so its history shows what was decided; undo restores only what was applied. Corrected label rules
 don't become new rule drafts the way corrected review rows do (BK-5.8): the correction is the rule.
+
+## A maintenance agent, and picking the trade from a request's own words (GA-1.6, SM-1.7)
+- Maintenance coordination runs as its own agent (maintenance-1, role "maintenance"): it reads the rent portal's
+  requests and writes texts to contractors, and nothing else, so a mistake there can't reach bills or sheets. It's
+  config only; the build's two-agent minimum (GA-1.6) is a floor, and the data model already carries more. It has its
+  own browser profile and logins, like any agent, so its Apartments.com sign-in is set with `--agent maintenance-1`.
+- A live run (4c37a6c9cdfa) asked Apartments.com for a "category" it doesn't show, and stopped. The text step now
+  takes the request's own words in "to": code matches a name or trade first, and otherwise the classifier model picks
+  one of the list's trades (only those; unsure stops with the list). The text service's notes tell the planner to
+  pass the description, and to have the read step describe a request's photos, rather than ask a site for a category.
+- Photos are described by the browser agent while it reads the request (it sees the page), not by a separate image
+  step: the file store holds only PDF and CSV (FS-1.4).

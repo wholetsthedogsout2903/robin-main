@@ -144,9 +144,11 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
     if service_id == "gmail":
         from bta.tools import gmail
         return gmail.run(agent, operation, args, run_id)
-    if service_id == "texts":
+    if service_id == "texts":  # by hand; in a run the orchestrator calls it on the run's meter
+        import asyncio
+        from bta.engine.llm import TokenMeter
         from bta.tools import texts
-        return texts.run(agent, operation, args, run_id)
+        return asyncio.run(texts.run(agent, operation, args, run_id, TokenMeter(10 ** 9)))
     if service_id == "docusign":
         from bta.tools import docusign
         return docusign.run(agent, operation, args, run_id)

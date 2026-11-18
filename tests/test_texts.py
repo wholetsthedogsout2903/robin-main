@@ -48,7 +48,32 @@ def test_SM_1_7_code_picks_the_one_recipient_by_skill_or_name(helpers):
     assert text(to="needs skill two today")["to"] == "Helper A"  # a skill named in a longer description
 
 
-def test_SM_1_7_CH_3_1_anyone_off_the_list_is_refused(helpers):
+def test_SM_1_7_the_requests_own_words_pick_a_term_from_the_list_only(helpers, fake_llm):
+    from bta.tools.classify import _Batch
+    asked = []
+
+    def answer(value):
+        def respond(text):
+            asked.append(text)
+            return _Batch(rows=[{"index": 0, "values": [{"label": "recipient", "value": value}], "reason": "r"}])
+        return respond
+    fake_llm.responses["_Batch"] = answer("Skill Three")
+    assert text(to="the thing in room 2 stopped working")["to"] == "Helper B"
+    assert "skill one" in asked[0] and "skill four" not in asked[0]  # only the recipients' terms are offered
+    for value in ("unsure", "skill four", "Party C"):  # unsure, or anything off the list, texts no one
+        fake_llm.responses["_Batch"] = answer(value)
+        with pytest.raises(tools.ToolError, match="no one to text"):
+            text(to="the thing in room 2 stopped working")
+    asked.clear()
+    with pytest.raises(tools.ToolError, match="no one to text"):
+        text(to="555-0100-5555")
+    assert not asked  # a number is never taken for a request
+
+
+def test_SM_1_7_CH_3_1_anyone_off_the_list_is_refused(helpers, fake_llm):
+    from bta.tools.classify import _Batch
+    fake_llm.responses["_Batch"] = _Batch(rows=[{"index": 0, "values": [{"label": "recipient", "value": "unsure"}],
+                                                 "reason": "r"}])
     with pytest.raises(tools.ToolError, match="no one to text"):
         text(to="skill four")  # Party C has the skill but isn't on the list
     with pytest.raises(tools.ToolError, match="no one to text"):

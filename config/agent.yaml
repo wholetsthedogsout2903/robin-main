@@ -18,6 +18,14 @@ agents:
   role_id: knowledge-keeper
   browser_profile_ref: knowledge-1
   capabilities: [tools]
+# Maintenance requests: reads them on the rent portal and writes each contractor's text. Nothing else (GA-1.6).
+- id: maintenance-1
+  customer_id: default
+  name: Maintenance Coordinator
+  manager_id: mgr
+  role_id: maintenance
+  browser_profile_ref: maintenance-1
+  capabilities: [browser, channels, tools]
 
 roles:
 - id: ops-basic
@@ -57,6 +65,33 @@ roles:
     max_batch_size: 20             # GA-2.2
     max_tokens_per_run: 600000     # GA-2.3
     max_subtasks: 5                # TE-2.4
+
+# Maintenance requests only: reads the rent portal (no changes there) and writes texts to contractors, never sent
+# until a provider is connected (SM-1.6). No bills, sheets or other sites.
+- id: maintenance
+  name: Maintenance
+  allowed_sites: [apartments]
+  allowed_services: [texts]
+  # SM-1.7 / CH-3.1: the texts service writes only to contractors, picked by trade; anyone else is refused by code.
+  text_recipients: {collection: contact, where: {roles: contractor}, match: trades}
+  knowledge_collections: [property, unit, contact, playbook, note]
+  site_permissions:
+    apartments: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden, delete: forbidden}
+  action_rules:
+    read: allowed
+    create_draft: allowed          # a text, written but not sent
+    edit: forbidden
+    submit: forbidden
+    send: forbidden
+    delete: forbidden
+    pay: forbidden
+    publish: forbidden
+    change_settings: forbidden
+  limits:
+    max_irreversible_actions: 0
+    max_batch_size: 20
+    max_tokens_per_run: 600000
+    max_subtasks: 5
 
 # BK-5: drafts change sets (create_draft) and applies the manager's own facts (edit, BK-5.3). It reads sheets and
 # PDFs and CSV files as sources but never changes them, and it has no sites (BK-5.6).

@@ -2,14 +2,17 @@
 # writes the text the agent would send and the run's report shows it; nothing is sent. Bump `version` on every change.
 id: texts
 name: Text messages
-version: 1   # v1: draft_text (written, not sent)
+version: 2   # v2: "to" can be the request's own words; photos described by the read step. v1: draft_text (written, not sent)
 provider: local
 automation_status: approved        # in-process; nothing leaves the platform
 notes: |
   For a short text to one person on the role's text recipient list (SM-1.7), such as a contractor. Nothing is sent
-  yet: the run's report shows the text and who it's for, and says it wasn't sent. "to" is what's needed (a kind of
-  work, e.g. a classify subtask's label as {{label}}) or a recipient's name; code picks the one recipient and their
-  number, so never put a phone number in a plan. With input rows it writes one text per row. The body is plain and
+  yet: the run's report shows the text and who it's for, and says it wasn't sent. "to" is what's needed: a kind of
+  work, a recipient's name, or the request's own words (its description, and what its photos show), from which the
+  recipient is picked among the list's kinds of work; never put a phone number in a plan. Don't ask a site for a
+  category or kind of work it may not show: read the request's description and pass it as "to". When a request has
+  photos, the step that reads it also outputs what they show (open each one and describe it in a sentence), and
+  their web addresses for "links". With input rows it writes one text per row. The body is plain and
   short: the address and unit, what's wrong, and what's asked of them; links (e.g. photos) go in "links". No tenant
   names, phone numbers or account numbers unless the task asks for them.
 operations:
