@@ -59,15 +59,16 @@ roles:
     max_subtasks: 5                # TE-2.4
 
 # BK-5: drafts change sets (create_draft) and applies the manager's own facts (edit, BK-5.3). It reads sheets and
-# PDFs as sources but never changes them, and it has no sites (BK-5.6).
+# PDFs and CSV files as sources but never changes them, and it has no sites (BK-5.6).
 - id: knowledge-keeper
   name: Knowledge keeper
   allowed_sites: []
-  allowed_services: [business_knowledge, google_sheets, pdf]
+  allowed_services: [business_knowledge, google_sheets, pdf, csv]   # csv: files the manager adds (FS-1.1)
   knowledge_collections: [property, unit, contact, lease, utility_account, charge_format, playbook, rule, label_rule, inspection, note, system]
   site_permissions:
     google_sheets: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}
     pdf: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}
+    csv: {create_draft: forbidden, edit: forbidden, submit: forbidden, send: forbidden}
   action_rules:
     read: allowed
     create_draft: allowed

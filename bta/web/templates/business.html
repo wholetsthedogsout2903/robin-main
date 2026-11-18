@@ -5,6 +5,12 @@
 change sets; the knowledge agent drafts them and runs propose corrections. Account numbers are shown masked.</p>
 {% if message %}<p class="{{ 'ok' if message.endswith('done') else 'error' }}">{{ message }}</p>{% endif %}
 
+{% if can_decide %}<h2>Add from a file</h2>
+<form method="post" action="/knowledge/business/file" enctype="multipart/form-data">
+<input type="file" name="file" accept=".csv,.pdf" required>
+<input name="what" required size="40" placeholder="What to add, e.g. Add my vendors"> <button type="submit">Add</button></form>
+<p class="muted">A CSV or PDF. The knowledge agent reads it and drafts the changes; you review them below.</p>{% endif %}
+
 <h2>Change sets</h2>
 <table><tr><th>Change set</th><th>Status</th><th>Requested by</th><th>Changes</th><th></th></tr>
 {% for cs in change_sets %}<tr><td>{{ cs.id }}<br><span class="muted">{{ cs.created_at|dt }}{% if cs.run_id %} · <a href="/runs/{{ cs.run_id }}">run</a>{% endif %}</span></td>

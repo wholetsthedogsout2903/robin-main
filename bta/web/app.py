@@ -17,7 +17,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -252,7 +252,8 @@ def download_file(request: Request, file_id: str):
         raise HTTPException(status_code=404)
     if f["run_id"]:
         _run_or_404(f["run_id"], user)
-    return FileResponse(f["path"], media_type="application/pdf", filename=f["name"])
+    return FileResponse(f["path"], media_type="text/csv" if f["name"].lower().endswith(".csv") else "application/pdf",
+                        filename=f["name"])
 
 
 @app.get("/files", response_class=HTMLResponse)
@@ -542,6 +543,26 @@ def business_page(request: Request, message: str = ""):
     return render(request, "business.html", user, records=shown, change_sets=sets, message=message,
                   proposals=business.proposals(agent.customer_id),
                   can_decide=business.can_decide(user.id, agent.customer_id))
+
+
+@app.post("/knowledge/business/file")
+async def add_from_file(request: Request, file: UploadFile = File(...), what: str = Form(...)):
+    """FS-1.1 / BK-5: the manager uploads a list they have; the knowledge agent reads it and drafts the change set,
+    in the manager's own words ("Add my contractors")."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    if not business.can_decide(user.id, agent.customer_id):
+        raise HTTPException(status_code=403)
+    keeper = next((a for a, r in agents().values() if "business_knowledge" in r.allowed_services), None)
+    if keeper is None:
+        return RedirectResponse("/knowledge/business?message=No+agent+keeps+the+business+records", status_code=303)
+    try:
+        f = files.add_bytes(agent.customer_id, file.filename or "", await file.read(), user.id)
+        run_id = orchestrator.submit(f"{what.strip()} (the file {f['name']})", user.id, keeper.id)
+    except (files.FileError, orchestrator.PromptRejected) as e:
+        return RedirectResponse(f"/knowledge/business?message={html.escape(str(e))}", status_code=303)
+    _start(run_id)
+    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
 
 
 @app.get("/knowledge/onboarding", response_class=HTMLResponse)

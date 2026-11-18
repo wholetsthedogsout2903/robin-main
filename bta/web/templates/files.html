@@ -2,7 +2,8 @@
 {% block title %}Files{% endblock %}
 {% block body %}
 <h1>Files</h1>
-<p class="muted">The file store (FS-1). Add files with <code>bta files add</code>. "Place fields" makes a fillable copy of a
+<p class="muted">The file store (FS-1). A task refers to a file by its name. Lists for the business records are added on
+Knowledge › Business. "Place fields" makes a fillable copy of a
 flat PDF; the original is never changed.</p>
 <table><tr><th>Name</th><th>Origin</th><th>Run</th><th>Added</th><th></th></tr>
 {% for f in files %}<tr><td><a href="/files/{{ f.id }}">{{ f.name }}</a></td>

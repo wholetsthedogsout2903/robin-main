@@ -28,6 +28,39 @@ def test_FS_1_4_csv_files_are_stored_and_other_kinds_refused(agent, tmp_path):
         files.save_output(agent.customer_id, "notes.txt", b"x", None, None)
 
 
+def test_FS_1_1_BK_5_a_manager_adds_a_list_from_a_file_and_the_knowledge_agent_reads_it(agent, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from bta.config import agents
+    from bta.web import app as web
+    from tests.test_security import login
+    monkeypatch.setattr(web, "_start", lambda run_id: None)
+    keeper = next(a for a, r in agents().values() if "business_knowledge" in r.allowed_services)
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        assert c.post("/knowledge/business/file", files={"file": ("list.csv", b"A,B\n1,2\n")},
+                      data={"what": "Add these"}).status_code == 403
+        assert 'type="file"' not in c.get("/knowledge/business").text
+        login(c, "mgr", "dev-mgr")
+        r = c.post("/knowledge/business/file", files={"file": ("../list.csv", b"A,B\n1,2\n")},
+                   data={"what": "Add these"}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].endswith("/live")
+        assert files.read(files.resolve(agent.customer_id, "list.csv")) == b"A,B\n1,2\n"
+        run = db.get_run(r.headers["location"].split("/")[2])
+        assert run["agent_id"] == keeper.id and run["prompt"] == "Add these (the file list.csv)"
+        again = c.post("/knowledge/business/file", files={"file": ("list.csv", b"x")}, data={"what": "Add"})
+        assert "already has a file named" in again.text
+        assert "only PDF and CSV" in c.post("/knowledge/business/file", files={"file": ("notes.txt", b"x")},
+                                            data={"what": "Add"}).text
+        assert c.get(f"/files/{files.resolve(agent.customer_id, 'list.csv')['id']}").headers["content-type"].startswith("text/csv")
+
+
+def test_CSV_1_1_the_knowledge_role_reads_csv_files_but_never_makes_one():
+    from bta.config import agents
+    role = next(r for a, r in agents().values() if "business_knowledge" in r.allowed_services)
+    assert "csv" in role.allowed_services and role.site_permissions["csv"]["edit"] == "forbidden"
+
+
 def test_CSV_1_1_read_rows_copies_values_exactly_as_strings(agent):
     name = _store(agent, "rows.csv", '﻿Col One,Col Two,Col Three\nv-001,"0012.50","a, b"\n,,\nv-002,,c\n')
     result = tools.run(agent, "csv", "read_rows", {"file": name}, None)

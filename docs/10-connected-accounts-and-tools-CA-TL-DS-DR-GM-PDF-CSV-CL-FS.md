@@ -161,7 +161,7 @@ sets and the rules; the service knows nothing about what the rows are.
 ## File store
 | ID | Requirement | Priority |
 |---|---|---|
-| FS-1.1 | Each customer has a file store. Files are added as a setup step (admin CLI first), never through a prompt; a prompt refers to a file by name | P0 |
+| FS-1.1 | Each customer has a file store. Files are added as a setup step (the admin CLI, or the manager adding a list on Knowledge › Business, which hands it to the knowledge agent), never through a prompt; a prompt refers to a file by name | P0 |
 | FS-1.2 | Files are never overwritten or deleted by a run. Files a run produces record the run and subtask, and are listed and downloadable from the run detail and the Files screen | P0 |
 | FS-1.3 | A name that matches no file, or more than one, stops the run with a report (or a question, TE-2.3a) | P0 |
 | FS-1.4 | Only PDFs and CSV files, up to 20 MB, in the build | P0 |

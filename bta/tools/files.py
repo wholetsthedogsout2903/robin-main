@@ -54,10 +54,15 @@ def add(customer_id: str, source: str, name: str | None, added_by: str) -> dict:
     src = Path(source)
     if not src.is_file():
         raise FileError(f"no file at {source}")
-    name = (name or src.name).strip()
+    return add_bytes(customer_id, (name or src.name), src.read_bytes(), added_by)
+
+
+def add_bytes(customer_id: str, name: str, data: bytes, added_by: str) -> dict:
+    """FS-1.1: a file the manager adds, from the CLI or uploaded on the Files screen."""
+    name = Path(name.strip()).name
     if find(customer_id, name):
         raise FileError(f"the store already has a file named '{name}'; add it under another name")
-    return _save(customer_id, name, src.read_bytes(), {"kind": "added", "by": added_by}, None, None)
+    return _save(customer_id, name, data, {"kind": "added", "by": added_by}, None, None)
 
 
 def add_edited(customer_id: str, name: str, data: bytes, source: dict, by: str) -> dict:

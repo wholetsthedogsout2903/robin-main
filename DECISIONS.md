@@ -494,3 +494,12 @@ Found on live Apartments.com maintenance runs (2026-11-18):
   the whole browse (600k tokens). The browser agent now writes "none" when the page shows there's none, and leaves
   a field empty only when it couldn't find it; the verifier still checks the rows against the page.
 
+
+## Lists the manager has go in by upload, and the knowledge agent reads them (FS-1.1, BK-5)
+A manager's own list (contractors, say) is a file they have, not something to retype. On Knowledge › Business they
+add it with a few words of what it is ("Add my contractors"); managers and admins only, PDF and CSV (FS-1.4). The file
+goes to the store and a knowledge agent run starts with those words and the file's name. Its knowledge, so it lives
+under Knowledge, not on the Files screen. The knowledge keeper's role may now read CSV files (read only, like sheets and PDFs); the agent maps the
+file's own column names to the schema and drafts a change set the manager reviews. The CLI import (BK-1.3) stays
+for exact, already-shaped files. A contact gains a service area and notes (pack v12), since a contractor list
+carries where each one works.
