@@ -2,11 +2,12 @@
 # Changing any model requires a full eval-set run compared against the baseline (01-architecture, EV-4).
 
 models:
-  # TODO(OQ-5): provider and models are a placeholder. Gemini on Vertex AI is what the dev GCP project
-  # serves today; its data-handling terms still need security review before any pilot.
+  # TODO(OQ-5): provider and models are a placeholder; data-handling terms need security review before any pilot.
+  # vertex-gemini: Gemini on Vertex AI in `project` (gcloud application-default credentials).
+  # gemini-api: Gemini through the Gemini API, with a key in the GEMINI_API_KEY environment variable.
   provider: vertex-gemini
-  project: fb-data-science-dev
-  location: global
+  project: fb-data-science-dev        # vertex-gemini only
+  location: global                    # vertex-gemini only
   planner: gemini-3.5-flash
   executor: gemini-3.5-flash
   form_mapper: gemini-3.5-flash

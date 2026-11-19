@@ -12,11 +12,16 @@ knowledge with a deterministic formula engine, reports, and a six-screen web UI.
 ## Run it locally
 
 Prerequisites: [uv](https://docs.astral.sh/uv/), Chromium (`uvx playwright install chromium` if you don't have
-it), and Google Cloud application-default credentials with access to Vertex AI in `fb-data-science-dev`.
+it), and access to Gemini, either way below. Pick it with `models.provider` in `config/settings.yaml`.
+
+- **Gemini API key** (simplest from a fresh clone): create a key at https://aistudio.google.com/apikey, set
+  `provider: gemini-api`, and `export GEMINI_API_KEY=...` in your shell. Never put the key in a config file.
+- **Vertex AI** (`provider: vertex-gemini`): set `project` to a GCP project with Vertex AI enabled, then run
+  `gcloud auth application-default login` once.
 
 ```bash
-gcloud auth application-default login       # once; the models run on Vertex AI (config/settings.yaml)
 uv sync                                     # creates .venv with pinned dependencies
+uv run pytest -q                            # optional: the unit tests need no model access (about 20 minutes)
 uv run bta creds seed-sandbox               # stores the sandbox's FAKE credentials in the local secrets store
 uv run bta serve --with-sandbox             # UI on http://127.0.0.1:8000, sandbox sites on :8001
 ```

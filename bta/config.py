@@ -21,9 +21,10 @@ DEFAULT_FORBIDDEN = ("delete", "pay", "publish", "change_settings")
 
 
 class Models(BaseModel):
-    provider: str
-    project: str
-    location: str
+    # NF-7: Gemini on Vertex AI (a GCP project's credentials) or through the Gemini API (a key in GEMINI_API_KEY).
+    provider: Literal["vertex-gemini", "gemini-api"]
+    project: str = ""              # vertex-gemini only
+    location: str = "global"       # vertex-gemini only
     planner: str
     executor: str
     form_mapper: str

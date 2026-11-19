@@ -54,8 +54,13 @@ def _base_client(model: str) -> BaseChatModel:
     if _client_factory is not None:
         return _client_factory(model)
     m = settings().models
-    return ChatGoogle(model=model, vertexai=True, project=m.project, location=m.location, temperature=0,
-                      thinking_level=m.thinking_level, max_output_tokens=m.max_output_tokens)
+    common = dict(model=model, temperature=0, thinking_level=m.thinking_level, max_output_tokens=m.max_output_tokens)
+    if m.provider == "gemini-api":  # CR-2.1: the key comes from the environment, never from config
+        key = os.environ.get("GEMINI_API_KEY", "")
+        if not key:
+            raise RuntimeError("models.provider is gemini-api: set GEMINI_API_KEY (see README)")
+        return ChatGoogle(api_key=key, **common)
+    return ChatGoogle(vertexai=True, project=m.project, location=m.location, **common)
 
 
 @dataclass

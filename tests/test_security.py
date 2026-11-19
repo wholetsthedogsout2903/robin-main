@@ -218,3 +218,15 @@ def test_CH_1_3_CH_1_2_credentials_screen_lists_channels_without_secrets(client)
     assert "Agent channels" in page and "agent@example.test" in page and "ok (imap)" in page
     assert page.count("not supported yet") == 3  # sms, slack, teams: P1 (interface)
     assert "fake-app-pass-123" not in page
+
+
+def test_NF_7_CR_2_1_the_gemini_api_key_comes_from_the_environment_never_config(monkeypatch):
+    from bta.engine import llm
+    m = settings().models
+    monkeypatch.setattr(m, "provider", "gemini-api")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        llm._base_client("some-model")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-123")
+    client = llm._base_client("some-model")
+    assert client.api_key == "fake-key-123" and not client.vertexai

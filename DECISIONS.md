@@ -539,3 +539,8 @@ change set. The run is submitted before anything is applied, so a rejected promp
 - The planner is now offered only the operations an agent can use now: its role allows the action type on that
   service, and any connection the operation needs is there. Before this, the task agent (which can't send) was
   offered send_text, chose it, and failed validation; without a connection a task now gets the written text.
+
+## Models from a fresh clone (NF-7, hand-over)
+- `models.provider` is `vertex-gemini` (a GCP project with application-default credentials) or `gemini-api` (a key
+  in `GEMINI_API_KEY`). Someone outside our GCP project can run the agent from a clone with an API key. The key
+  comes only from the environment, never config (CR-2.1). Same models either way, so evals stay comparable.
