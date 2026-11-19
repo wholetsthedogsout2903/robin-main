@@ -8,3 +8,10 @@ evals/logs/
 # OAuth client files (bta mailbox connect)
 client*.json
 client_secret*.json
+# Terraform: local state, plugins, variable files and the code archive
+infra/build/
+infra/terraform/.terraform/
+infra/terraform/.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfvars

@@ -544,3 +544,11 @@ change set. The run is submitted before anything is applied, so a rejected promp
 - `models.provider` is `vertex-gemini` (a GCP project with application-default credentials) or `gemini-api` (a key
   in `GEMINI_API_KEY`). Someone outside our GCP project can run the agent from a clone with an API key. The key
   comes only from the environment, never config (CR-2.1). Same models either way, so evals stay comparable.
+
+## Deploying with Terraform (single process, hand-over)
+- One Compute Engine VM, as the build instructions require (single service and process, SQLite, local disk). The
+  UI stays on 127.0.0.1; people reach it through an IAP SSH tunnel, so nothing is public and no app login is exposed.
+- The code goes to the VM as an archive of HEAD in a private bucket, so the VM needs no GitHub credentials.
+- Data sits on its own disk that survives a VM replacement; `terraform destroy` deletes it too.
+- A Gemini key, if used, is read from Secret Manager at boot; Terraform only grants access, so the key never enters
+  state (CR-2.1).

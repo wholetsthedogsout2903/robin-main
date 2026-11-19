@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Runs at every boot (GCE startup script). Mounts the data disk, fetches the code and installs it.
+set -euo pipefail
+DATA_DIR=/opt/robin/data
+DEV=/dev/disk/by-id/google-robin-data
+
+if ! blkid "$DEV" >/dev/null 2>&1; then mkfs.ext4 -q -F "$DEV"; fi
+mkdir -p "$DATA_DIR"
+mountpoint -q "$DATA_DIR" || mount -o discard,defaults "$DEV" "$DATA_DIR"
+grep -q "$DEV" /etc/fstab || echo "$DEV $DATA_DIR ext4 discard,defaults,nofail 0 2" >> /etc/fstab
+
+gcloud storage cp "${archive_url}" /tmp/robin.tar.gz
+
+# The model key, if any, comes from Secret Manager, never from Terraform or metadata (CR-2.1).
+install -d -m 700 /etc/robin
+: > /etc/robin/env && chmod 600 /etc/robin/env
+%{ if key_secret != "" ~}
+echo "GEMINI_API_KEY=$(gcloud secrets versions access latest --secret='${key_secret}' --project='${project}')" >> /etc/robin/env
+%{ endif ~}
+
+cat > /tmp/robin-install.sh <<'INSTALL'
+${install_sh}
+INSTALL
+ARCHIVE=/tmp/robin.tar.gz DATA_DIR="$DATA_DIR" bash /tmp/robin-install.sh
+
+# Point the app's model settings at this deployment.
+SETTINGS=/opt/robin/app/config/settings.yaml
+sed -i -E 's/^(  provider:).*/\1 ${model_provider}/; s/^(  project:).*/\1 ${project}/' "$SETTINGS"
+systemctl restart robin

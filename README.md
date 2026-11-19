@@ -80,6 +80,11 @@ uv run bta tool run google_sheets read_range spreadsheet=<URL> range=<Tab>!A1:Z5
 uv run bta metrics                                         # NF-4 metrics
 ```
 
+## Deploying to Google Cloud
+
+[`infra/README.md`](infra/README.md): Terraform for one private VM reached through an IAP tunnel, how to test it
+without a cloud account, deploy it, and tear it down.
+
 ## Evals (Phase 1 baseline and EV-1 to EV-5)
 
 ```bash
