@@ -316,9 +316,11 @@ def twilio_auth(secret: dict) -> tuple[str, str]:
 
 
 def check_twilio(secret: dict) -> str:
-    """CA-1.4: confirms the account answers, without sending anything. Returns the sending number, masked."""
+    """CA-1.4: confirms the account answers, without sending anything. Returns the sending number, masked. It asks
+    for messages, not the account: a restricted API key may reach only the endpoints texting uses."""
     import requests
-    r = requests.get(f"{TWILIO_API}/Accounts/{secret['account_sid']}.json", auth=twilio_auth(secret), timeout=20)
+    r = requests.get(f"{TWILIO_API}/Accounts/{secret['account_sid']}/Messages.json?PageSize=1",
+                     auth=twilio_auth(secret), timeout=20)
     if r.status_code in (401, 403, 404):
         raise NotConnected("Twilio didn't accept the account SID with that auth token or API key")
     r.raise_for_status()
