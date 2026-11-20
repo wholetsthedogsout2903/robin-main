@@ -154,8 +154,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       to tell them apart; send such rows to review instead of the payee's usual label.
 - [ ] Staged planning (8g) first for exports: detail a step that reads a file only once the file exists (the
       planner guessed "Description" for Stessa's "Name" on every run).
-- [ ] Browser Use warns `thinking_level="low" is not supported` for gemini-3.5-flash: the setting may be ignored
-      on every model call (cost and latency). Check how its Google client maps it.
+- [x] Browser Use dropped `thinking_level` for gemini-3.5-flash (it only knows 3 and 3.1 names), so every call
+      ran at default thinking. Now sent in the request config, per model slot: executor low, others default
+      (2026-11-20; evals in settings.yaml).
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
 - [ ] Setup run: download the categorized history, review the proposed label rules. 105 rules from run
       2dcd031638cd wait as change set 2c32cb2faac3 (backtest: 2,081 labels agree, 27 disagree, 12 rules involved).

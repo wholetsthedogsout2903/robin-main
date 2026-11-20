@@ -230,3 +230,30 @@ def test_NF_7_CR_2_1_the_gemini_api_key_comes_from_the_environment_never_config(
     monkeypatch.setenv("GEMINI_API_KEY", "fake-key-123")
     client = llm._base_client("some-model")
     assert client.api_key == "fake-key-123" and not client.vertexai
+
+
+def test_NF_5_thinking_is_set_per_model_slot(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from browser_use.llm.messages import UserMessage
+    from bta.engine import llm
+    m = settings().models
+    monkeypatch.setattr(m, "provider", "gemini-api")
+    monkeypatch.setattr(m, "thinking", {"executor": "low"})
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-123")
+
+    def sent_config(slot):
+        sent = {}
+
+        async def generate_content(model, contents, config):
+            sent.update(config)
+            return SimpleNamespace(text="ok", usage_metadata=None, candidates=[])
+
+        client = llm.chat(slot, llm.TokenMeter(10 ** 6)).inner
+        fake = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        monkeypatch.setattr(type(client), "get_client", lambda self: fake)
+        asyncio.run(client.ainvoke([UserMessage(content="hi")]))
+        return sent
+
+    assert sent_config("executor")["thinking_config"] == {"thinking_level": "LOW"}  # Browser Use dropped it before
+    assert "thinking_config" not in sent_config("planner")  # not listed: the model's own default

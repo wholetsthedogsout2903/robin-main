@@ -31,7 +31,8 @@ class Models(BaseModel):
     verifier: str
     formula_builder: str
     classifier: str                # CL-1.1: the classify service's model stage
-    thinking_level: Literal["minimal", "low", "medium", "high"] | None = None
+    # NF-5: thinking per model slot (planner, executor, ...); a slot not listed uses the model's own default
+    thinking: dict[str, Literal["minimal", "low", "medium", "high"]] = {}
     max_output_tokens: int = 32768  # per call; thinking counts toward it
 
 

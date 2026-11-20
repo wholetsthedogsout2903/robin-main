@@ -50,11 +50,14 @@ def set_client_factory(factory) -> None:
     _client_factory = factory
 
 
-def _base_client(model: str) -> BaseChatModel:
+def _base_client(model: str, thinking: str | None = None) -> BaseChatModel:
     if _client_factory is not None:
         return _client_factory(model)
     m = settings().models
-    common = dict(model=model, temperature=0, thinking_level=m.thinking_level, max_output_tokens=m.max_output_tokens)
+    # NF-5: the thinking level goes in the request config. Browser Use applies its own `thinking_level` only to model
+    # names it knows and silently drops it for others, which left every call at the model's default thinking.
+    config = {"thinking_config": {"thinking_level": thinking.upper()}} if thinking else None
+    common = dict(model=model, temperature=0, config=config, max_output_tokens=m.max_output_tokens)
     if m.provider == "gemini-api":  # CR-2.1: the key comes from the environment, never from config
         key = os.environ.get("GEMINI_API_KEY", "")
         if not key:
@@ -99,7 +102,10 @@ class MeteredChat:
 
 def chat(slot: str, meter: TokenMeter) -> MeteredChat:
     """`slot` is one of: planner, executor, form_mapper, verifier, formula_builder, classifier."""
-    return MeteredChat(_base_client(getattr(settings().models, slot)), meter)
+    m = settings().models
+    if _client_factory is not None:
+        return MeteredChat(_client_factory(getattr(m, slot)), meter)
+    return MeteredChat(_base_client(getattr(m, slot), m.thinking.get(slot)), meter)
 
 
 async def structured(slot: str, meter: TokenMeter, system: str, user: str, schema: type[T]) -> T:

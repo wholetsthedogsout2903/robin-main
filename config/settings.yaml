@@ -14,7 +14,10 @@ models:
   verifier: gemini-3.5-flash
   formula_builder: gemini-3.5-flash   # UK-1.2: plain language -> structured formula
   classifier: gemini-3.5-flash        # CL-1.1: labels the rows rules and history couldn't
-  thinking_level: low                 # NF-5: keeps step latency down; raise it if evals show quality loss
+  thinking:                           # NF-5: per slot; a slot not listed uses the model's own default thinking
+    executor: low                     # browser steps, most of a run's calls. On T1-a, T2-a, T3-a (3 runs each,
+                                      # 9/9 passed): ~19% fewer tokens than all-default. Low or medium on every slot
+                                      # failed the calculated write (T3-a: 0/4 low, 2/3 medium) (2026-11-20)
   max_output_tokens: 32768            # per call, thinking included; Browser Use's default (8096) cut plans short
 
 budgets:
