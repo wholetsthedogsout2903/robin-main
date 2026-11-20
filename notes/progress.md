@@ -302,3 +302,29 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   it; a run's proposals are drafted when it finishes, whatever the outcome, and stay on the run until drafted.
 - **Rules:** the 105 are change set 2c32cb2faac3, waiting for the manager. Backtest on 3,413 labeled transactions:
   2,081 labels agree, 27 disagree, 7 conflicts left for review.
+
+## 2026-11-17 to 11-18: Texting contractors, the maintenance agent, item-by-item review
+
+- **Texts:** a `texts` service writes texts to the role's recipients (SM-1.6, SM-1.7); code picks the contractor by
+  trade, using the classifier only to choose among known trades. Live read of Apartments.com maintenance requests,
+  then the full task (453c107ff3bc): right contractor, text written not sent.
+- **Agents:** a maintenance agent with its own narrow role (GA-1.6), using the task agent's site logins
+  (`logins_from`, CR-1.1b).
+- **Knowledge:** a list uploaded under Knowledge › Business starts a knowledge agent run (FS-1.1); change sets are
+  reviewed item by item: keep, correct, or send back with feedback, which becomes a new request (BK-5.3a).
+- **Fixes:** a password to reset is a sign-in blocker; "none" passes a read step's check and later steps see it
+  empty; a text's body is tidied. Evals M1 to M3 pass.
+
+## 2026-11-18 to 11-19: Sending, hand-over, hosting
+
+- **Twilio (SM-1.8):** `send_text` sends through Twilio, every text to a test number while testing; the planner is
+  offered only operations the agent can use now (TL-1.2). `bta connect twilio --env-file` reads the keys without
+  prompting (API key pairs, restricted keys). A trial account refuses custom text, so only a template went out.
+- **Template run (79f454687d80):** the text in the user's format with a condensed description.
+- **Hand-over:** pushed to private GitHub repos (robin-main, robin-site). Models through Vertex AI or a Gemini API
+  key, so a fresh clone runs (tested from a clone with no Google credentials).
+- **Hosting:** `infra/`: Terraform for one private VM reached through an IAP tunnel; mock tests (`terraform test`)
+  and a Debian container test of the install. Not yet applied to a real project.
+- **Docs reconciled (2026-11-20):** architecture (agents in config, channels or tools, connections per operation,
+  deployment), GA-1.6, TL-1.2, TL-1.8, the build table in `docs/CLAUDE.md`, the README.
+

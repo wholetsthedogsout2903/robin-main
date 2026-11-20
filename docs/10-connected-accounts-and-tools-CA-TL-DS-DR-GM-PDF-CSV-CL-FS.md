@@ -33,13 +33,13 @@ Some services need no account at all: **local services** run in-process on the c
 | ID | Requirement | Priority |
 |---|---|---|
 | TL-1.1 | Each service has a version-controlled service profile (SP-1.6): its provider, required scopes, and its operations. Each operation has an action type (GA-1.9) and an argument schema | P0 |
-| TL-1.2 | The planner can only choose operations listed in the profile; the plan validator checks the operation exists, its arguments match the schema, its action type is allowed, and the account is connected | P0 |
+| TL-1.2 | The planner can only choose operations listed in the profile, and is offered only those the agent can use now: the role allows the action type and any connection the operation needs is there. The plan validator checks the operation exists, its arguments match the schema, its action type is allowed, and the account is connected | P0 |
 | TL-1.3 | The tool executor runs the operation by code. No model is in the call path (one exception: `classify_rows`' model stage, CL-1.1, on the run's token meter); results go to the orchestrator as structured output (TE-5.1) | P0 |
 | TL-1.4 | Results are untrusted data (GA-3.4): text in a cell never changes the plan, rules or permissions | P0 |
 | TL-1.5 | Write operations are irreversible actions (GA-2.1, TE-6.2): reserved, checkpointed before the call, and verified by reading back what was written | P0 when a write operation is enabled |
 | TL-1.6 | Temporary errors (rate limits, server errors) on a read are retried automatically, up to 2 times with backoff. Other errors stop the subtask with a report | P0 |
 | TL-1.7 | A write is never retried blindly, because the first attempt may have succeeded. A retry first reads the target: if it already holds the intended values the write counts as done; if it's empty the write runs; otherwise the subtask stops | P0 |
-| TL-1.8 | Local services have a service profile like any other, with provider `local` and no connected account. Their operations follow the same action rules (GA-1.9) | P0 |
+| TL-1.8 | Local services have a service profile like any other, with provider `local` and no connected account, except an operation that names the connection it needs (texts' `send_text`, SM-1.8). Their operations follow the same action rules (GA-1.9) | P0 |
 
 ## Google Sheets operations
 | Operation | Action type | Arguments | Status |

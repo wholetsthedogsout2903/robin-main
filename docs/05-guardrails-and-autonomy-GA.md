@@ -16,7 +16,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.3 | Defaults: delete, pay, publish, and change settings are **forbidden**; other types are set per role | P0 |
 | GA-1.4 | A prompt can narrow what the agent does (e.g., "don't submit") but can never grant anything the role forbids | P0 |
 | GA-1.5 | Role changes are admin-only and audit-logged | P0 |
-| GA-1.6 | Multiple agents and roles are supported. The build has two: the task agent's role and the knowledge agent's (doc 01) | P0 |
+| GA-1.6 | Multiple agents and roles are supported, each defined in config. The build has task agents (a general one, and ones narrowed to one kind of work by their role) and the knowledge agent (doc 01) | P0 |
 | GA-1.7 | **Delegation:** an agent with the delegate capability can launch other agents. A delegated agent's effective permissions are the intersection of its own role and the delegating agent's; delegation depth is limited (default 1: workers can't delegate); every delegated run is a child of the parent run in one combined log and report | P1 (interface) |
 | GA-1.9 | Tool operations follow the action rules: each operation in a service profile has an action type (reading a range is `read`, writing cells is `edit`), and the role's allowed services and per-service permissions apply like sites | P0 |
 | GA-1.10 | The role lists the business knowledge collections the agent may read (doc 11). Reading them is `read`. A task agent never edits business knowledge; it only proposes changes (BK-3.1). Only a role with the `business_knowledge` service can draft change sets (`create_draft`) and apply them (`edit`), and applying is limited by BK-5.3 | P0 |

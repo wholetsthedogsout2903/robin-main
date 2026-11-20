@@ -10,8 +10,10 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       (`uv run bta changes show 2c32cb2faac3`). Either apply it, or reject it and let the next Stessa run propose
       them itself (cleaner as a product demo: the same rules come back for review). It was drafted by hand from a
       run that was closed by hand; a run now drafts its own proposals however it ends.
-- [ ] Enter your contractors (name, roles: contractor, trades, phone) as contact records by import, so the
-      maintenance texts have someone to go to (`notes/workflows.md`, maintenance requests).
+- [x] Enter your contractors as contact records by import (Knowledge › Business upload, 2026-11-18).
+- [ ] Upgrade the Twilio account from trial: a trial sends only Twilio's templates, never the agent's own text.
+- [ ] Give the knowledge agent the contractor text template ("Texts to contractors use this format: ...") and
+      approve the playbook it drafts, so maintenance runs use it without being told.
 - [ ] Decide who's texted when two contractors share a trade, and what happens for emergencies.
 - [ ] Undo or keep change sets `8745159c1ecf` and `34829febcbda` (property facts imported from chat; they cause
       "prompt overrode knowledge" warnings).
@@ -42,6 +44,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 **People and conversation (milestone 8e, parked 2026-11-02)**
 - [ ] Settle OQ-16: spoofed-sender handling, the agent's email address, mute and quiet hours.
 - [ ] Procurement ticket for an SMS provider; start US carrier registration early (weeks); Canadian numbers (OQ-8).
+      Twilio is connected in test mode for testing only (2026-11-19, SM-1.8); both come before `--live`.
 - [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel,
       site codes by text (doc 09 CV-1, SM-1).
 - [x] Record which login each utility account uses as a customer fact (pack v3: `login` field).
@@ -91,7 +94,15 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 **Platform, seen on 2026-11-05**
 - [ ] When keeping a round's answers fails, offer a retry (today a one-off script replayed them).
 - [ ] Observations (BK-7, 8d part 2).
-- [ ] Port platform fixes between this repo and browser-task-agent, or decide which one leads.
+- [ ] Port platform fixes between this repo and browser-task-agent, or decide which one leads. Since 2026-11-17:
+      item-by-item review, shared logins, file upload to the knowledge agent, texts and connections per operation,
+      the Gemini API option, `infra/`.
+
+**Hand-over and hosting (2026-11-19)**
+- [ ] Deploy `infra/` once on a real GCP project, check a run through the IAP tunnel, then destroy it.
+- [ ] Decide whether the personal password line below stays in git history (removing it means rewriting history
+      and a force-push).
+- [ ] Settle where the code lives: `config/settings.yaml` defaults to a FreshBooks GCP project.
 - [x] The planner can't tell that a stored address holds a zip code: addresses are planner-visible (pack v7).
 - [ ] The run report lists the fields a fill left blank (PDF-1.2a says so; not built), so a person knows what to
       write in by hand.
@@ -148,8 +159,8 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Evals first (EV-2g, EV-7a): fake labeled transactions in the pack's evals, scored by accuracy per stage.
 - [ ] Setup run: download the categorized history, review the proposed label rules. 105 rules from run
       2dcd031638cd wait as change set 2c32cb2faac3 (backtest: 2,081 labels agree, 27 disagree, 12 rules involved).
-- [ ] Change sets are all or nothing: the manager can't keep some proposed rules and drop others (BK-5.8 says
-      "apply or drop" per rule). Per-item decisions, or a review file like TE-2.13's.
+- [x] Change sets are all or nothing: now reviewed item by item, with feedback that goes back to the knowledge
+      agent (BK-5.3a, 2026-11-18).
 - [ ] Label rules on more than one column (e.g. the account the money came from), and recent amounts as a hint
       when one payee splits across properties (decide only when clearly closer; otherwise review). No fixed
       amounts: they break when a bill changes.

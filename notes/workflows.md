@@ -20,7 +20,7 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
 | [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
 | [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
-| [Maintenance requests to contractors](#maintenance-requests-to-contractors) | built, not run live | Apartments.com, texts (not sent) | Enter contractors, then the full task |
+| [Maintenance requests to contractors](#maintenance-requests-to-contractors) | works live, texts written not sent | Apartments.com, texts (Twilio, test mode) | Upgrade Twilio from trial; template as a playbook; who's first per trade, emergencies |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |
 
 ## List properties under management
@@ -148,10 +148,21 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
   for its details (no unit numbers: single-family; one has photos). ~394k tokens, 3m20s. Fixed on the way: a
   password to reset is a blocker; request cards and "Back to ..." links are navigation; "none" for a detail a
   record doesn't have. The Google connection had expired (reconnected in the web app).
-- **To run:** enter your contractors as contacts (roles: contractor; trades; phone) through an import, not the
-  chat; then a read-only run on the maintenance tab to learn the page; then the full task.
+- **Contractors (2026-11-18):** imported from the user's list under Knowledge › Business; the knowledge agent
+  drafted the contacts, reviewed item by item.
+- **Maintenance agent (2026-11-18):** its own role: Apartments.com read-only, texts allowed, Apartments.com login
+  shared from the task agent (`logins_from`). Picks the trade from the request's words; eval M3.
+- **Full task live (2026-11-18, 453c107ff3bc):** completed, 6 actions, ~87k tokens, 86s: the latest request (a
+  light and fan) went to the electrical contractor, written not sent. The text copied the tenant's words.
+- **With a template (2026-11-19, 79f454687d80):** the task gave the format ("Hi <name>, we have a maintenance
+  request at <address>. Tenant's description: <condensed>", photos attached): completed, ~102k tokens, 2m; the
+  description condensed to two short lines. That request has no photos, so attaching wasn't exercised.
+- **Twilio (2026-11-19):** connected in test mode (every text to the user's number). A trial account sends only
+  Twilio's predefined templates, so the agent's own text was refused (HTTP 400); one template message went out.
+- **Next:** upgrade the Twilio account; save the template as a playbook through the knowledge agent so runs use it
+  unasked; a run on a request with photos.
 - **To decide:** two contractors for one trade (who first?), and emergencies. A playbook can hold both.
-- **Later:** sending, once the SMS provider is procured and the number registered (OQ-8).
+- **Before real recipients:** procurement and carrier registration (A2P 10DLC, OQ-8), then `connect twilio --live`.
 
 ## Lead follow-up after a showing
 - **Request:** after a showing in Tenant Turner, follow up with the lead (answer their feedback, suggest another

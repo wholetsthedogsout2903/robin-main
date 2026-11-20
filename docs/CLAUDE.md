@@ -19,23 +19,23 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 
 | Area | Minimal approach |
 |---|---|
-| Deployment | A single service and a single process. No microservices, queues, or workers unless a requirement can't be met without them |
+| Deployment | A single service and a single process. No microservices, queues, or workers unless a requirement can't be met without them. Hosted on one VM reached through a private tunnel (`infra/`, doc 01) |
 | Storage | SQLite for runs, subtasks, events, knowledge entries, business records and proposals; local disk for screenshots |
 | Business knowledge | Collection schemas as YAML in the repo (the industry pack, `config/industries/<industry>/`); records in SQLite; import from CSV or YAML through the admin CLI; the Business tab can come after the CLI |
 | Knowledge agent | A second entry in `config/agent.yaml` with its own role; its work runs through the same planner and tool executor as a local `business_knowledge` service. Change sets in SQLite; review and undo from the CLI first |
 | Questions | Stored on the run; answered with `bta answer` first, then on the run page. Re-planning with the answers is a fresh planner call |
 | Files and PDFs | Files on local disk under `data/files/<customer>/`, indexed in SQLite; PDFs with pypdf |
 | Roles, site profiles, limits | YAML files in the repo. Git history provides the audit log and versioning (GA-1.5, SP-1.3). The Admin screen can be read-only views of these files, plus the kill switch |
-| Agent count | Two agents and two roles (GA-1.6): the task agent and the knowledge agent. The data model carries customer_id and capabilities (doc 01) so more can be added later without changing what existing records mean |
+| Agent count | Agents and roles in config (GA-1.6): task agents (a general one, and narrower ones for one kind of work) and the knowledge agent. A new agent is a config entry, never code. The data model carries customer_id and capabilities (doc 01) |
 | Customers | One customer. Records carry customer_id; there's no sign-up or customer switching |
 | Channels | Email receive only, behind the channel interface, with the sandbox inbox for tests |
-| Connected accounts and tools | One provider (Google), connected from the CLI with the installed-app OAuth flow; one service (Google Sheets) with a few operations |
+| Connected accounts and tools | Providers connected from the CLI: Google and DocuSign by OAuth, an SMS provider by API keys read from a file. Services as YAML profiles with a few operations each; local services run in-process |
 | Secrets | One small interface with a single backend for the chosen secrets store (see open question 2) |
 | App access | The simplest role check that separates member and admin, plus "is this agent's manager" (NF-1) |
 | UI | Server-rendered pages or one minimal single-page app. No design system; plain, functional styling |
 | Notifications | In-app only. Email and Slack are P1 |
 | Browser | Browser Use, with a pinned version, on a persistent Chromium profile |
-| Models | Set in a single config file (NF-7) |
+| Models | Set in a single config file (NF-7), including the provider: Vertex AI or a Gemini API key from the environment |
 
 ## Build order
 Follow the phases in 07-evaluation-and-rollout-EV-OQ:

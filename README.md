@@ -38,6 +38,8 @@ Try these prompts on the **New task** screen:
 
 - `From Ledger, list all invoices with status Overdue, with invoice number, client and net amount.`
 - `In Billing, add a charge for Globex against invoice INV-1003 for 6.00, project code OPS-200, charge date 10/21/2026.`
+- Add a list (CSV or PDF) under **Knowledge › Business**: the knowledge agent drafts records from it as a change
+  set, which you review item by item (keep, correct, or send back with feedback) before anything is saved.
 - Add a formula on the **Knowledge** screen (e.g. *"Late fee = 3% of net amount if more than 30 days overdue,
   otherwise 0"*), then: `Apply my late fee formula to the overdue Ledger invoices and post each fee as a charge in
   Billing against its invoice, project code OPS-114, date 10/20/2026.`
@@ -68,12 +70,16 @@ myaccount.google.com/apppasswords. TODO(OQ-7): the production email backend isn'
 ```bash
 uv run bta sandbox &                                       # sandbox sites on :8001
 uv run bta run "From Ledger, list the overdue invoices with client and net amount." --user alice
+uv run bta run "<task>" --agent <agent-id>                 # send it to another agent in config/agent.yaml
 uv run bta report <run_id> --log                           # report and step log
 uv run bta resume <run_id> --user alice                    # resume a stopped run from its checkpoint
 uv run bta creds list                                      # admin provisioning into the secrets store
 uv run bta creds set <site>                                #   (also: uv run bta creds delete <site>)
 uv run bta connect google --client-secrets <file>          # the customer's Google account (OAuth consent)
 uv run bta connect check                                   # confirms the Google connection
+uv run bta connect twilio --env-file <file>                # texting: reads the keys from a .env file, never shows
+                                                           #   them; every text goes to the file's test number
+                                                           #   until you connect again with --live
 uv run bta channel connect email --backend gmail           # the agent's email channel, for verification codes
 uv run bta channel check email
 uv run bta tool run google_sheets read_range spreadsheet=<URL> range=<Tab>!A1:Z50   # one tool step by hand
