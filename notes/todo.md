@@ -33,10 +33,18 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Verify a download by checking the saved file (name, rows, the right unit), not a screenshot.
 - [ ] Mask account numbers in run logs, step outputs and screenshots (BK-1.5 covers records only). Includes
       CSV-1.2 (rows read from a CSV file), relaxed for now (2026-11-10): Stessa transaction descriptions hold
-      payment references and card endings. Required before any customer use.
+      payment references and card endings. Required before any customer use. Proposed 2026-11-20: mask in logs
+      and on display, keep full values in storage (later steps and proposals need them); decide screenshots
+      (proposal: unmasked, run page only, deleted after 30 days).
 - [ ] Remove the false knowledge-conflict noise ("Unit 1" vs "single family" property type).
 
 **Ownership and permissions (with OQ-14)**
+- [x] Invitations, Google sign-in for every role, deactivation (NF-1a to NF-1c, 2026-11-21).
+- [ ] Turn on Google sign-in: a Web OAuth client saved as `data/google_sign_in_client.json`; publish the consent
+      screen (in testing, only listed test users can sign in).
+- [ ] Account owner (OQ-14, still open).
+- [ ] Several customers: one deployment per customer (recommended, `infra/` with its own config) or true
+      multi-tenancy (spec change). Undecided; export and import (BK-8) already move one customer's knowledge.
 - [ ] **[spec]** Permission model: grants per resource (this folder, this mailbox label, this login), who grants
       them (customer admin vs platform operator), and the agent's own identity separate from a person's accounts.
 - [ ] **[spec]** Writes per operation, decided one at a time: Drive upload, sending email (P1 today).

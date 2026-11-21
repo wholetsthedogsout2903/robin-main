@@ -328,3 +328,15 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - **Docs reconciled (2026-11-20):** architecture (agents in config, channels or tools, connections per operation,
   deployment), GA-1.6, TL-1.2, TL-1.8, the build table in `docs/CLAUDE.md`, the README.
 
+## 2026-11-20 to 11-21: Cheaper browsing, export and import, people
+
+- **Thinking per model slot (NF-5):** Browser Use dropped our thinking setting for an unrecognized model name, so
+  every call ran at default thinking. Now sent in the request config: browser steps low, the rest default. Evals
+  T1-a, T2-a, T3-a ×3: 9/9, ~19% fewer tokens. Low on every slot failed the calculated write (T3-a 0/4).
+- **Export and import (BK-8):** all knowledge (every version) and files as one zip from the Admin screen or CLI,
+  never logins or runs; import only into an empty install, all or nothing. A real export found one run output PDF
+  edited outside the app after it was stored; such files are exported as they are and named.
+- **People (NF-1a to NF-1c, OQ-14):** admins invite by a one-time link; people set a password or continue with
+  Google (verified, invited email); deactivating ends their sessions. Managers stay in config.
+- **Docs:** reconciled through 11-21. Full suite 384 passed.
+

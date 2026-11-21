@@ -34,7 +34,7 @@ limits.
 ## Components
 | Component | Responsibility |
 |---|---|
-| **Web UI** | Prompt entry, credential setup, run monitoring, history, admin |
+| **Web UI** | Prompt entry, credential setup, run monitoring, history, admin (people and invitations, the kill switch, export and import) |
 | **Orchestrator** | Runs subtasks in sequence, carries state between them, saves checkpoints, enforces guardrails |
 | **Planner (LLM)** | Turns the prompt (and any answers to its questions) into a structured subtask plan, or into a short list of questions when the request is too vague (TE-2.3a). It works in stages (TE-2.12): an outline step, then one detailer per subtask with its kind's own prompt; code validates between them and merges their missing values into one round of questions |
 | **Plan validator** | Automated (non-LLM) check of the plan against the agent's role, site and service profiles, and the granularity rules (TE-2.9) |
