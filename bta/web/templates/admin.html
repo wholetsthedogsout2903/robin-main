@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h1>Admin</h1>
+{% if message %}<p class="{{ 'error' if message.startswith('Nothing') else 'ok' }}">{{ message }}</p>{% endif %}
 <h2>Kill switch</h2>
 <p>Agent <b>{{ agent.name }}</b> is {% if killed %}<span class="error">STOPPED: no runs can start or continue</span>{% else %}<span class="ok">active</span>{% endif %}.</p>
 <form method="post" action="/admin/kill">{% if killed %}<input type="hidden" name="engage" value="off"><button>Release kill switch</button>
@@ -17,6 +18,15 @@
 {% for p in profiles.values() %}<tr><td>{{ p.name }}</td><td>v{{ p.version }}</td><td>{{ p.allowed_domains|join(', ') }}</td>
 <td>{{ p.automation_status }}<br><span class="muted">{{ p.tos_review }}</span></td><td>{{ 'allowed' if p.manual_entry_allowed else 'not allowed' }}</td>
 <td style="white-space:pre-wrap">{{ p.notes }}</td></tr>{% endfor %}</table>
+
+<h2>Knowledge and files</h2>
+<p class="muted">Everything the agents know (users' knowledge, business records with their history, proposals and change
+sets) and every stored file, as one zip. Logins, secrets, connected accounts and runs aren't included. The zip holds
+account numbers in full: keep it as safe as this install.</p>
+<p><a href="/admin/export">Download all knowledge and files</a></p>
+<form method="post" action="/admin/import" enctype="multipart/form-data">
+<input type="file" name="file" accept=".zip" required> <button>Import</button>
+<span class="muted">Only into an install with no knowledge or files yet; all or nothing.</span></form>
 
 <h2>Metrics</h2>
 <table>{% for k, v in metrics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>

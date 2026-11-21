@@ -77,6 +77,8 @@ uv run bta creds list                                      # admin provisioning 
 uv run bta creds set <site>                                #   (also: uv run bta creds delete <site>)
 uv run bta connect google --client-secrets <file>          # the customer's Google account (OAuth consent)
 uv run bta connect check                                   # confirms the Google connection
+uv run bta export knowledge.zip                            # all knowledge and files (never logins or runs)
+uv run bta import knowledge.zip                            #   into an empty install: restore, or move a customer
 uv run bta connect twilio --env-file <file>                # texting: reads the keys from a .env file, never shows
                                                            #   them; every text goes to the file's test number
                                                            #   until you connect again with --live

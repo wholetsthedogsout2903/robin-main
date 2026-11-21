@@ -14,8 +14,10 @@ import io
 import json
 import secrets
 import time
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -813,12 +815,38 @@ def knowledge_history(request: Request, entry_id: str):
 # --- 6. Admin ---------------------------------------------------------------------------------------------
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin(request: Request):
+def admin(request: Request, message: str = ""):
     user = require(request, "admin")
     agent, role = agent_and_role()
     return render(request, "admin.html", user, agent=agent, role=role, profiles=site_profiles(),
                   killed=db.is_killed(agent.id), metrics=metrics.compute(),
-                  agent_yaml=config_file_text("agent.yaml"), manager=users().get(agent.manager_id))
+                  agent_yaml=config_file_text("agent.yaml"), manager=users().get(agent.manager_id),
+                  message=message)
+
+
+@app.get("/admin/export")
+def export_knowledge(request: Request):
+    """BK-8.1: an admin downloads all knowledge and files as one zip."""
+    require(request, "admin")
+    from bta.knowledge import portable
+    agent, _ = agent_and_role()
+    name = f"knowledge-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+    return Response(portable.export_zip(agent.customer_id), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/admin/import")
+async def import_knowledge(request: Request, file: UploadFile = File(...)):
+    """BK-8.2: an admin imports an export into an install with no knowledge or files yet."""
+    require(request, "admin")
+    from bta.knowledge import portable
+    agent, _ = agent_and_role()
+    try:
+        result = portable.import_zip(await file.read(), agent.customer_id)
+    except (portable.ImportRefused, zipfile.BadZipFile) as e:
+        return RedirectResponse(f"/admin?message={quote('Nothing imported: ' + str(e))}", status_code=303)
+    done = ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in result["counts"].items())
+    return RedirectResponse(f"/admin?message={quote('Imported ' + done)}", status_code=303)
 
 
 @app.post("/admin/kill")

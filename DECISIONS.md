@@ -552,3 +552,14 @@ change set. The run is submitted before anything is applied, so a rejected promp
 - Data sits on its own disk that survives a VM replacement; `terraform destroy` deletes it too.
 - A Gemini key, if used, is read from Secret Manager at boot; Terraform only grants access, so the key never enters
   state (CR-2.1).
+
+## Exporting and importing knowledge and files (BK-8)
+- One zip: a manifest (format, pack and version, counts) and a JSON file per table, plus the stored files. Every
+  version is included, so history and undo survive the move. Logins and secrets stay out: they're set up again on the
+  new install (CR-1.4). Admin only, on the Admin screen and with `bta export` / `bta import`.
+- Import only into an empty install (restore or move), never a merge: merging two histories means deciding whose
+  version wins per record, which is the knowledge agent's job through change sets, not an import's.
+- An export from an older pack version imports into a newer pack; a newer one is refused until the install is updated.
+- The first real export found a run's output PDF changed on disk after it was stored (likely saved by a viewer). The
+  export carries such a file as it is now, with a fresh checksum for the trip, and names it, rather than failing.
+

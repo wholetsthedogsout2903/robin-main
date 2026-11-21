@@ -51,6 +51,7 @@ limits.
 | **Knowledge store** | Per-user, versioned knowledge entries (see doc 08) |
 | **Business knowledge store** | The customer's typed, versioned records (properties, units, utility accounts, rules), the proposals runs make against them, and change sets (doc 11) |
 | **Industry pack** | Config for the assumed industry: collection schemas, glossary, rule templates, and which collection holds label rules (doc 11) |
+| **Export and import** | All of a customer's knowledge and files as one zip, for backup or moving to another install; imported only into an empty install (BK-8) |
 | **File store** | The customer's files (PDFs, CSVs): added by the admin CLI or uploaded under Knowledge, which starts a knowledge agent run on the file (FS-1.1); plus files runs produce or download. Never overwritten (doc 10) |
 | **Run store** | Run state, checkpoints, logs, screenshots, outputs |
 | **Notifier** | Sends run reports and stop notices to the manager |

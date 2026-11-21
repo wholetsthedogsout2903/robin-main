@@ -208,6 +208,37 @@ def cmd_files(args) -> None:
         sys.exit(str(e))
 
 
+def cmd_export(args) -> None:
+    """BK-8.1: knowledge and files; never logins, secrets or runs."""
+    from bta import db
+    from bta.knowledge import portable
+    db.init()
+    agent, _ = agent_and_role()
+    blob = portable.export_zip(agent.customer_id)
+    Path(args.path).write_bytes(blob)
+    print(f"Wrote {args.path} ({len(blob)} bytes). It holds account numbers in full: keep it as safe as the install.")
+    changed = portable.manifest(blob)["changed_since_stored"]
+    if changed:
+        print(f"{len(changed)} file(s) changed on disk after they were stored (exported as they are now): "
+              + "; ".join(changed))
+
+
+def cmd_import(args) -> None:
+    """BK-8.2: all or nothing, into an install with no knowledge or files yet."""
+    from bta import db
+    from bta.knowledge import portable
+    db.init()
+    agent, _ = agent_and_role()
+    try:
+        result = portable.import_zip(Path(args.path).read_bytes(), agent.customer_id)
+    except (OSError, portable.ImportRefused) as e:
+        sys.exit(f"Nothing imported: {e}")
+    print("Imported: " + ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in result["counts"].items()))
+    if result["unknown_users"]:
+        print(f"Knowledge entries of users this install doesn't have: {', '.join(result['unknown_users'])}. "
+              "Add them to config/users.yaml to see their entries.")
+
+
 def cmd_changes(args) -> None:
     """BK-5.3 / BK-5.4: review change sets. Applying, rejecting and undoing are for the manager or an admin."""
     from bta import db
@@ -591,6 +622,14 @@ def main() -> None:
     s.add_argument("--name", help="its name in the store (add: defaults to the file's name; get: required)")
     s.add_argument("--user", default="admin")
     s.set_defaults(fn=cmd_files)
+
+    s = sub.add_parser("export", help="download all knowledge and files as one zip (BK-8.1)")
+    s.add_argument("path", help="the zip to write")
+    s.set_defaults(fn=cmd_export)
+
+    s = sub.add_parser("import", help="import a knowledge export into an empty install (BK-8.2)")
+    s.add_argument("path", help="the zip made by `bta export` or the Admin screen")
+    s.set_defaults(fn=cmd_import)
 
     s = sub.add_parser("changes", help="business knowledge change sets: review, apply, reject, undo (BK-5)")
     s.add_argument("action", choices=["list", "show", "apply", "reject", "undo"])

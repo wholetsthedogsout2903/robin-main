@@ -170,6 +170,12 @@ don't stop to ask for facts that never change.
 | BK-7.4 | Observations never change records. One that disagrees with a record becomes a proposal (BK-3.2) | P0 |
 | BK-7.5 | A run's report names every observation it used and its age (as BK-2.6). Expired observations are kept for history but never used | P0 |
 
+### Export and import
+| ID | Requirement | Priority |
+|---|---|---|
+| BK-8.1 | An admin can download everything the agents know as one zip: users' knowledge entries (doc 08), business records with every version, proposals and change sets, and every stored file (doc 10 FS) with its checksum. Logins, secrets, connected accounts, channels and runs are never included (CR-1.4). A file changed on disk after it was stored is exported as it is now and named in the export | P0 |
+| BK-8.2 | An admin can import an export into an install with no knowledge or files yet, to restore one or move a customer to another install. It's all or nothing: the format, the industry pack (same pack, same or older version), the collections and every file's checksum are checked before anything is written. Ids, versions and history are kept, so undo still works; records take the importing install's customer. Merging into existing knowledge isn't supported | P0 |
+
 ## Example: the monthly utility split
 Prompt: *"Split this month's DTE bills across the units and record each unit's share."*
 
