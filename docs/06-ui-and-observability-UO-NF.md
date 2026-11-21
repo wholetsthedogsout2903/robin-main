@@ -28,6 +28,9 @@
 | ID | Requirement |
 |---|---|
 | NF-1 | **Security:** encryption at rest for secrets and run data; TLS in transit; role-based app access with two roles, **member** and **admin**. Managing an agent isn't a role: each agent names its manager, any member or admin (doc 01 Agent.manager_id), who sees the agent's runs, answers its questions, decides its business knowledge changes and receives its notices |
+| NF-1a | **Inviting people.** Only admins invite, by name, email and role (member or admin). An invite is a one-time link that expires after 72 hours, shown once to the admin, who sends it themselves; only its hash is stored. A new link replaces the old. The person sets a password (12 characters or more) or continues with Google. An email has one account or open invite. Making someone an agent's manager stays in config (Agent.manager_id) | P0 |
+| NF-1b | **Sign in with Google**, for every role, alongside passwords. Google must have verified the email: on an invite it must be the invited email; after that the person is found by their linked Google account, or (first time) by the email on their account. A Google-only account has no password. Turned on by a Web OAuth client saved in the data folder | P0 |
+| NF-1c | **Deactivating.** An admin deactivates an invited person, which ends their sessions at once and unlinks Google; they can't deactivate themselves. People in config are removed in config | P0 |
 | NF-2 | **Privacy:** minimal page content is sent to LLMs; redaction per GA-3.6; prompts are scanned for secrets (CR-2.7); 30-day default retention for screenshots and logs |
 | NF-3 | **Reliability:** the orchestrator survives browser crashes and resumes from its checkpoint |
 | NF-4 | **Observability:** metrics for completion, safe stops by reason, wrong actions, login success, loop stops, and cost per run |

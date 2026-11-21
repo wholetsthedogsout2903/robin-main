@@ -92,7 +92,7 @@ write. Both may use the same provider; the rules that apply come from which one 
 Every record belongs to one **Customer**. The current build has a single customer; the model must not assume it.
 
 - **Customer:** id, name, created_at (P1 (interface): sign-up and many customers)
-- **User:** id, customer_id, name, role (member or admin; NF-1), email, mobile (confirmed, with consent time), preferred_channel, texts_stopped (doc 09 CV-1.1, SM-1.3)
+- **User:** id, customer_id, name, role (member or admin; NF-1), status (invited, active, deactivated; NF-1a, NF-1c), sign-in (password hash and/or a linked Google account; NF-1b), email, mobile (confirmed, with consent time), preferred_channel, texts_stopped (doc 09 CV-1.1, SM-1.3)
 - **Message:** id, customer_id, agent_id, channel, direction, from or to user (or unknown sender), run_id, question_id, status (task, answer, ignored, dropped, sent), at. Ignored and dropped messages keep no content (CV-1.2, CV-1.4, CV-1.7)
 - **Agent:** id, customer_id, name, manager_id (any member or admin), role_id, capabilities, browser_profile_ref, logins_from (another agent whose site logins it uses, CR-1.1b)
 - **Role:** id, customer_id, allowed_sites, action_rules (allowed or forbidden per action type), site_permissions (per-site narrowing of action_rules), text_recipients (who the texts service may write to, SM-1.7), limits, max_delegation_depth (P1)

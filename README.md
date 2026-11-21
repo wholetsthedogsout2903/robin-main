@@ -34,6 +34,12 @@ Sign in at http://127.0.0.1:8000 as one of the local dev users. Their passwords 
 | `mgr` | `dev-mgr` | manager (the agent's manager; receives reports and login-failure notices) |
 | `admin` | `dev-admin` | admin (Admin screen, kill switch, knowledge audit) |
 
+**People.** An admin invites people on the **Admin** screen (name, email, role) and sends them the one-time link
+it shows. They set a password or continue with Google. For Google sign-in, create an OAuth client of type *Web
+application* in Google Cloud with the redirect URI `http://127.0.0.1:8000/auth/google/callback`, download its JSON,
+and save it as `data/google_sign_in_client.json` (on a server, in the data folder). Without that file, sign-in is by
+password only. Add `email:` to a user in `config/users.yaml` to let them use Google too.
+
 Try these prompts on the **New task** screen:
 
 - `From Ledger, list all invoices with status Overdue, with invoice number, client and net amount.`

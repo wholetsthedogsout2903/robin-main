@@ -25,7 +25,7 @@ from fastapi.templating import Jinja2Templates
 
 from bta import db, prompts
 from bta.knowledge import business, onboarding
-from bta.accounts import credentials
+from bta.accounts import credentials, people
 from bta.tools import files
 from bta.knowledge import user as knowledge
 from bta.engine import llm
@@ -110,8 +110,8 @@ def _run_or_404(run_id: str, user) -> dict:
 
 
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, error: str = ""):
-    return render(request, "login.html", None, error=error)
+def login_page(request: Request, error: str = "", message: str = ""):
+    return render(request, "login.html", None, error=error, message=message, google=people.google_client() is not None)
 
 
 @app.post("/login")
@@ -124,6 +124,75 @@ def login(request: Request, user_id: str = Form(...), password: str = Form(...))
     # would look signed out. Lax still keeps it off cross-site POSTs.
     resp.set_cookie(COOKIE, _sign(user.id), httponly=True, samesite="lax")
     return resp
+
+
+# --- invitations and Google sign-in (NF-1a, NF-1b) ---------------------------------------------------------------
+
+OAUTH_COOKIE = "bta_google_state"
+
+
+def _signed(value: str) -> str:
+    return value + "." + hmac.new(_key(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def _unsigned(value: str) -> str | None:
+    body, _, sig = (value or "").rpartition(".")
+    ok = body and hmac.compare_digest(sig, hmac.new(_key(), body.encode(), hashlib.sha256).hexdigest())
+    return body if ok else None
+
+
+def _signed_in(user) -> RedirectResponse:
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(COOKIE, _sign(user.id), httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/auth/google")
+def google_start(request: Request, invite: str = ""):
+    if people.google_client() is None:
+        raise HTTPException(status_code=404)
+    state = secrets.token_urlsafe(24)
+    resp = RedirectResponse(people.google_auth_url(state, str(request.url_for("google_callback"))), status_code=303)
+    resp.set_cookie(OAUTH_COOKIE, _signed(f"{state}|{invite}"), httponly=True, samesite="lax", max_age=600)
+    return resp
+
+
+@app.get("/auth/google/callback", name="google_callback")
+def google_callback(request: Request, code: str = "", state: str = ""):
+    saved = _unsigned(request.cookies.get(OAUTH_COOKIE, ""))
+    expected, _, invite = (saved or "").partition("|")
+    if not saved or not code or not hmac.compare_digest(expected, state):
+        return RedirectResponse("/login?message=" + quote("Google sign-in didn't complete; try again"), status_code=303)
+    try:
+        claims = people.google_identity(code, str(request.url_for("google_callback")))
+        user = people.sign_in_with_google(claims, invite or None)
+    except (people.PeopleError, ValueError) as e:
+        back = f"/invite/{invite}" if invite else "/login"
+        return RedirectResponse(f"{back}?message={quote(str(e))}", status_code=303)
+    resp = _signed_in(user)
+    resp.delete_cookie(OAUTH_COOKIE)
+    return resp
+
+
+@app.get("/invite/{token}", response_class=HTMLResponse)
+def invite_page(request: Request, token: str, message: str = ""):
+    try:
+        person = people.open_invite(token)
+    except people.PeopleError as e:
+        return render(request, "invite.html", None, person=None, message=str(e), status_code=410)
+    return render(request, "invite.html", None, person=person, token=token, message=message,
+                  google=people.google_client() is not None, min_password=people.MIN_PASSWORD)
+
+
+@app.post("/invite/{token}")
+def invite_accept(token: str, password: str = Form(...), confirm: str = Form(...)):
+    if password != confirm:
+        return RedirectResponse(f"/invite/{token}?message={quote('The passwords differ')}", status_code=303)
+    try:
+        user = people.accept_with_password(token, password)
+    except people.PeopleError as e:
+        return RedirectResponse(f"/invite/{token}?message={quote(str(e))}", status_code=303)
+    return _signed_in(user)
 
 
 @app.post("/logout")
@@ -817,11 +886,7 @@ def knowledge_history(request: Request, entry_id: str):
 @app.get("/admin", response_class=HTMLResponse)
 def admin(request: Request, message: str = ""):
     user = require(request, "admin")
-    agent, role = agent_and_role()
-    return render(request, "admin.html", user, agent=agent, role=role, profiles=site_profiles(),
-                  killed=db.is_killed(agent.id), metrics=metrics.compute(),
-                  agent_yaml=config_file_text("agent.yaml"), manager=users().get(agent.manager_id),
-                  message=message)
+    return _admin_page(request, user, message=message)
 
 
 @app.get("/admin/export")
@@ -847,6 +912,49 @@ async def import_knowledge(request: Request, file: UploadFile = File(...)):
         return RedirectResponse(f"/admin?message={quote('Nothing imported: ' + str(e))}", status_code=303)
     done = ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in result["counts"].items())
     return RedirectResponse(f"/admin?message={quote('Imported ' + done)}", status_code=303)
+
+
+def _admin_page(request: Request, user, message: str = "", link: str = ""):
+    agent, role = agent_and_role()
+    return render(request, "admin.html", user, agent=agent, role=role, profiles=site_profiles(),
+                  killed=db.is_killed(agent.id), metrics=metrics.compute(),
+                  agent_yaml=config_file_text("agent.yaml"), manager=users().get(agent.manager_id),
+                  message=message, link=link, people=people.listing(agent.customer_id),
+                  config_people=[u for u in users().values() if u.source == "config"])
+
+
+@app.post("/admin/people/invite", response_class=HTMLResponse)
+def people_invite(request: Request, name: str = Form(...), email: str = Form(...), role: str = Form("member")):
+    """NF-1a: the link is shown once, in this response; only its hash is stored."""
+    user = require(request, "admin")
+    try:
+        person, token = people.invite(agent_and_role()[0].customer_id, user, name, email, role)
+    except people.PeopleError as e:
+        return _admin_page(request, user, message=f"Not invited: {e}")
+    return _admin_page(request, user, message=f"Invited {person['name']}. Send them this link; it works once, "
+                                              f"for {people.INVITE_HOURS} hours.",
+                       link=f"{str(request.base_url).rstrip('/')}/invite/{token}")
+
+
+@app.post("/admin/people/{person_id}/reinvite", response_class=HTMLResponse)
+def people_reinvite(request: Request, person_id: str):
+    user = require(request, "admin")
+    try:
+        token = people.reinvite(person_id, user)
+    except people.PeopleError as e:
+        return _admin_page(request, user, message=f"Not done: {e}")
+    return _admin_page(request, user, message="A new link; the old one no longer works.",
+                       link=f"{str(request.base_url).rstrip('/')}/invite/{token}")
+
+
+@app.post("/admin/people/{person_id}/deactivate")
+def people_deactivate(request: Request, person_id: str):
+    user = require(request, "admin")
+    try:
+        people.deactivate(person_id, user)
+    except people.PeopleError as e:
+        return RedirectResponse(f"/admin?message={quote('Not done: ' + str(e))}", status_code=303)
+    return RedirectResponse(f"/admin?message={quote('Deactivated: they are signed out everywhere')}", status_code=303)
 
 
 @app.post("/admin/kill")

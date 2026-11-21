@@ -1,5 +1,5 @@
 """NF-1: the simplest role check that separates member and admin, plus "is this agent's manager". Users live in
-config/users.yaml."""
+config/users.yaml, plus people an admin invited (NF-1a, bta/accounts/people.py)."""
 
 import hashlib
 import hmac
@@ -17,8 +17,10 @@ def hash_password(password: str) -> str:
 
 
 def check_password(user_id: str, password: str) -> User | None:
-    user = users().get(user_id)
-    if user is None:
+    """`user_id` may be the user's id or email. A Google-only account has no password to check (NF-1b)."""
+    user = users().get(user_id) or next((u for u in users().values()
+                                         if u.email and u.email.lower() == user_id.strip().lower()), None)
+    if user is None or not user.password_hash:
         return None
     _, iterations, salt, digest = user.password_hash.split("$")
     candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(iterations)).hex()

@@ -563,3 +563,13 @@ change set. The run is submitted before anything is applied, so a rejected promp
 - The first real export found a run's output PDF changed on disk after it was stored (likely saved by a viewer). The
   export carries such a file as it is now, with a fresh checksum for the trip, and names it, rather than failing.
 
+## Inviting people and signing in with Google (NF-1a to NF-1c, OQ-14)
+- The product owner decided (2026-11-21): admins only invite; Google sign-in for all roles; agent managers stay in
+  config. People in `config/users.yaml` stay as they are (local development, the first admin); invited people live in
+  the database and join them at sign-in.
+- The admin copies the invite link and sends it: the app doesn't send email (P1), and sending from the agent's Gmail
+  would mix the agent's identity with account administration.
+- Google sign-in matches the verified email, then links the Google account (its `sub`), so a later change of email
+  at Google doesn't lock the person out. An invite accepted with Google must be for the same email.
+- Sessions name a user, so deactivating ends them at once without a session table.
+

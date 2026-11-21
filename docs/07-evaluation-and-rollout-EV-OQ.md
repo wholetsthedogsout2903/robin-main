@@ -94,8 +94,9 @@
       can belong to several customers (e.g. a property manager working for several owners).
     - **People and roles within a customer.** Account owner, admin, manager, user: which are separate roles, which can
       be the same person, and how people are invited and removed. *Partly answered (2026-11-02): two app roles,
-      member and admin; the manager is a per-agent assignment, not a role (NF-1). Account owner and invitations are
-      open.*
+      member and admin; the manager is a per-agent assignment, not a role (NF-1). Answered (2026-11-21): admins
+      invite by a one-time link and deactivate; people sign in with a password or Google; managers stay in config
+      (NF-1a to NF-1c). Account owner is open.*
     - **Managers.** One per agent today (Agent.manager_id). With several, who receives reports and stop notices, who
       answers a run's questions (TE-2.3a), and who reviews business knowledge change sets (BK-5).
     - **The agent's identity.** The sign-up email must not be the agent's identity (CH-1.1): whether the platform

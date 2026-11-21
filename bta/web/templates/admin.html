@@ -1,10 +1,25 @@
 {% extends "base.html" %}{% block body %}
 <h1>Admin</h1>
-{% if message %}<p class="{{ 'error' if message.startswith('Nothing') else 'ok' }}">{{ message }}</p>{% endif %}
+{% if message %}<p class="{{ 'error' if message.startswith(('Nothing', 'Not ')) else 'ok' }}">{{ message }}</p>{% endif %}
+{% if link %}<p><input readonly size="80" value="{{ link }}" onclick="this.select()"></p>{% endif %}
 <h2>Kill switch</h2>
 <p>Agent <b>{{ agent.name }}</b> is {% if killed %}<span class="error">STOPPED: no runs can start or continue</span>{% else %}<span class="ok">active</span>{% endif %}.</p>
 <form method="post" action="/admin/kill">{% if killed %}<input type="hidden" name="engage" value="off"><button>Release kill switch</button>
 {% else %}<input type="hidden" name="engage" value="on"><button>Stop all runs for this agent now</button>{% endif %}</form>
+
+<h2>People</h2>
+<p class="muted">Invite someone by email: you get a one-time link to send them. They set a password or continue with
+Google as that email. To make someone an agent's manager, change config/agent.yaml.</p>
+<form method="post" action="/admin/people/invite">
+<label>Name <input name="name" required></label> <label>Email <input name="email" type="email" required></label>
+<label>Role <select name="role"><option>member</option><option>admin</option></select></label> <button>Invite</button></form>
+<table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr>
+{% for p in people %}<tr><td>{{ p.name }}</td><td>{{ p.email }}</td><td>{{ p.role }}</td><td>{{ p.status }}</td><td>
+{% if p.status == 'invited' %}<form method="post" action="/admin/people/{{ p.id }}/reinvite" style="display:inline"><button>New link</button></form>{% endif %}
+{% if p.status != 'deactivated' and p.id != user.id %}<form method="post" action="/admin/people/{{ p.id }}/deactivate" style="display:inline"><button>Deactivate</button></form>{% endif %}
+</td></tr>{% endfor %}
+{% for u in config_people %}<tr><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td><td>active</td>
+<td class="muted">in config/users.yaml</td></tr>{% endfor %}</table>
 
 <h2>Agent and role</h2>
 <p class="muted">Read-only. Change config/agent.yaml through a reviewed commit; git history is the audit log (GA-1.5).</p>

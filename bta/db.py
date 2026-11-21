@@ -86,6 +86,16 @@ CREATE TABLE IF NOT EXISTS questions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, round INTEGER, items TEXT, asked_at REAL, answers TEXT,
   answered_by TEXT, answered_at REAL
 );
+CREATE TABLE IF NOT EXISTS people (
+  id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, email TEXT, role TEXT, password_hash TEXT, status TEXT,
+  invited_by TEXT, created_at REAL, updated_at REAL
+);
+CREATE TABLE IF NOT EXISTS invites (
+  token_sha256 TEXT PRIMARY KEY, person_id TEXT, created_by TEXT, created_at REAL, expires_at REAL, used_at REAL
+);
+CREATE TABLE IF NOT EXISTS google_sign_in (
+  user_id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, linked_at REAL
+);
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL

@@ -212,7 +212,9 @@ class User(BaseModel):
     id: str
     name: str
     role: Literal["member", "admin"]  # NF-1: the agent's manager is Agent.manager_id, not a role
-    password_hash: str
+    password_hash: str = ""           # empty: signs in with Google only (NF-1b)
+    email: str = ""                   # NF-1b: Google sign-in matches it
+    source: Literal["config", "invited"] = "config"  # NF-1a: invited people live in the database
 
 
 def _load(path: Path) -> dict:
@@ -348,8 +350,23 @@ def industry_pack() -> IndustryPack:
 
 
 @lru_cache
-def users() -> dict[str, User]:
+def config_users() -> dict[str, User]:
     return {u["id"]: User(**u) for u in _load(CONFIG_DIR / "users.yaml")["users"]}
+
+
+def users() -> dict[str, User]:
+    """NF-1: the people who can sign in: config's users, plus active people an admin invited (NF-1a)."""
+    import sqlite3
+    from bta import db
+    out = dict(config_users())
+    try:
+        rows = db.query("SELECT * FROM people WHERE status = 'active'")
+    except sqlite3.OperationalError:  # before db.init()
+        rows = []
+    for r in rows:
+        out[r["id"]] = User(id=r["id"], name=r["name"], role=r["role"], password_hash=r["password_hash"] or "",
+                            email=r["email"], source="invited")
+    return out
 
 
 def config_file_text(name: str) -> str:
