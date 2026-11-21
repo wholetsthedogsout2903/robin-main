@@ -60,7 +60,7 @@ app and `sudo journalctl -u google-startup-scripts` for the install.
 **First-time setup on the VM:** connect logins, Google and Twilio as the main README describes, by running the
 same `bta` commands over SSH. To move an existing install's knowledge and files, download them from its Admin screen
 and import them on the new one's (`bta import`, BK-8). For Google sign-in, copy the Web OAuth client JSON to
-`/opt/robin/data/google_sign_in_client.json`:
+`/opt/robin/data/google_sign_in_client.json`. Run `bta` commands as the app's user:
 
 ```bash
 sudo -u robin env BTA_DATA_DIR=/opt/robin/data /usr/local/bin/uv run --no-sync --project /opt/robin/app bta ...
