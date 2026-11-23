@@ -42,7 +42,7 @@ def _links_to(child: dict, link: str, record_id: str) -> bool:
 
 
 def group_of(record: dict, index: dict[str, dict]) -> dict | None:
-    """The group record a record belongs to, by following its links (a unit's property, a lease's unit's property)."""
+    """The group record a record belongs to, by following its links (a task's project, a subtask's task's project)."""
     ob = checklist()
     pack = industry_pack().collections
     r, hops = record, 0
@@ -96,7 +96,7 @@ def gaps(records: list[dict]) -> list[Gap]:
 
 
 def completeness(customer_id: str) -> list[dict]:
-    """BK-6.4: per group record, a one-line summary ("owner missing; Units 2 of 2; Leases 1 of 2") and its gaps."""
+    """BK-6.4: per group record, a one-line summary ("owner missing; Tasks 2 of 2; Contracts 1 of 2") and its gaps."""
     ob = checklist()
     if ob is None:
         return []

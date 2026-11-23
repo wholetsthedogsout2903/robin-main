@@ -18,7 +18,7 @@ padding:.5em 0;border-bottom:1px solid #ddd;z-index:5}
     <option value="date signed">date signed (signing box)</option></select>
   &nbsp; Save as <input id="outname" size="40" value="{{ suggested }}">
   <button id="save">Save copy with fields</button> <span id="msg"></span>
-  <div class="muted">Signing boxes (PDF-1.9) are for DocuSign: you name the signer (Tenant 1, Landlord) and they're
+  <div class="muted">Signing boxes (PDF-1.9) are for DocuSign: you name the signer (Client 1, Contractor) and they're
   never filled. Drag to add a field; double-click a field to rename it; × removes it. To move one, remove it and
   draw it again. Saving writes every field; saving a template under its own name updates it. Fields:
   <span id="list">none yet</span></div>
@@ -39,7 +39,7 @@ function showList() {
 }
 function taken(name, except) { return fields.some(f => f !== except && f.name === name); }
 function askName(current, except) {
-  const name = (prompt("Field name (e.g. Tenant name, Start date)", current || "") || "").trim();
+  const name = (prompt("Field name (e.g. Client name, Start date)", current || "") || "").trim();
   if (name && taken(name, except)) { alert(`There's already a field named "${name}".`); return ""; }
   return name;
 }
@@ -47,7 +47,7 @@ function askName(current, except) {
 const SIGNING = /^(.+?) (signature|initials|date signed)(?: \d+)?$/;
 function signingName(kind, current, except) {
   const was = current ? (current.match(SIGNING) || [])[1] : "";
-  const signer = (prompt("Who signs here? (e.g. Tenant 1, Tenant 2, Landlord)", was || "") || "").trim();
+  const signer = (prompt("Who signs here? (e.g. Client 1, Client 2, Contractor)", was || "") || "").trim();
   if (!signer) return "";
   let name = `${signer} ${kind}`, n = 2;
   while (taken(name, except)) name = `${signer} ${kind} ${n++}`;

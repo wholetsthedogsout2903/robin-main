@@ -77,3 +77,43 @@ Don't start UI work until the Phase 2 eval results beat the baseline.
 - Credentials and secrets must never reach logs, prompts, screenshots, or test fixtures (CR-2.1 to CR-2.3). Use fake test credentials only.
 - Calculations always run in deterministic code (TE-2.7, UK-2.3), never in an LLM.
 - Keep dependencies to a minimum. Don't add new paid third-party services; they require procurement approval.
+- A customer's conventions (how they post a charge, which bill they use, memo wording) are that customer's business
+  knowledge, reviewed by their manager. Site profiles hold only how a site works, for every customer; code holds
+  neither. When a run reveals a convention, propose it as a business record, not a site-note edit.
+
+## Building through chat
+The build chat only drives the real agent. The agent must build its knowledge and do its work on its own.
+- Nothing said in the build chat (customer facts, how a site works, workflow choices) goes into anything the agents
+  read: business records, user knowledge, site or service profile notes, the industry pack's glossary. Those are
+  filled by the agents' own runs, their questions and answers (`bta answer`, the run page), and proposals and change
+  sets the manager reviews.
+- Chat-derived decisions go to builder files only: `DECISIONS.md`, `notes/`, the spec docs, code and tests.
+- Site profile notes hold only what a run saw (cite the run id), plus config the guardrails need (domains, sign-in
+  config, action markers). Never "told by the user".
+- Never import customer facts from a file written in chat. If a run asks, the user answers through its questions.
+- Run tasks in the words a customer would use, never a hand-tuned prompt that spells out the steps. When a run misses
+  something, fix the platform so the agent works it out, and add an eval (EV-7b).
+- Prefer the product's own path for user actions (import tasks, run pages) over builder-only shortcuts.
+
+## Working with the user
+- Spell out requirement IDs: lead with what it means, ID in parentheses, e.g. "questions before execution
+  (TE-2.3a)". A new ID prefix goes in its doc's file name and the table in `00-overview.md`.
+- When a run's output looks wrong, walk through each issue and its real cause first (what the planner saw and
+  wrote, the records, the code), then propose fixes and wait for the user's call. Run data can be personal: inspect
+  shapes and field names, not values.
+- Look up public facts (a site's URL or sign-in page, which provider serves a city) yourself before asking. Ask
+  only for private facts and decisions: which accounts, approvals, secrets. Never ask for a password in chat.
+- Pick sensible defaults for trivial details (wording, due dates, categories, layout) and state the choice in one
+  line. Still confirm consequential things: an outward-facing action going live the first time, permission or role
+  changes, unsettled money amounts.
+- Ask before committing, and before restarting the user's running `bta serve`.
+- When a change could belong to either repo, ask: `~/Development/browser-task-agent` is the general platform
+  without this customer's pack, sites or data; this repo keeps the customer's work. Platform fixes may need porting.
+
+## Dev gotchas
+- `uv run pytest` drives real Chrome against the sandbox and takes about 20 minutes: run it in the background.
+- Evals use the user's running `bta serve --with-sandbox` (sandbox on :8001), so sandbox changes need a restart.
+- `~/Development/pyproject.toml` is a uv workspace root: run uv only from this repo's root, and never `uv init` in
+  a `~/Development` subfolder without checking.
+- Any model change needs a full eval-set run against the baseline (EV-4). Claude isn't enabled on Vertex in the dev
+  GCP project; don't assume it is without probing again.

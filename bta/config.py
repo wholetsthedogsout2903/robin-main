@@ -292,11 +292,11 @@ class Collection(BaseModel):
 
 
 class ChecklistChild(BaseModel):
-    """BK-6.1: a record needs at least one linked record of another collection (a property's units)."""
+    """BK-6.1: a record needs at least one linked record of another collection (a project's tasks)."""
     collection: str
     link: str                        # the child's link field that points to the record
-    when: dict[str, str] = {}        # only when the record's fields have these values (an occupied unit)
-    match: dict[str, str] = {}       # only children with these values count (an active lease)
+    when: dict[str, str] = {}        # only when the record's fields have these values (an active project)
+    match: dict[str, str] = {}       # only children with these values count (an open task)
 
 
 class ChecklistItem(BaseModel):

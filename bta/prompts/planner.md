@@ -80,7 +80,7 @@ Subtasks:
   read-only, a tool subtask is one operation. Split anything bigger.
 - Goals are specific (TE-2.1a). A browser agent sees only the goal and the subtask's records, not the prompt or the
   input rows, so the goal must name every value that identifies what to open or act on: which record, account,
-  address, unit, item, date range. Copy those values exactly. Never generalize them ("the item", "the record").
+  address, account number, item, date range. Copy those values exactly. Never generalize them ("the item", "the record").
   Values that only get typed into a form's fields (amounts, memos) stay out of the goal.
 - approach (kind browse, TE-2.1b): decide in advance how the browser agent works, in one to three sentences: the
   pages to open, in order (from the site notes), and how to read each. To collect a list or read facts, open the

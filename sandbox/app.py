@@ -3,8 +3,8 @@
 - Ledger  (http://ledger.localhost:8001): invoices, username/password + TOTP login.
 - Billing (http://billing.localhost:8001): charges with a "New charge" form, email/password login, then a
   6-digit code emailed to the agent. The "email" lands in a fake inbox at /__sandbox/mailbox.
-- Ledger's Statements page asks the agent to "Verify it's you" (SMS or Email) mid-task, like Apartments.com's
-  Properties page (doc 09).
+- Ledger's Statements page asks the agent to "Verify it's you" (SMS or Email) mid-task, as some real sites
+  do (doc 09).
 
 Chrome resolves *.localhost to 127.0.0.1, so each site gets its own origin and cookies.
 Test-only control endpoints live under /__sandbox/ on 127.0.0.1:8001.

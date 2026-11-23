@@ -1043,8 +1043,8 @@ async def _open_form(ctx: RunContext, idx: int, s: SubtaskPlan, site, checkpoint
 
 
 def _match_row_fields(s: SubtaskPlan, rows: list[dict]) -> SubtaskPlan:
-    """TE-2.10 / TE-4.9: locate_by and set_fields name the input rows' fields, matched as field names ("Property" is
-    property). A name the rows don't have stops the subtask with their fields named, for a re-plan (TE-5.8), rather
+    """TE-2.10 / TE-4.9: locate_by and set_fields name the input rows' fields, matched as field names ("Project" is
+    project). A name the rows don't have stops the subtask with their fields named, for a re-plan (TE-5.8), rather
     than every row being skipped for want of a value."""
     keys = list(dict.fromkeys(k for r in rows for k in r))
     by = {safe_field_name(k): k for k in keys}

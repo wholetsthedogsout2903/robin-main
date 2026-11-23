@@ -18,7 +18,7 @@ from bta.safety.sensitive import SENSITIVE_FIELD_HINT
 
 _TYPES = {"/Tx": "text", "/Btn": "checkbox", "/Ch": "choice", "/Sig": "signature"}
 _EDITABLE = ("text", "checkbox", "signature")
-# PDF-1.9: a signing box's name says whose it is and what kind, e.g. "Tenant 1 signature", "Landlord initials 2"
+# PDF-1.9: a signing box's name says whose it is and what kind, e.g. "Client 1 signature", "Contractor initials 2"
 _SIGNING = re.compile(r"^(?P<role>.+?) (?P<kind>signature|initials|date signed)(?: \d+)?$")
 _TRUE = {"yes", "true", "on", "x", "checked", "1"}
 

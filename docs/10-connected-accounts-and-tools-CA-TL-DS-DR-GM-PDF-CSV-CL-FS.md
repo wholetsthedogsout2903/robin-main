@@ -169,5 +169,6 @@ sets and the rules; the service knows nothing about what the rows are.
 
 ## Rollout constraint (OQ-10)
 Until Google verifies the OAuth app, it stays in Testing mode: up to 100 named test users, and refresh tokens expire
-after 7 days, so a demo account must reconnect weekly. Gmail read scopes also need a yearly security assessment
+after 7 days, so a demo account must reconnect weekly. The APIs a service uses (Sheets, Gmail) must be enabled in the
+OAuth client's GCP project, or its calls fail with 403. Gmail read scopes also need a yearly security assessment
 (CASA) before customers can use them.

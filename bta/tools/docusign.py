@@ -83,7 +83,7 @@ def signers_arg(raw) -> dict[str, dict]:
     except json.JSONDecodeError as e:
         raise _tool_error(f"signers isn't valid JSON: {e.msg}")
     if not isinstance(value, dict) or not all(isinstance(v, dict) for v in value.values()):
-        raise _tool_error('signers must be like {"Tenant 1": {"name": "...", "email": "..."}}')
+        raise _tool_error('signers must be like {"Client 1": {"name": "...", "email": "..."}}')
     for role, s in value.items():
         if not str(s.get("name") or "").strip() or not _EMAIL.match(str(s.get("email") or "").strip()):
             raise _tool_error(f"signer '{role}' needs a name and an email address")

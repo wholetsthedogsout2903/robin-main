@@ -130,7 +130,7 @@ def _norm(s: str) -> str:
 
 def resolve(ref: str, records: list[dict], collection_name: str | None = None) -> list[dict]:
     """BK-2.2: the records a reference could mean: by name, id, or external identifier. If none match exactly, a
-    record whose own last key part matches (a unit's label) is a candidate. The caller decides what 0 or 2+ mean."""
+    record whose own last key part matches (a task's number) is a candidate. The caller decides what 0 or 2+ mean."""
     index = {r["id"]: r for r in records}
     pool = [r for r in records if collection_name in (None, r["collection"])]
     want = _norm(ref)
