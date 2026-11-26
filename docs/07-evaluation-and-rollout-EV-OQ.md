@@ -97,9 +97,11 @@
       member and admin; the manager is a per-agent assignment, not a role (NF-1). Answered (2026-11-21): admins
       invite by a one-time link and deactivate; people sign in with a password or Google; managers stay in config
       (NF-1a to NF-1c). Account owner is open.*
-    - **Managers.** One per agent today (Agent.manager_id). With several, who receives reports and stop notices, who
+    - **Managers.** *Proposed (2026-11-26, DECISIONS.md): no manager; notices and reviews go to the customer's admins.*
+      One per agent today (Agent.manager_id). With several, who receives reports and stop notices, who
       answers a run's questions (TE-2.3a), and who reviews business knowledge change sets (BK-5).
-    - **The agent's identity.** The sign-up email must not be the agent's identity (CH-1.1): whether the platform
+    - **The agent's identity.** *Proposed (2026-11-26, DECISIONS.md): the admin invites a different email, whose owner
+      connects it once for all the customer's agents.* The sign-up email must not be the agent's identity (CH-1.1): whether the platform
       issues each agent a forwarding address, or the customer brings its own mailbox.
     - **Customer knowledge vs platform knowledge.** What a run learns about a site (navigation, controls) is shared by
       every customer and needs an operator's review; what it learns about the customer (accounts, formats, playbooks)

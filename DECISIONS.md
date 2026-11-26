@@ -573,3 +573,22 @@ change set. The run is submitted before anything is applied, so a rejected promp
   at Google doesn't lock the person out. An invite accepted with Google must be for the same email.
 - Sessions name a user, so deactivating ends them at once without a session table.
 
+
+## Customers, agents and the agent's mailbox (NF-1, CH-1.1, CA-1.3, OQ-14) — DRAFT, post-pilot, not yet built
+- Proposed 2026-11-26 in chat, pending the product owner's review. Nothing in the code follows it yet.
+- Post-pilot (agreed 2026-11-26): the pilot is one VM per partner, accounts created by hand (notes/pilot.md), so it
+  needs no sign-up and no multi-customer model. This is the shape for when sign-up opens.
+- Robin is the platform. A customer who signs up becomes its admin and gets all the agents (today: the general,
+  knowledge and maintenance agents), each with its role from config. Agents are never chosen per customer.
+- No manager. Reports, questions (TE-2.3a), stop and login-failure notices, and knowledge change sets (BK-5) go to the
+  customer's admins. This replaces `Agent.manager_id`; with several admins, each sees them all.
+- The agents' mailbox is a second person: the admin invites an email address that is not their own (CH-1.1: the
+  sign-up email is not the agent's identity). Whoever owns that mailbox accepts, signs in with Google, and approves
+  the Gmail scopes (CA-1.2). One connection per customer (CA-1.3) serves every agent, as `logins_from` already shares
+  site logins between agents.
+- That address is the agents' mailbox only: it is not an app user, can't sign in or submit tasks, and is never
+  treated as a member's registered address (CV-1.2), so an agent can't email itself a task.
+- A non-Google mailbox uses the IMAP backend (CH-2.4) with an app password, set up by the same invite.
+- Open: customer sign-up and many customers are still P1 (interface); this needs the multi-customer data model first
+  (agents provisioned per customer, `customer_id` on every record). Google verification and the yearly Gmail
+  assessment (OQ-10) gate any public use.
