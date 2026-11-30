@@ -576,8 +576,31 @@ change set. The run is submitted before anything is applied, so a rejected promp
 
 ## Customers, agents and the agent's mailbox (NF-1, CH-1.1, CA-1.3, OQ-14) — DRAFT, post-pilot, not yet built
 - Proposed 2026-11-26 in chat, pending the product owner's review. Nothing in the code follows it yet.
-- Post-pilot (agreed 2026-11-26): the pilot is one VM per partner, accounts created by hand (notes/pilot.md), so it
-  needs no sign-up and no multi-customer model. This is the shape for when sign-up opens.
+- Decided 2026-11-28 (product owner): a customer who pays is the admin of their own account by default. Each customer
+  gets their own VM (the existing `infra/` Terraform, one process, SQLite), so customers stay apart and there is no
+  multi-customer model inside one process. The "post-pilot" shape below (one shared deployment) is not the plan.
+- Sign-up for now, no payment (2026-11-28): the first person to sign up on a fresh install is its admin, with no invite
+  (NF-1d). Sign-up then closes, and everyone else is invited by an admin (NF-1a). It is "first wins", not open to all:
+  open sign-up on a customer's own VM would make every visitor an admin of that business. Payment comes later; when
+  it does, it decides who may reach the sign-up page, not who becomes admin. No payment provider is chosen (it would
+  need a procurement ticket).
+- The install is the business: there is no separate business-name record yet.
+- The agents' address is issued by the platform, not brought by the customer (2026-11-28, supersedes the "invited
+  mailbox owner" idea above): the business gets one at sign-up, so no second person has to own or connect a mailbox.
+  It receives verification codes. It is the agents' identity (CH-1.1), never a member's: Robin acts as itself and never
+  as a member. If Robin sends, mail goes out as Robin ("Robin for <member>") with the member as Reply-To.
+- Sending stays draft-only for now (GM-1.1). It opens later as a spec change with its own requirement IDs, behind a
+  recipient allowlist like the texts service's, approval by a person at first, per-run and per-day caps, and an audit
+  log without message content.
+- Mailbox cost (Google list prices, 2026-11-28): a Workspace Business Starter seat is $7 a user a month on a one-year
+  commitment ($8.40 month to month); up to 30 aliases per user are free. Pilot: one seat per customer, made by hand,
+  reusing the Gmail backend; it is 6-8% of a customer's VM and model cost. At hundreds of customers, move to an inbound
+  email service (about $0.10 per 1,000 messages) behind the same channel interface (CH-2.4); that needs a procurement
+  ticket and SPF, DKIM and DMARC if Robin sends. Pooling customers as aliases on one seat is cheaper but shares an
+  inbox, so it is not the plan. To check: Workspace's "Gmail only" licence price, daily send limits, and whether an
+  internal Workspace app avoids Google's verification (unverified).
+- Provisioning a VM per customer automatically (Terraform per customer, its address and HTTPS, handing the link to the
+  payer) is not built.
 - Robin is the platform. A customer who signs up becomes its admin and gets all the agents (today: the general,
   knowledge and maintenance agents), each with its role from config. Agents are never chosen per customer.
 - No manager. Reports, questions (TE-2.3a), stop and login-failure notices, and knowledge change sets (BK-5) go to the

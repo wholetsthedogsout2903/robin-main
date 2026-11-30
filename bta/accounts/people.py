@@ -41,6 +41,34 @@ def by_email(email: str) -> User | None:
     return next((u for u in users().values() if u.email and u.email.lower() == email), None)
 
 
+def sign_up_open() -> bool:
+    """NF-1d: sign-up is open only until the install has an admin."""
+    return not any(u.role == "admin" for u in users().values())
+
+
+def sign_up(customer_id: str, name: str, email: str, password: str) -> User:
+    """NF-1d: the first person on a fresh install signs up and is its admin, with no invite. Everyone after them is
+    invited by an admin (NF-1a). The check and the insert are one statement, so two sign-ups can't both win."""
+    from bta.web.auth import hash_password
+    if not sign_up_open():
+        raise PeopleError("this install already has an admin: ask them to invite you")
+    email = _email(email)
+    if not name.strip():
+        raise PeopleError("give your name")
+    if len(password) < MIN_PASSWORD:
+        raise PeopleError(f"use at least {MIN_PASSWORD} characters")
+    if by_email(email) or db.one("SELECT id FROM people WHERE email = ? AND status != 'deactivated'", email):
+        raise PeopleError(f"{email} already has an account")
+    pid = db.new_id()
+    db.execute("INSERT INTO people (id, customer_id, name, email, role, password_hash, status, invited_by, created_at, "
+               "updated_at) SELECT ?, ?, ?, ?, 'admin', ?, 'active', '', ?, ? "
+               "WHERE NOT EXISTS (SELECT 1 FROM people WHERE role = 'admin' AND status = 'active')",
+               pid, customer_id, name.strip(), email, hash_password(password), db.now(), db.now())
+    if db.one("SELECT id FROM people WHERE id = ?", pid) is None:
+        raise PeopleError("this install already has an admin: ask them to invite you")
+    return users()[pid]
+
+
 def listing(customer_id: str) -> list[dict]:
     return db.query("SELECT * FROM people WHERE customer_id = ? ORDER BY created_at", customer_id)
 

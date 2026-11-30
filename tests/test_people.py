@@ -127,3 +127,27 @@ def test_NF_1a_the_admin_screen_lists_people(monkeypatch):
     monkeypatch.setattr(web, "current_user", lambda request: admin())
     page = TestClient(web.app).get("/admin").text
     assert "Pending Person" in page and "New link" in page and "in config/users.yaml" in page
+
+
+def test_NF_1d_the_first_sign_up_is_the_admin_and_then_sign_up_closes(isolated):
+    import yaml
+    from bta import config
+    raw = yaml.safe_load((isolated / "users.yaml").read_text())
+    raw["users"] = [u for u in raw["users"] if u["role"] != "admin"]  # a fresh install: no admin yet
+    (isolated / "users.yaml").write_text(yaml.safe_dump(raw))
+    config.config_users.cache_clear()
+    assert people.sign_up_open()
+    client = TestClient(web.app)
+    assert client.get("/signup").status_code == 200 and "Sign up" in client.get("/login").text
+    with pytest.raises(people.PeopleError, match="at least"):
+        people.sign_up(CUSTOMER, "O", "o@example.com", "short")
+    r = client.post("/signup", data={"name": "O", "email": "O@Example.com", "password": "a-long-enough-password",
+                                     "confirm": "a-long-enough-password"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/" and "bta_session" in r.cookies
+    owner = people.by_email("o@example.com")
+    assert owner.role == "admin" and owner.password_hash and not people.sign_up_open()
+    assert client.get("/signup").status_code == 410 and "Sign up" not in client.get("/login").text
+    with pytest.raises(people.PeopleError, match="already has an admin"):
+        people.sign_up(CUSTOMER, "P", "p@example.com", "a-long-enough-password")
+    _, token = people.invite(CUSTOMER, owner, "M", "m@example.com", "member")  # the new admin invites people
+    assert people.accept_with_password(token, "a-long-enough-password").role == "member"

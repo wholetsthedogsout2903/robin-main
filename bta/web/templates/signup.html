@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<h1>Sign up</h1>
+{% if message %}<p class="error">{{ message }}</p>{% endif %}
+{% if open %}
+<p>You'll be the admin: you can invite the people you work with.</p>
+<form method="post" action="/signup">
+<label>Name <input name="name" required autofocus></label>
+<label>Email <input name="email" type="email" required></label>
+<label>Password <input name="password" type="password" minlength="{{ min_password }}" required></label>
+<label>Again <input name="confirm" type="password" minlength="{{ min_password }}" required></label>
+<p><button>Sign up</button></p></form>
+{% else %}
+<p>This account already has an admin. Ask them to invite you, or <a href="/login">sign in</a>.</p>
+{% endif %}
+{% endblock %}

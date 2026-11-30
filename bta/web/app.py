@@ -111,7 +111,8 @@ def _run_or_404(run_id: str, user) -> dict:
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, error: str = "", message: str = ""):
-    return render(request, "login.html", None, error=error, message=message, google=people.google_client() is not None)
+    return render(request, "login.html", None, error=error, message=message, google=people.google_client() is not None,
+                  signup=people.sign_up_open())
 
 
 @app.post("/login")
@@ -172,6 +173,24 @@ def google_callback(request: Request, code: str = "", state: str = ""):
     resp = _signed_in(user)
     resp.delete_cookie(OAUTH_COOKIE)
     return resp
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_page(request: Request, message: str = ""):
+    """NF-1d: open only on an install with no admin yet."""
+    return render(request, "signup.html", None, open=people.sign_up_open(), message=message,
+                  min_password=people.MIN_PASSWORD, status_code=200 if people.sign_up_open() else 410)
+
+
+@app.post("/signup")
+def signup(name: str = Form(...), email: str = Form(...), password: str = Form(...), confirm: str = Form(...)):
+    if password != confirm:
+        return RedirectResponse(f"/signup?message={quote('The passwords differ')}", status_code=303)
+    try:
+        user = people.sign_up(agent_and_role()[0].customer_id, name, email, password)
+    except people.PeopleError as e:
+        return RedirectResponse(f"/signup?message={quote(str(e))}", status_code=303)
+    return _signed_in(user)
 
 
 @app.get("/invite/{token}", response_class=HTMLResponse)

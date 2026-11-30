@@ -8,4 +8,5 @@
 <label>User or email <input name="user_id" autofocus></label>
 <label>Password <input name="password" type="password"></label>
 <p><button>Sign in</button></p></form>
+{% if signup %}<p class="muted">New here? <a href="/signup">Sign up</a></p>{% endif %}
 {% endblock %}
