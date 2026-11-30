@@ -2,12 +2,12 @@
 # SP-1.3: bump `version` on every change; each run records the version it used.
 id: ledger
 name: Ledger
-version: 2   # v2: Statements page asks the agent to verify itself (doc 09)
+version: 3   # v3: users may enter credentials on the Credentials page (CR-1.2). v2: Statements page asks the agent to verify itself (doc 09)
 base_url: http://ledger.localhost:8001
 allowed_domains: [ledger.localhost]
 automation_status: approved        # SP-1.2
 tos_review: "Sandbox site, no terms to review (NF-6)."
-manual_entry_allowed: false        # CR-1.2
+manual_entry_allowed: true        # CR-1.2
 login_config:                      # LG-1.1
   login_url: http://ledger.localhost:8001/login
   check_url: http://ledger.localhost:8001/invoices

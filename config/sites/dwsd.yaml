@@ -3,7 +3,7 @@
 # the signed-in check and navigation are confirmed after the first run. SP-1.3: bump `version` on every change.
 id: dwsd
 name: Detroit Water & Sewerage (DWSD)
-version: 7   # v7: History lists bills by billing date; View Bill downloads the PDF. v6: each account has its own page; open it from the Accounts list, not the card. v5: the billing period is on the bill PDF under the account's History. v4: the billing period isn't on the dashboard; don't hunt for it. v3: dashboard layout confirmed; accounts are listed there. v2: approved for the demo, terms not reviewed. v1: starter profile, read-only, several logins
+version: 8   # v8: users may enter credentials on the Credentials page (CR-1.2). v7: History lists bills by billing date; View Bill downloads the PDF. v6: each account has its own page; open it from the Accounts list, not the card. v5: the billing period is on the bill PDF under the account's History. v4: the billing period isn't on the dashboard; don't hunt for it. v3: dashboard layout confirmed; accounts are listed there. v2: approved for the demo, terms not reviewed. v1: starter profile, read-only, several logins
 base_url: https://csportal.detroitmi.gov/
 allowed_domains: [csportal.detroitmi.gov]
 # SP-1.2 / NF-6: approved for the demo only (2026-11-01, at the product owner's request).
@@ -11,7 +11,7 @@ allowed_domains: [csportal.detroitmi.gov]
 # need a review for automated access before any customer use.
 automation_status: approved
 tos_review: "Demo only. Terms not reviewed."
-manual_entry_allowed: false
+manual_entry_allowed: true
 headless: false                    # utility sites commonly block headless Chromium; confirm on the first run
 login_config:
   mode: agent                      # LG-1.1a: a Phoenix LiveView form; Browser Use fills it with placeholders

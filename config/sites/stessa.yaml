@@ -3,7 +3,7 @@
 # the first runs. SP-1.3: bump `version` on every change.
 id: stessa
 name: Stessa
-version: 9   # v9: the Trash tab is a view. v8: row icons named exactly: the pencil opens a transaction's edit panel, the bin is delete. v7: moving a transaction to Trash (its row's delete icon, TE-4.10). v6: edits allowed for a transaction's category, sub-category and property (8h trial). v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
+version: 10   # v10: users may enter credentials on the Credentials page (CR-1.2). v9: the Trash tab is a view. v8: row icons named exactly: the pencil opens a transaction's edit panel, the bin is delete. v7: moving a transaction to Trash (its row's delete icon, TE-4.10). v6: edits allowed for a transaction's category, sub-category and property (8h trial). v5: notes hold only what the agent's runs saw. v4: Export CSV is a read (the download goes to the file store). v3: sign-in confirmed; Transactions page layout, Needs Review tab, Export CSV. v2: sign-in is Auth0 on auth.roofstock.com (Stessa's parent); app scripts on assets-vuejs.stessa.com. v1: starter profile, read only
 base_url: https://app.stessa.com/
 # app.stessa.com/web/auth0/signin hands sign-in to auth.roofstock.com (Auth0, Stessa's parent company Roofstock);
 # the app's scripts load from assets-vuejs.stessa.com (seen 2026-11-10).
@@ -14,7 +14,7 @@ allowed_domains: [app.stessa.com, assets-vuejs.stessa.com, auth.roofstock.com, w
 # TODO(ToS): approved for the demo only. The product owner's sign-off is still needed before any customer use.
 automation_status: approved
 tos_review: "Demo only. Terms read 2026-11-10: no automated-access clause; own collaborator login, never a shared password."
-manual_entry_allowed: false
+manual_entry_allowed: true
 changes_need_markers: true        # GA-3.3a: nothing changes here until milestone 8h names the bulk edit controls
 headless: false                    # unknown whether headless is blocked; confirm on the first run
 login_config:

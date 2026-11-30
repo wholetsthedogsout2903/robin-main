@@ -143,12 +143,25 @@ def test_NF_1_managing_an_agent_is_an_assignment_not_a_role():
     assert not can_view_run(members["mgr"], run, manager_of="admin")  # not this agent's manager
 
 
-def test_CR_1_2_CR_1_3_manual_entry_only_for_permitted_sites_via_masked_form(client):
+def test_CR_1_2_CR_1_3_manual_entry_only_for_permitted_sites_via_masked_form(client, monkeypatch):
+    from bta.config import site_profiles
+    monkeypatch.setattr(site_profiles()["ledger"], "manual_entry_allowed", False)  # whatever the config says today
     login(client, "alice", "dev-alice")
     page = client.get("/credentials").text
     assert 'action="/credentials/billing"' in page and 'action="/credentials/ledger"' not in page
     assert 'name="password" type="password"' in page and 'name="totp_secret" type="password"' in page
     assert client.post("/credentials/ledger", data={"username": "u", "password": "p"}).status_code == 403
+
+
+def test_CR_1_1_the_credentials_page_links_each_sites_sign_in_page(client):
+    from bta.config import site_profiles
+    login(client, "alice", "dev-alice")
+    page = client.get("/credentials").text
+    assert "<th>Sign-in page</th>" in page
+    for site in site_profiles().values():
+        if site.login_config is not None:
+            assert f'href="{site.login_config.login_url}"' in page
+            assert site.login_config.login_url.startswith(("http://", "https://"))
 
 
 def test_CR_1_4_CR_1_5_saved_credentials_are_never_displayed_and_owner_can_delete(client):
