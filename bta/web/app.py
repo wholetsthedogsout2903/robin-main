@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates
 
 from bta import db, prompts
 from bta.knowledge import business, onboarding
+from bta.accounts import sites as sites_store
 from bta.accounts import credentials, people
 from bta.tools import files
 from bta.knowledge import user as knowledge
@@ -444,6 +445,79 @@ def notifications(request: Request):
 
 
 # --- 2. Credentials ---------------------------------------------------------------------------------------
+
+SITE_FIELDS = ("name", "base_url", "login_url", "allowed_domains", "logged_in_selector", "mfa_type", "notes")
+
+
+def _sites_page(request: Request, user, message: str = "", form: dict | None = None, editing: str = "",
+                status_code: int = 200) -> HTMLResponse:
+    return render(request, "sites.html", user, sites=site_profiles(), message=message, form=form or {},
+                  editing=editing, default_selector=sites_store.SIGNED_IN_DEFAULT, status_code=status_code)
+
+
+def _site_form(name: str, base_url: str, login_url: str, allowed_domains: str, logged_in_selector: str,
+               mfa_type: str, notes: str) -> dict:
+    return {"name": name, "base_url": base_url, "login_url": login_url, "domains": allowed_domains,
+            "selector": logged_in_selector, "mfa_type": mfa_type, "notes": notes}
+
+
+@app.get("/admin/sites", response_class=HTMLResponse)
+def sites_page(request: Request, message: str = ""):
+    return _sites_page(request, require(request, "admin"), message)
+
+
+@app.get("/admin/sites/{site_id}/edit", response_class=HTMLResponse)
+def site_edit_page(request: Request, site_id: str):
+    user = require(request, "admin")
+    row = sites_store.get(site_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Site not found")
+    form = {"name": row["name"], "base_url": row["base_url"], "login_url": row["login_url"],
+            "domains": ", ".join(row["allowed_domains"]), "selector": row["logged_in_selector"],
+            "mfa_type": row["mfa_type"], "notes": row["notes"]}
+    return _sites_page(request, user, form=form, editing=site_id)
+
+
+@app.post("/admin/sites", response_class=HTMLResponse)
+def site_add(request: Request, name: str = Form(""), base_url: str = Form(""), login_url: str = Form(""),
+             allowed_domains: str = Form(""), logged_in_selector: str = Form(""), mfa_type: str = Form("none"),
+             notes: str = Form("")):
+    user = require(request, "admin")
+    try:
+        row = sites_store.create(user, name=name, base_url=base_url, login_url=login_url, domains=allowed_domains,
+                                 selector=logged_in_selector, mfa_type=mfa_type, notes=notes)
+    except sites_store.SiteError as e:
+        return _sites_page(request, user, f"Not added: {e}", _site_form(name, base_url, login_url, allowed_domains,
+                                                                        logged_in_selector, mfa_type, notes), status_code=400)
+    return RedirectResponse(f"/admin/sites?message={quote('Added ' + row['name'] + '. Add its login under Credentials.')}",
+                            status_code=303)
+
+
+@app.post("/admin/sites/{site_id}", response_class=HTMLResponse)
+def site_update(request: Request, site_id: str, name: str = Form(""), base_url: str = Form(""),
+                login_url: str = Form(""), allowed_domains: str = Form(""), logged_in_selector: str = Form(""),
+                mfa_type: str = Form("none"), notes: str = Form("")):
+    user = require(request, "admin")
+    try:
+        row = sites_store.update(user, site_id, name=name, base_url=base_url, login_url=login_url,
+                                 domains=allowed_domains, selector=logged_in_selector, mfa_type=mfa_type, notes=notes)
+    except sites_store.SiteError as e:
+        return _sites_page(request, user, f"Not saved: {e}", _site_form(name, base_url, login_url, allowed_domains,
+                                                                        logged_in_selector, mfa_type, notes),
+                           editing=site_id, status_code=400)
+    return RedirectResponse(f"/admin/sites?message={quote('Saved ' + row['name'] + ' (version ' + str(row['version']) + ').')}",
+                            status_code=303)
+
+
+@app.post("/admin/sites/{site_id}/delete", response_class=HTMLResponse)
+def site_delete(request: Request, site_id: str):
+    user = require(request, "admin")
+    try:
+        sites_store.delete(user, site_id)
+    except sites_store.SiteError as e:
+        return _sites_page(request, user, f"Not removed: {e}", status_code=400)
+    return RedirectResponse(f"/admin/sites?message={quote('Removed ' + site_id + ' and its stored logins.')}", status_code=303)
+
 
 @app.get("/credentials", response_class=HTMLResponse)
 def credentials_page(request: Request, message: str = ""):

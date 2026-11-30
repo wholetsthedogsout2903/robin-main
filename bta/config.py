@@ -2,6 +2,7 @@
 industry pack (doc 11), and app users (NF-1)."""
 
 import hashlib
+import json
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -102,6 +103,7 @@ class Role(BaseModel):
     site_permissions: dict[str, dict[ActionType, Literal["forbidden"]]] = {}
     knowledge_collections: list[str] = []   # GA-1.10 / BK-2.7: business knowledge collections it may read
     text_recipients: TextRecipients | None = None   # SM-1.7: none means the texts service has no one to write to
+    custom_sites: bool = False   # also allowed on every site an admin adds in the UI, read-only there (SP-1.7)
     action_rules: dict[str, Literal["allowed", "forbidden"]]
     limits: Limits
 
@@ -182,6 +184,7 @@ class SiteProfile(BaseModel):
     changes_need_markers: bool = False  # GA-3.3a: a changing click must match a site marker
     read_only_pages: list[str] = []     # GA-3.3b: address fragments of pages whose options only shape a read
     verification: VerificationConfig = VerificationConfig()
+    custom: bool = False                # added by an admin in the UI and kept in the database, not in config/sites
 
 
     @property
@@ -227,8 +230,7 @@ def settings() -> Settings:
 
 
 @lru_cache
-def agents() -> dict[str, tuple[Agent, Role]]:
-    """GA-1.6: every agent with its role, in config order. The first is the default for new tasks."""
+def _file_agents() -> dict[str, tuple[Agent, Role]]:
     raw = _load(CONFIG_DIR / "agent.yaml")
     roles = {r["id"]: Role(**r) for r in raw["roles"]}
     for role in roles.values():
@@ -241,6 +243,32 @@ def agents() -> dict[str, tuple[Agent, Role]]:
     return out
 
 
+_CONFIG_SITES: dict[str, list[str]] = {}  # a role's sites as config lists them, before the UI's sites are added
+
+
+def agents() -> dict[str, tuple[Agent, Role]]:
+    """GA-1.6: every agent with its role, in config order. The first is the default for new tasks.
+
+    SP-1.7: a role with `custom_sites` also gets the sites an admin added in the UI, read-only. They change while the
+    app runs, so they're merged on every call into the roles that config loaded once (in place, so a role is the same
+    object each time)."""
+    out = _file_agents()
+    custom = [r["id"] for r in custom_site_rows()]
+    for _, role in out.values():
+        if not role.custom_sites:
+            continue
+        base = _CONFIG_SITES.setdefault(role.id, list(role.allowed_sites))
+        for i in [i for i in role.site_permissions if i not in base and i not in custom]:
+            del role.site_permissions[i]  # a site that was removed
+        role.allowed_sites = base + [i for i in custom if i not in base]
+        for i in custom:
+            role.site_permissions.setdefault(i, {t: "forbidden" for t in CUSTOM_SITE_READ_ONLY})
+    return out
+
+
+agents.cache_clear = lambda: (_file_agents.cache_clear(), _CONFIG_SITES.clear())  # callers reset config by this name
+
+
 def agent_and_role(agent_id: str | None = None) -> tuple[Agent, Role]:
     all_ = agents()
     if agent_id is None:
@@ -250,8 +278,34 @@ def agent_and_role(agent_id: str | None = None) -> tuple[Agent, Role]:
     return all_[agent_id]
 
 
+CUSTOM_SITE_READ_ONLY = ("create_draft", "edit", "submit", "send", "delete")  # SP-1.7: a site added in the UI is read-only
+
+
+def custom_site_rows() -> list[dict]:
+    import sqlite3
+    from bta import db
+    try:
+        return db.query("SELECT * FROM custom_sites ORDER BY created_at")
+    except sqlite3.OperationalError:  # before db.init()
+        return []
+
+
+def _custom_profile(r: dict) -> SiteProfile:
+    """SP-1.7: a site an admin added in the UI. Sign-in is the agent mode (no selectors to hand-write), every change
+    needs a site marker and none are defined, so the agent can only read it."""
+    lc = None
+    if r["login_url"]:
+        lc = LoginConfig(mode="agent", login_url=r["login_url"], check_url=r["base_url"],
+                         logged_in_selector=r["logged_in_selector"], mfa_type=r["mfa_type"])
+    return SiteProfile(id=r["id"], name=r["name"], version=r["version"], base_url=r["base_url"],
+                       allowed_domains=r["allowed_domains"], automation_status="approved",
+                       tos_review="Added by an admin in the UI. Terms not reviewed (decision 2026-11-29).",
+                       manual_entry_allowed=True, login_config=lc, notes=r["notes"] or "",
+                       changes_need_markers=True, custom=True)
+
+
 @lru_cache
-def site_profiles() -> dict[str, SiteProfile]:
+def _file_site_profiles() -> dict[str, SiteProfile]:
     profiles = {}
     for f in sorted((CONFIG_DIR / "sites").glob("*.yaml")):
         p = SiteProfile(**_load(f))
@@ -259,9 +313,24 @@ def site_profiles() -> dict[str, SiteProfile]:
     return profiles
 
 
+def site_profiles() -> dict[str, SiteProfile]:
+    """The sites in config/sites, then the ones an admin added in the UI (read fresh: they change while it runs)."""
+    profiles = dict(_file_site_profiles())
+    for r in custom_site_rows():
+        profiles.setdefault(r["id"], _custom_profile(r))  # a site in config/sites keeps its id
+    return profiles
+
+
+site_profiles.cache_clear = _file_site_profiles.cache_clear  # callers reset config by this name
+
+
 def site_profile_hash(site_id: str) -> str:
     """SP-1.3: content hash recorded with the version, so a run log pins exactly what it used."""
-    return hashlib.sha256((CONFIG_DIR / "sites" / f"{site_id}.yaml").read_bytes()).hexdigest()[:12]
+    f = CONFIG_DIR / "sites" / f"{site_id}.yaml"
+    if not f.exists():  # a site added in the UI: its row is the content
+        row = next((r for r in custom_site_rows() if r["id"] == site_id), {})
+        return hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()[:12]
+    return hashlib.sha256(f.read_bytes()).hexdigest()[:12]
 
 
 @lru_cache

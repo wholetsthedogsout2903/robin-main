@@ -615,3 +615,19 @@ change set. The run is submitted before anything is applied, so a rejected promp
 - Open: customer sign-up and many customers are still P1 (interface); this needs the multi-customer data model first
   (agents provisioned per customer, `customer_id` on every record). Google verification and the yearly Gmail
   assessment (OQ-10) gate any public use.
+
+## Sites an admin adds in the UI (SP-1.7)
+- Decided 2026-11-29 (product owner): admins add, edit and remove sites on the Sites page. They live in the database
+  (`custom_sites`), not in config/sites, so each install keeps its own. Sites in config stay as they are and can't be
+  changed there yet.
+- Terms review (SP-1.2) is skipped for now: an added site is marked approved with a note saying its terms weren't
+  reviewed. Revisit before any customer use.
+- An added site is read-only for the agent: sign-in uses the agent mode (LG-1.1a, no selectors to write), every change
+  needs a site marker and none are defined (GA-3.3a), and the role forbids every changing action there. Only a role
+  with `custom_sites: true` gets them (the general agent).
+- The form is the only place a site's domains are set, and the domain guardrail (GA-3.1) covers subdomains, so it
+  refuses what would widen the agent's reach: local and private addresses (the VM's own services), a domain that is too
+  broad (`com`, `co.uk`), wildcards, and addresses with embedded passwords. Names aren't resolved, so a public name
+  that points at a private address isn't caught; that needs a check at visit time.
+- Every edit is a new version with a new hash (SP-1.3). Removing a site also removes its stored logins, and is
+  refused while a queued, running or waiting task uses it.

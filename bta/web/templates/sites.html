@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block body %}
+<h1>Sites</h1>
+<p class="muted">Sites the agent can visit. Ones you add here are read-only for the agent: it can sign in and read, and
+can't change anything on them. Their logins go under <a href="/credentials">Credentials</a>.</p>
+{% if message %}<p class="{{ 'error' if message.startswith('Not') else 'ok' }}">{{ message }}</p>{% endif %}
+<table><tr><th>Site</th><th>Website</th><th>Sign-in page</th><th>Version</th><th>Added by</th><th></th></tr>
+{% for s in sites.values() %}<tr><td>{{ s.name }}</td><td>{{ s.base_url }}</td>
+<td>{{ s.login_config.login_url if s.login_config else 'none (public)' }}</td><td>{{ s.version }}</td>
+<td>{% if s.custom %}an admin here{% else %}<span class="muted">config</span>{% endif %}</td>
+<td>{% if s.custom %}<a href="/admin/sites/{{ s.id }}/edit">Edit</a>
+<form method="post" action="/admin/sites/{{ s.id }}/delete" style="display:inline"
+ onsubmit="return confirm('Remove {{ s.name }} and its stored logins?')"><button>Remove</button></form>
+{% else %}<span class="muted">Built in</span>{% endif %}</td></tr>{% endfor %}</table>
+
+<h2>{{ 'Edit ' + editing if editing else 'Add a site' }}</h2>
+<form method="post" action="{{ '/admin/sites/' + editing if editing else '/admin/sites' }}" autocomplete="off">
+<label>Name <input name="name" value="{{ form.get('name', '') }}" required maxlength="80"></label>
+<label>Website address <input name="base_url" type="url" placeholder="https://app.example.com/" value="{{ form.get('base_url', '') }}" required size="50"></label>
+<label>Sign-in page <span class="muted">(leave empty for a public site with no sign-in)</span>
+<input name="login_url" type="url" placeholder="https://app.example.com/login" value="{{ form.get('login_url', '') }}" size="50"></label>
+<label>Other domains the agent may visit <span class="muted">(the addresses above are always allowed; subdomains are included)</span>
+<input name="allowed_domains" placeholder="auth.example.com, example.com" value="{{ form.get('domains', '') }}" size="50"></label>
+<label>How the agent can tell it's signed in <span class="muted">(a CSS selector for something only visible when signed in)</span>
+<input name="logged_in_selector" value="{{ form.get('selector') or default_selector }}" size="60"></label>
+<label>Sign-in code <select name="mfa_type">
+<option value="none"{% if form.get('mfa_type', 'none') == 'none' %} selected{% endif %}>none</option>
+<option value="totp"{% if form.get('mfa_type') == 'totp' %} selected{% endif %}>authenticator app (TOTP)</option></select></label>
+<label>Notes for the agent <span class="muted">(what the site is for, where things are)</span>
+<textarea name="notes" rows="4" maxlength="2000">{{ form.get('notes', '') }}</textarea></label>
+<p><button>{{ 'Save' if editing else 'Add site' }}</button>{% if editing %} <a href="/admin/sites">Cancel</a>{% endif %}</p></form>
+{% endblock %}

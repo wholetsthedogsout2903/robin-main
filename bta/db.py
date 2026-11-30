@@ -93,6 +93,10 @@ CREATE TABLE IF NOT EXISTS people (
 CREATE TABLE IF NOT EXISTS invites (
   token_sha256 TEXT PRIMARY KEY, person_id TEXT, created_by TEXT, created_at REAL, expires_at REAL, used_at REAL
 );
+CREATE TABLE IF NOT EXISTS custom_sites (
+  id TEXT PRIMARY KEY, name TEXT, base_url TEXT, login_url TEXT, allowed_domains TEXT, logged_in_selector TEXT,
+  mfa_type TEXT, notes TEXT, version INTEGER, created_by TEXT, created_at REAL, updated_by TEXT, updated_at REAL
+);
 CREATE TABLE IF NOT EXISTS google_sign_in (
   user_id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, linked_at REAL
 );
@@ -114,7 +118,7 @@ JSON_COLS = {
     "extracted_inputs", "knowledge_snapshot", "plan", "validation_result", "site_versions", "report", "flags",
     "knowledge_entries_used", "output", "verification", "checkpoint", "site_tags", "formula_spec",
     "fields", "external_ids", "origin", "items", "proposal_ids", "answers", "plan_history", "records_snapshot",
-    "records_used", "review_rows", "approved_rows", "followup_runs",
+    "records_used", "allowed_domains", "review_rows", "approved_rows", "followup_runs",
 }
 
 

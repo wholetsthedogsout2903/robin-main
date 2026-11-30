@@ -31,6 +31,7 @@ agents:
 roles:
 - id: ops-basic
   name: Ops basic
+  custom_sites: true   # SP-1.7: also the sites an admin adds in the UI, read-only
   allowed_sites: [ledger, billing, apartments, dte, bsaonline, dwsd, stessa]
   allowed_services: [google_sheets, google_drive, pdf, docusign, csv, classify, gmail, texts]  # GA-1.9: tools capability (doc 10)
   # SM-1.7 / CH-3.1: the texts service writes only to contractors, picked by trade; anyone else is refused by code.
