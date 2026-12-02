@@ -35,8 +35,11 @@ limits.
 | Component | Responsibility |
 |---|---|
 | **Web UI** | Prompt entry, credential setup, run monitoring, history, admin (people and invitations, the kill switch, export and import) |
-| **Orchestrator** | Runs subtasks in sequence, carries state between them, saves checkpoints, enforces guardrails |
-| **Planner (LLM)** | Turns the prompt (and any answers to its questions) into a structured subtask plan, or into a short list of questions when the request is too vague (TE-2.3a). It works in stages (TE-2.12): an outline step, then one detailer per subtask with its kind's own prompt; code validates between them and merges their missing values into one round of questions |
+| **Orchestrator** | Runs subtasks in sequence, carries state between them, saves checkpoints, enforces guardrails. A discover subtask is one subtask that runs many turns |
+| **Task brief (LLM)** | Restates a prompt as a short brief the requester confirms before it runs: goal, sources, what comes back, whether anything changes, assumptions (TE-1.5). It sees what the planner sees about sites, knowledge and records (TE-1.5a) |
+| **Planner (LLM)** | Turns the confirmed prompt (and any answers to its questions) into a structured subtask plan, or into a short list of decisions it can't start without (TE-2.3a). It chooses the path (TE-2.16d): discover, then the write steps; or the steps directly when all inputs are known. Built as one call; planning in stages (TE-2.12: an outline step, then one detailer per subtask) is specified for milestone 8g and not built |
+| **Discover controller (LLM)** | The read-only loop of a `discover` subtask (TE-2.16): one turn at a time it reads (through the execution engine, with the same guardrails), calculates (by code), notes, proposes records, stages rows for a later write, or asks. It holds no write tool. It sees every read of the step in full (up to a cap), code refuses a repeat read, and it stages only what the write's target doesn't already have (TE-2.16a, TE-2.16e). Its notebook, staged rows and open questions are checkpointed every turn |
+| **Question check (LLM)** | A focused call on each question the planner would ask: could an available source show it? Those that could go to a discover step instead of the requester (TE-2.3d) |
 | **Plan validator** | Automated (non-LLM) check of the plan against the agent's role, site and service profiles, and the granularity rules (TE-2.9) |
 | **Credential service** | Fetches credentials and channel secrets from the secrets store, generates TOTP codes |
 | **Login runner** | Signs in using site profiles: by deterministic code, or (per site) Browser Use with credential placeholders, with the outcome always decided by code (doc 03) |
@@ -49,6 +52,7 @@ limits.
 | **Verifier (LLM)** | Independently checks whether each subtask's goal was met |
 | **Guardrail layer** | Allowlist, action rules, loop detection, budgets, redaction |
 | **Knowledge store** | Per-user, versioned knowledge entries (see doc 08) |
+| **Site map** | A site's layout learned by code while runs work on it: menus, pages opened and how each was reached, what was read there; structure only, never record values (SP-1.8) |
 | **Business knowledge store** | The customer's typed, versioned records (properties, units, utility accounts, rules), the proposals runs make against them, and change sets (doc 11) |
 | **Industry pack** | Config for the assumed industry: collection schemas, glossary, rule templates, and which collection holds label rules (doc 11) |
 | **Export and import** | All of a customer's knowledge and files as one zip, for backup or moving to another install; imported only into an empty install (BK-8) |
@@ -63,14 +67,50 @@ tasks, questions, answers and reports (doc 09). A message to anyone else, such a
 as a draft (`create_draft`) or sent (`send`, irreversible: reserved, never resent, its status read back), like any
 write. Both may use the same provider; the rules that apply come from which one it is.
 
+## Two modes: reading reasons freely, writing follows a plan
+Every run is built from the same pieces, in two modes split by whether anything can change (DECISIONS.md, "One
+architecture: discover, then write"):
+
+| | Discover (read-only) | Write pipeline |
+|---|---|---|
+| Who decides each step | The discover controller, turn by turn, from what it has found | The planner, before anything runs; the validator checks it |
+| Tools | Read a site (GA-3.5a), read operations, files, records and knowledge; calculate by code | Form steps, write operations, sends, by the form filler and tool executor |
+| Output | Findings, proposed records, staged rows, questions | Changes made, each verified (TE-6.2) |
+| Questions | Where they arise, tied to items; the rest of the work goes on (TE-2.16c) | Only decisions it can't start without (TE-2.3a) |
+| Between them | Staged rows go to the requester's review (TE-2.13); the write steps get only approved rows | |
+
+The rule: the agent that reads untrusted text never holds a write tool, and nothing is written that a person didn't
+approve or the plan didn't fix in advance. A task whose inputs are all known skips discover (TE-2.16d).
+
+Knowledge has the same split. Reviewed knowledge (business records, doc 11; user knowledge, doc 08; site profiles,
+doc 04) is what tasks rely on and only people change. What the agent sees for itself is recorded without review but
+never relied on as fact: the site map (SP-1.8), observations with valid-until dates (BK-7), and the run's notebook
+(TE-2.16a), which lasts one run. Anything worth keeping beyond that becomes a proposal the manager reviews (BK-5).
+
+## Knowledge stores and who reads them
+| Store | Reviewed? | Written by | Read by |
+|---|---|---|---|
+| Business records (doc 11) | Yes: change sets the manager decides (BK-5) | The knowledge agent; runs' proposals and kept answers (BK-3.4, BK-6.5) | Brief, planner (index), discover and browse steps (the step's records), validator, conflicts check |
+| User knowledge (doc 08) | By its owner | The user | Brief, planner (index), each step's relevant entries, calculations |
+| Site profiles (doc 04) | Yes: config, or an admin's edit (SP-1.9) | Builders and admins; notes cite the run that saw them | Brief, planner, discover, browse steps, login runner, guardrails |
+| Industry pack (doc 11) | Yes: config | Builders | Brief, planner, discover (glossary), record checks, onboarding |
+| Site map (SP-1.8) | No; never relied on as fact | Code, during every run | Brief, planner, discover |
+| Observations (BK-7) | No | Not built | |
+| Run notebook (TE-2.16a) | No; lasts one run | The discover controller | The discover controller |
+| File store (doc 10) | Files never change | Uploads, downloads, tool outputs | Planner (file index), tool and discover reads |
+
 ## Execution flow
 1. **Submit:** the user submits a prompt. This is the run's only input.
-2. **Plan:** the planner produces subtasks; inputs are extracted from the prompt into structured data; the user's relevant knowledge entries and the business records the task refers to are resolved and captured for the run.
-   **Questions:** if the request is too vague, the run asks its questions instead, waits for the answers
-   (`waiting_for_answer`), and plans again with them (TE-2.3a). No answer in time stops the run.
+2. **Plan:** the planner produces subtasks; inputs are extracted from the prompt into structured data; the user's relevant knowledge entries and the business records the task refers to are resolved and captured for the run. A task that depends on what's found starts with a `discover` subtask and ends with the write steps for its staged rows (TE-2.16d).
+   **Questions:** the question check sends what a source could show to the discover step (TE-2.3d). If decisions
+   the task can't start without remain, the run asks them, waits (`waiting_for_answer`), and plans again with the
+   answers (TE-2.3a). No answer in time stops the run.
 3. **Validate:** the plan validator checks the plan. If it fails, the run stops before touching any site.
 4. **Session check:** each site in the plan is checked for an active session; the login runner logs in where needed.
 5. **Execute:** for each subtask, the system executes, verifies, saves a checkpoint, and passes output forward.
+   A discover subtask loops: each turn is one read, calculation, note, proposal, staged row or question, and is
+   checkpointed. Its questions wait for answers mid-step and it resumes from its notebook (TE-2.16c). When it
+   finishes, the run waits for review of its staged rows (TE-2.13), and the approved rows feed the write steps.
    **Verification challenges** (at sign-in or mid-task) are handed to the Verification service; the subtask continues
    once the challenge is answered, or the run stops with a report.
 6. **Stop conditions:** any blocker stops the run safely and saves a checkpoint (see doc 05).
@@ -107,11 +147,13 @@ Every record belongs to one **Customer**. The current build has a single custome
 - **BusinessRecord:** id, customer_id, collection, fields, links, external_ids (per system), source, verified_by, verified_at, version, status (active, retired), updated_at, last_used_at
 - **KnowledgeProposal:** id, customer_id, run_id, record_id (or new), field, observed_value, seen_at (page or range), status (open, in change set, rejected), decided_by
 - **ChangeSet:** id, customer_id, run_id, requested_by, items (op add/update/retire, collection, record_id, fields before and after, source; after review: left out, corrected fields, feedback, BK-5.3a), proposal_ids, status (waiting_for_review, applied, returned, rejected, undone), decided_by, applied_at
-- **Question:** run_id, round, items (text, options, what it resolves), asked_at, answer, answered_by, answered_at
+- **Review:** run_id, subtask_idx, status (open, approved, expired), review_rows, approved_rows, written, followup_runs (TE-2.13)
+- **SiteMapEntry:** customer_id, site_id, path (record ids replaced), data (title, reached_by, menu, read_there), first_run, last_run, seen_at (SP-1.8)
+- **Question:** run_id, round, subtask_index (a discover step's, or none for the planner's), items (text, options, what it resolves, the items it blocks), asked_at, answer, answered_by, answered_at
 - **File:** id, customer_id, name, sha256, source (added, or run id and subtask), created_at. Never overwritten
 - **SavedPrompt:** id, name, prompt_text (P1)
-- **Run:** id, agent_id, parent_run_id (P1, delegation), prompt, answers (TE-2.3a), extracted_inputs, knowledge_snapshot (entry and business record ids and versions), plan, plan_history (re-plans, TE-5.8), validation_result, status (adds waiting_for_answer), stop_reason, cost, started_at, ended_at
-- **Subtask:** run_id, index, target_kind (site or tool; agent is P1 (interface)), site_id or service_id, goal, instruction (the exact text the executor received), status, attempts, knowledge_entries_used, records_used, output, verification, checkpoint (per row: located URL, form open, submitted)
+- **Run:** id, agent_id, parent_run_id (P1, delegation), prompt, answers (TE-2.3a), extracted_inputs, knowledge_snapshot (entry and business record ids and versions), plan, plan_history (re-plans, TE-5.8), validation_result, status (adds waiting_for_answer and waiting_for_review), stop_reason, cost, started_at, ended_at
+- **Subtask:** run_id, index, target_kind (site or tool; agent is P1 (interface)), site_id or service_id, goal, instruction (the exact text the executor received), status, attempts, knowledge_entries_used, records_used, output, verification, checkpoint (per row: located URL, form open, submitted; for a discover step: its turns, notebook, staged rows and open questions)
 - **Event:** run_id, subtask_index, timestamp, type, detail, screenshot_ref
 
 ## Deployment

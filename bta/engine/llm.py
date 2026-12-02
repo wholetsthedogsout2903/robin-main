@@ -3,6 +3,7 @@
 Models come from config/settings.yaml (NF-7). TODO(OQ-5): the provider is a placeholder pending security review.
 """
 
+import asyncio
 import os
 from dataclasses import dataclass
 from typing import TypeVar
@@ -23,6 +24,17 @@ T = TypeVar("T", bound=BaseModel)
 
 class BudgetExceeded(Exception):
     pass
+
+
+# Vertex answers some calls with a passing refusal: 403 "eligible paid billing account" on a newly upgraded account,
+# 429 "resource exhausted" when its shared capacity or the project's quota is briefly used up, 503 when it's
+# unavailable. These are retried with growing waits; any other error, or the same one every time, still fails.
+TRANSIENT_ERRORS = ("eligible paid billing account", "RESOURCE_EXHAUSTED", "503 UNAVAILABLE")
+RETRY_ATTEMPTS = 5
+RETRY_WAIT_SECONDS = 2
+# NF-3: a call the provider never answers (seen: a preview model holding a request open for 30 minutes) is given up
+# after this long and retried like a passing refusal, so one stuck call can't stall a run.
+CALL_TIMEOUT_SECONDS = 300
 
 
 class TokenMeter:
@@ -92,7 +104,16 @@ class MeteredChat:
     async def ainvoke(self, messages, output_format=None, **kwargs):
         if self.meter.exceeded:
             raise BudgetExceeded("token ceiling reached")
-        result = await self.inner.ainvoke(messages, output_format, **kwargs)
+        for attempt in range(RETRY_ATTEMPTS):
+            try:
+                result = await asyncio.wait_for(self.inner.ainvoke(messages, output_format, **kwargs),
+                                                settings().budgets.get("model_call_seconds", CALL_TIMEOUT_SECONDS))
+                break
+            except Exception as e:
+                hung = isinstance(e, (asyncio.TimeoutError, TimeoutError))
+                if not (hung or any(t in str(e) for t in TRANSIENT_ERRORS)) or attempt == RETRY_ATTEMPTS - 1:
+                    raise
+                await asyncio.sleep(RETRY_WAIT_SECONDS * 2 ** attempt)
         self.meter.add(result.usage)
         return result
 

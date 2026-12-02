@@ -6,15 +6,16 @@ models:
   # vertex-gemini: Gemini on Vertex AI in `project` (gcloud application-default credentials).
   # gemini-api: Gemini through the Gemini API, with a key in the GEMINI_API_KEY environment variable.
   provider: vertex-gemini
-  project: fb-data-science-dev        # vertex-gemini only
+  project: pilot-robin-515818         # vertex-gemini only
   location: global                    # vertex-gemini only
-  planner: gemini-3.5-flash
-  executor: gemini-3.5-flash
+  planner: gemini-3.1-pro-preview    # 2026-11-30: trying Pro where reasoning matters; no eval baseline run yet (EV-4)
+  executor: gemini-3.5-flash         # 2026-12-01: back from the Pro trial: Pro's preview quota (429s) stalled runs; Flash is the baseline
   form_mapper: gemini-3.5-flash
   verifier: gemini-3.5-flash
   formula_builder: gemini-3.5-flash   # UK-1.2: plain language -> structured formula
   classifier: gemini-3.5-flash        # CL-1.1: labels the rows rules and history couldn't
   thinking:                           # NF-5: per slot; a slot not listed uses the model's own default thinking
+    planner: high                     # 2026-12-01: Browser Use sets Gemini 3 Pro to low unless a level is given
     executor: low                     # browser steps, most of a run's calls. On T1-a, T2-a, T3-a (3 runs each,
                                       # 9/9 passed): ~19% fewer tokens than all-default. Low or medium on every slot
                                       # failed the calculated write (T3-a: 0/4 low, 2/3 medium) (2026-11-20)
@@ -24,6 +25,8 @@ budgets:
   subtask_max_steps: 25      # TE-3.5
   read_only_max_steps: 60    # TE-3.5, GA-3.5a: a read-only browse subtask (long lists take more steps)
   subtask_max_seconds: 300   # TE-3.5
+  model_call_seconds: 300    # NF-3: a model call not answered in this long is retried (a stuck call can't stall a run)
+  brief_tokens: 60000        # TE-1.5: the most the task brief's model call may use (it sees sites, knowledge and records, TE-1.5a)
 
 thresholds:
   loop_same_action: 3        # GA-3.5: same action on same element N times
@@ -31,6 +34,11 @@ thresholds:
   loop_fallbacks_read_only: 3  # GA-3.5a: fallback attempts a read-only subtask gets before a loop stops it
   login_max_attempts: 2      # LG-1.5
   reversible_retries: 1      # TE-6.3
+  answer_max_chars: 60000    # TE-2.14 / TE-2.16: the most read text the answer step or an investigation takes in
+  investigate_max_steps: 20  # TE-2.16: reads an investigation may make
+  discover_view_chars: 40000  # TE-2.16a: how much of a discover step's earlier reads it sees in full each turn
+  discover_max_turns: 80     # TE-2.16: turns a discover step may take (reads, calculations, proposals, staged rows)
+  investigate_result_chars: 12000   # TE-2.16: the most of one read's result it is shown
 
 retention_days: 30           # NF-2
 

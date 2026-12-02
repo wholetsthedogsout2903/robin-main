@@ -18,6 +18,7 @@
 <h2>Report</h2>
 {% if run.report %}{% set r = run.report %}
 <p><b>{{ r.why }}</b></p>
+{% if r.summary %}<h3>Answer</h3><p style="white-space:pre-wrap">{{ r.summary }}</p>{% endif %}
 <table>
 <tr><th>Done</th><td>{% for d in r.done %}{{ d }}<br>{% else %}nothing{% endfor %}</td></tr>
 <tr><th>Not done</th><td>{% for d in r.not_done %}{{ d }}<br>{% else %}nothing{% endfor %}</td></tr>

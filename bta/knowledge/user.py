@@ -313,11 +313,16 @@ def unsafe_reasons(entry: dict, role: Role, profiles: dict[str, SiteProfile]) ->
     return reasons
 
 
+INDEX_TEXT_CHARS = 6000
+
+
 def index_line(entry: dict) -> dict:
-    """UK-2.1: what the planner sees: names, types, and site tags (plus formula input names, for mapping)."""
+    """UK-2.1: what the planner sees: names, types, and site tags (plus the text of procedures, defaults and definitions, and formula input names, for mapping)."""
     item = {"name": entry["name"], "type": entry["type"], "site_tags": entry["site_tags"] or []}
     if entry["type"] == "formula" and entry["formula_spec"]:
         spec = entry["formula_spec"]
         item["formula_inputs"] = [i["name"] for i in spec["inputs"]]
         item["formula_output"] = spec["output"]
+    elif entry["type"] in ("procedure", "default", "definition") and entry.get("content"):
+        item["text"] = entry["content"][:INDEX_TEXT_CHARS]  # so what it already settles isn't asked again
     return item

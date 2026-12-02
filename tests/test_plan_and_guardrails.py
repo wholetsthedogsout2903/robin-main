@@ -538,3 +538,44 @@ def test_TE_2_4_a_hand_written_subtask_is_validated_and_runs_without_the_planner
     db.update("runs", {"id": run_id}, status="stopped")
     with pytest.raises(orchestrator.PromptRejected):
         orchestrator.submit_subtask(s.model_copy(update={"site_id": "nowhere"}), "alice")
+
+
+def test_TL_1_9_a_tool_argument_naming_a_field_the_source_rows_lack_fails_validation(ctx_args):
+    """list_sheets gives one row per tab (sheet, rows, columns): an invented field name is caught before the run."""
+    def tool_plan(field):
+        return plan(extracted_inputs=[], subtasks=[
+            {"kind": "tool", "site_id": None, "service_id": "google_sheets", "operation": "list_sheets", "goal": "List the tabs",
+             "success_criteria": "listed", "action_types": ["read"], "args": [{"name": "spreadsheet", "value": "abc123"}]},
+            {"kind": "tool", "site_id": None, "service_id": "google_sheets", "operation": "read_range", "goal": "Read each tab",
+             "success_criteria": "read", "action_types": ["read"], "input_source": "subtask:0",
+             "args": [{"name": "spreadsheet", "value": "abc123"}, {"name": "range", "value": "{{row:%s}}!A1:Z" % field}]}])
+    assert validate(tool_plan("sheet"), *ctx_args, []) == []
+    errors = validate(tool_plan("sheet_name"), *ctx_args, [])
+    assert any("'sheet_name', which the input rows don't have (fields: sheet, rows, columns)" in e for e in errors)
+
+
+def test_TE_2_14_an_answer_is_only_for_a_plan_with_no_writes(ctx_args):
+    p = plan()
+    p.subtasks[0].report_answer = True
+    assert any("only written for a plan with no writes" in e for e in validate(p, *ctx_args, []))
+
+
+def test_TE_2_16_an_investigation_may_only_name_allowed_read_operations(ctx_args):
+    def inv(*ops):
+        return plan(extracted_inputs=[], subtasks=[{"kind": "investigate", "site_id": None, "goal": "Find out how X is split",
+                                                    "success_criteria": "explained", "operations": list(ops)}])
+    assert validate(inv("google_sheets.list_sheets", "google_sheets.read_range"), *ctx_args, []) == []
+    assert any("only reads" in e for e in validate(inv("google_sheets.update_range"), *ctx_args, []))
+    assert any("names the read-only operations" in e for e in validate(inv(), *ctx_args, []))
+    assert any("not an operation" in e for e in validate(inv("google_sheets.delete_sheet"), *ctx_args, []))
+
+
+def test_CR_1_6_the_planner_is_told_which_sites_have_a_stored_login_and_not_to_ask_for_one(ctx_args):
+    import json
+    from bta.engine import planner
+    agent, role, profiles = ctx_args
+    sent = planner.build_user_message("do it", role, profiles, [], stored={"billing"})
+    sites = {s["site_id"]: s for s in json.loads(sent.split("Sites this agent may use:\n")[1].split("\n\nServices")[0])}
+    assert sites["billing"]["sign_in"] == "a login is stored; code signs in"
+    assert sites["ledger"]["sign_in"] == "no login is stored yet"
+    assert "never\n  ask for a login" in planner.SYSTEM  # the rule is in the prompt

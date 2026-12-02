@@ -11,7 +11,7 @@ import pytest
 
 from bta import db
 from bta.knowledge import business
-from bta.engine import orchestrator
+from bta.engine import orchestrator, planner
 from bta.engine import questions
 from bta.config import agent_and_role
 from bta.engine.planner import Conflicts, FormulaArg, Plan
@@ -365,6 +365,52 @@ def test_TE_2_3a_vague_requests_ask_at_most_two_rounds_then_stop(llm):
     asyncio.run(orchestrator.execute(r["id"]))
     r = db.get_run(r["id"])
     assert r["status"] == "stopped" and r["stop_reason"] == "missing_info"  # TE-2.3: no third round
+
+
+def test_TE_2_3d_a_question_an_available_source_answers_is_planned_not_asked(llm):
+    findable = Plan(status="needs_info", questions=[
+        {"text": "Which accounts?", "resolves": "accounts", "findable_from": "ledger's account list"},
+        {"text": "Which place?", "options": ["P", "Q"], "resolves": "place"}])
+    llm.responses["Plan"] = [findable, Plan(status="ok", subtasks=[{
+        "kind": "browse", "site_id": "ledger", "goal": "Read the accounts", "success_criteria": "listed",
+        "action_types": ["read"]}])]
+    r = run()
+    assert r["status"] != "waiting_for_answer", r["stop_detail"]  # planned again instead of asking
+    plans = [text for key, text in llm.calls if key == "Plan"]
+    assert len(plans) == 2 and "Which accounts? (from ledger's account list)" in plans[1]
+    assert "Which place?" not in plans[1].split("Don't ask them")[0].split("about to ask these")[-1]
+
+
+def test_TE_2_3d_a_findable_question_the_re_plan_asks_again_is_never_sent(llm):
+    asks = Plan(status="needs_info", questions=[{"text": "Which accounts?", "resolves": "accounts",
+                                                 "findable_from": "ledger's account list"}])
+    llm.responses["Plan"] = [asks, asks, Plan(status="ok", subtasks=[{
+        "kind": "browse", "site_id": "ledger", "goal": "Read the accounts", "success_criteria": "listed",
+        "action_types": ["read"]}])]
+    r = run()
+    assert r["status"] != "waiting_for_answer", r["stop_detail"]
+    plans = [text for key, text in llm.calls if key == "Plan"]
+    assert len(plans) == 3 and "there's nothing to ask the requester" in plans[2]
+
+
+def test_TE_2_3d_a_question_with_no_source_is_still_asked(llm):
+    llm.responses["Plan"] = vague()
+    llm.responses["Triage"] = planner.Triage(questions=[{"question": "Which place?", "findable": False}])
+    r = run()
+    assert r["status"] == "waiting_for_answer"
+    assert [key for key, _ in llm.calls].count("Plan") == 1  # no source named: asked, not planned again
+
+
+def test_TE_2_3d_the_triage_check_catches_a_findable_question_the_planner_didnt_flag(llm):
+    llm.responses["Plan"] = [vague(), Plan(status="ok", subtasks=[{
+        "kind": "browse", "site_id": "ledger", "goal": "Read the places", "success_criteria": "listed",
+        "action_types": ["read"]}])]
+    llm.responses["Triage"] = planner.Triage(questions=[{"question": "Which place?", "findable": True,
+                                                          "source": "ledger's place list"}])
+    r = run()
+    assert r["status"] != "waiting_for_answer", r["stop_detail"]
+    plans = [text for key, text in llm.calls if key == "Plan"]
+    assert len(plans) == 2 and "Which place? (from ledger's place list)" in plans[1]
 
 
 def test_TE_2_3b_only_the_requester_or_manager_answers_and_answers_are_scanned(llm):

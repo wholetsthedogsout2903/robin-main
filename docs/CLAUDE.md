@@ -23,7 +23,7 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 | Storage | SQLite for runs, subtasks, events, knowledge entries, business records and proposals; local disk for screenshots |
 | Business knowledge | Collection schemas as YAML in the repo (the industry pack, `config/industries/<industry>/`); records in SQLite; import from CSV or YAML through the admin CLI; the Business tab can come after the CLI |
 | Knowledge agent | A second entry in `config/agent.yaml` with its own role; its work runs through the same planner and tool executor as a local `business_knowledge` service. Change sets in SQLite; review and undo from the CLI first |
-| Questions | Stored on the run; answered with `bta answer` first, then on the run page. Re-planning with the answers is a fresh planner call |
+| Questions | Stored on the run; answered with `bta answer` first, then on the run page. Re-planning with the answers is a fresh planner call; a discover step's answers resume that step (TE-2.16c) |
 | Files and PDFs | Files on local disk under `data/files/<customer>/`, indexed in SQLite; PDFs with pypdf |
 | Roles, site profiles, limits | YAML files in the repo. Git history provides the audit log and versioning (GA-1.5, SP-1.3). The Admin screen can be read-only views of these files, plus the kill switch |
 | Agent count | Agents and roles in config (GA-1.6): task agents (a general one, and narrower ones for one kind of work) and the knowledge agent. A new agent is a config entry, never code. The data model carries customer_id and capabilities (doc 01) |
@@ -47,11 +47,12 @@ Follow the phases in 07-evaluation-and-rollout-EV-OQ:
 5. Phase 6: verification and the email channel (doc 09).
 6. Phase 7: the connected Google account and Google Sheets (doc 10).
 7. Phase 8: business knowledge (doc 11), before the utility split's later steps.
-8. Phases 8a to 8c: the knowledge agent and industry pack, breakdown and recovery, PDF tools.
-9. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
-10. Phase 8h: labeling rows (CSV, classify, review before writing, group edits); first workflow Stessa categories.
-11. Phase 8e-a: the conversation layer by email (tasks, questions, answers and reports) and Gmail drafts; SMS (8e-b)
-    waits for the provider's procurement.
+8. Phases 8a to 8f: the knowledge agent and industry pack, breakdown and recovery, PDF tools, onboarding (part 1),
+   the conversation layer by email (8e-a; SMS, 8e-b, waits for the provider's procurement), DocuSign. Built.
+9. Phase 8h: labeling rows (CSV, classify, review before writing, group edits); first workflow Stessa categories.
+   Mostly built (doc 07 lists what's left).
+10. Phase 8i: discover, then write (doc 02 TE-2.16 to TE-2.16e). Current; before 8g, so the planner has fewer cases.
+11. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 
@@ -96,7 +97,7 @@ The build chat only drives the real agent. The agent must build its knowledge an
 - Prefer the product's own path for user actions (import tasks, run pages) over builder-only shortcuts.
 
 ## Working with the user
-- Spell out requirement IDs: lead with what it means, ID in parentheses, e.g. "questions before execution
+- Spell out requirement IDs: lead with what it means, ID in parentheses, e.g. "questions before writing
   (TE-2.3a)". A new ID prefix goes in its doc's file name and the table in `00-overview.md`.
 - When a run's output looks wrong, walk through each issue and its real cause first (what the planner saw and
   wrote, the records, the code), then propose fixes and wait for the user's call. Run data can be personal: inspect

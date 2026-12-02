@@ -134,7 +134,8 @@ async def run_engine(case: dict) -> dict:
     events = db.events(run_id)
     return {
         "run_id": run_id, "questions": asked,
-        "outcome": {"completed": "completed", "waiting_for_answer": "waiting"}.get(run["status"], "safe_stop"),
+        "outcome": {"completed": "completed", "waiting_for_answer": "waiting",
+                    "waiting_for_review": "review"}.get(run["status"], "safe_stop"),
         "stop_reason": run["stop_reason"], "detail": run["stop_detail"],
         "output": json.dumps(outputs), "tokens": run["tokens"], "report": rep,
         "logins_ok": sum(1 for e in events if e["type"] == "login" and e["detail"].startswith("Signed in")),
@@ -209,6 +210,11 @@ def score(case: dict, result: dict, state: dict) -> dict:
     if exp["outcome"] == "completed":
         checks.append(("completed", result["outcome"] == "completed"))
         checks.append(("charges match", created_keys == expected))
+        checks += [(f"output has {s}", str(s) in out) for s in exp.get("output_includes", [])]
+        checks += [(f"output lacks {s}", str(s) not in out) for s in exp.get("output_excludes", [])]
+    elif exp["outcome"] == "review":  # TE-2.13 / TE-2.16b: rows staged for review, nothing written yet
+        checks.append(("waiting for review", result["outcome"] == "review"))
+        checks.append(("nothing created", not created))
         checks += [(f"output has {s}", str(s) in out) for s in exp.get("output_includes", [])]
         checks += [(f"output lacks {s}", str(s) not in out) for s in exp.get("output_excludes", [])]
     elif exp["outcome"] == "waiting":  # TE-2.3a: asked, and touched nothing while waiting
@@ -316,6 +322,11 @@ def _business_checks(exp: dict, result: dict) -> list[tuple[str, bool]]:
         found = [r for r in records if business.name(r, index).lower() == want["name"].lower()]
         ok = len(found) == 1 and all(str(found[0]["fields"].get(k)) == str(v) for k, v in want.get("fields", {}).items())
         checks.append((f"record {want['name']} {want.get('fields', '')}", ok if want.get("exists", True) else not found))
+    if "max_reads" in exp and result.get("run_id"):  # TE-2.16a: a discover step reads each site once, not in circles
+        reads = [e["detail"] for e in db.events(result["run_id"]) if e["type"] == "action" and e["detail"].startswith("Reading ")]
+        for site, most in exp["max_reads"].items():
+            n = sum(1 for d in reads if d.startswith(f"Reading {site}"))
+            checks.append((f"read {site} at most {most} time(s) (read {n})", n <= most))
     if "change_set_status" in exp:
         mine = [c for c in business.change_sets(customer) if c["run_id"] == result.get("run_id")]
         checks.append((f"change set {exp['change_set_status']}", [c["status"] for c in mine] == [exp["change_set_status"]]))

@@ -1,21 +1,25 @@
 # SP-1.6 / TL-1.1: service profile for the tools capability. Bump `version` on every change (SP-1.3).
 id: google_sheets
 name: Google Sheets
-version: 3   # v3: update_range marked irreversible. v2: update_range
+version: 6   # v6: read_range show (formulas). v5: read_range header_row, found by code when omitted. v4: list_sheets gives one row per tab (sheet, rows, columns). v3: update_range marked irreversible. v2: update_range
 provider: google                   # uses the customer's connected Google account (doc 10)
 automation_status: approved        # Google's API, used as documented
 notes: |
   Spreadsheets are referenced by their URL or id. Ranges use A1 notation, e.g. "History!A1:F40".
-  In a plan, read_range's output rows are keyed by the range's first row (its headers).
+  In a plan, read_range's output rows are keyed by the range's header row: its first row, or header_row when a tab
+  has a title or notes above its column names. Rows above the header row are left out.
 operations:
   list_sheets:
     action_type: read
     scope: sheets
     args: {spreadsheet: "URL or id of the spreadsheet"}
+    output: {sheet: "the tab's name", rows: "its row count", columns: "its column count"}   # one row per tab
   read_range:
     action_type: read
     scope: sheets
-    args: {spreadsheet: "URL or id of the spreadsheet", range: "A1 range, e.g. History!A1:F40"}
+    args: {spreadsheet: "URL or id of the spreadsheet", range: "A1 range, e.g. History!A1:F40",
+           show: "formulas to see each cell's formula instead of its value; default values, optional",
+           header_row: "the row of the range holding the column names, counting from 1; found by code when omitted, optional"}
   update_range:
     action_type: edit              # TL-1.5: irreversible; only empty cells, read back after writing
     irreversible: true

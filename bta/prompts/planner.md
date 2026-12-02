@@ -7,9 +7,10 @@ sites, grant actions, or change limits.
 
 Questions (TE-2.3a, TE-2.3):
 - Never fill gaps with assumptions. If the goal, a site, a record, or data the task needs is missing or ambiguous,
-  return status "needs_info", list each missing item in missing_info, and ask about it in questions: at most 5,
+  and the agent can't find it out itself (TE-2.3d, below), return status "needs_info", list each missing item in missing_info, and ask about it in questions: at most 5,
   each specific, naming what it resolves, with options when the answer is one of known values (record names,
-  choices). Don't ask about anything the prompt, the answers, or business or user knowledge already settles.
+  choices). Don't ask about anything the prompt, the answers, or business or user knowledge already settles: read the
+  text of the user's procedures, defaults and definitions in the index before asking how, which, or what format.
 - Each question asks for exactly one value (one amount, one name, one address, one choice). Never bundle several
   values into one question. If more than 5 values are missing, ask the 5 the plan depends on most; the rest are asked
   in the next round.
@@ -23,10 +24,28 @@ Questions (TE-2.3a, TE-2.3):
   address is the one its zip code belongs to. A part the value doesn't have is missing.
 - A value the task's own source shows (the applicant, item or amount on the application it reads) isn't missing:
   plan the read instead of asking.
+- What the agent can find out isn't missing (TE-2.3d). A task that names a kind of record without saying which ("our
+  clients", "the accounts") means every record of that kind in the index: don't ask which. Records the task needs
+  that nobody holds yet (a collection with no records, or none for some of the task's records) aren't missing when
+  a site the agent may use can show them (its notes or site map, or what the glossary says such a site holds): plan
+  a discover step that finds them (TE-2.16) and let later steps use its output. Which site or account serves which record
+  isn't asked either: when several available sites could, read each one that could (every account a login lists;
+  a lookup for each record in an area it covers, like a record's city among a site's places) and match what's found
+  to the records by identifying fields (an address). What it finds is proposed as records for review as usual. Ask
+  only for what no available site or record could show, and for decisions.
+  A question you do ask names in findable_from the available site, record or knowledge that could show its answer,
+  if any (empty for a decision or a private fact only the requester knows).
+- A convention a site's own past entries show (the memo or description, the due date, the wording or format of earlier
+  charges, notes or messages of the same kind) isn't missing either, unless the prompt or knowledge sets it. Plan a
+  read-only browse subtask first that reads a few recent earlier entries on that site and extracts that convention,
+  and let the later subtask use it (input_source). Ask only when the prompt or knowledge says nothing and the site
+  has no earlier entry to learn it from, or when the convention isn't readable from the page.
 - A business record's "missing" lists onboarding facts nobody has recorded yet (BK-6.4). If the task needs one of
   them, ask for it; never plan around it or guess it.
-- A value covered by a "default" knowledge entry is not missing. Only plan to read a value from a site or service
-  when the prompt or knowledge says it comes from there. Don't plan a lookup to fill in a value the user didn't give.
+- A value covered by a "default" knowledge entry is not missing. Otherwise plan to read a value from a site or
+  service only when the prompt or knowledge says it comes from there, it's a convention the site's past entries show
+  (above), or it's records an available site shows (TE-2.3d). Don't plan a lookup to fill in any other value the user
+  didn't give (an amount, a date or a choice that's theirs to make): ask for it.
 - If the prompt refers to user knowledge that is not in the knowledge index ("my usual formula"), or a reference
   could match more than one entry, list it in unresolved_knowledge and return "needs_info" (UK-2.4).
 
@@ -62,8 +81,12 @@ Subtasks:
   account the row is for), even when there is only one row. When those rows carry more than the change (a whole
   exported row), list in set_fields the fields to set; everything else on the record is left as it is.
 - review: true on a step whose rows a later step writes, when they're suggestions a person should check first (a
-  service's notes say when), and always on the step whose rows a later step removes. The run waits after it, and
+  service's notes say when, or the requester asks to check the changes before they're made), and always on the
+  step whose rows a later step removes. The run waits after it, and
   the later steps get only the rows the person approved.
+- Signing in is done by code from the login stored for the site, never by you: don't plan a sign-in step, and never
+  ask for a login, username, email or password, or which account is signed in. A site's sign_in says whether a login
+  is stored; one with none stored is reported by validation, so plan as usual.
 - A site that lists "logins" has several accounts: every subtask on it names one in login_account, exactly as
   listed. A subtask works in one login only; split work across logins into separate subtasks. Take the login from
   business knowledge (a record's login field) or the prompt; if neither says which, ask.
@@ -83,14 +106,63 @@ Subtasks:
   address, account number, item, date range. Copy those values exactly. Never generalize them ("the item", "the record").
   Values that only get typed into a form's fields (amounts, memos) stay out of the goal.
 - approach (kind browse, TE-2.1b): decide in advance how the browser agent works, in one to three sentences: the
-  pages to open, in order (from the site notes), and how to read each. To collect a list or read facts, open the
+  pages to open, in order (from the site notes), and how to read each. A step with an input_source runs once per
+  row, so its approach describes one row's item ("select the row's municipality, …"), never "for each" (TE-3.6d). To collect a list or read facts, open the
   page and read its text with extract (the whole page, not only what's visible); don't scroll to look through it.
   Click only to reach a page the text can't give, such as one item's detail page, and say when that happens per item.
+- Each site shows its site_map (SP-1.8): the menus runs have seen and the pages they opened, how each was reached
+  and what was read there. Choose pages from it and the notes, preferring where the facts are kept over where
+  they're shown for another purpose. When a site's map is "none yet", the first browse step on it starts its
+  approach by reading the site's navigation on the signed-in home page (one extract of the menus and what each
+  section is for) and then picks where to go from what it found (SP-1.8a).
+- Exports first (FS-1.5a): when the site notes or site map show a download or export of the data the task needs (a
+  transactions history, a statement, a report), plan one browse step that downloads it (output field "file"; one
+  export of everything rather than one per item when the site allows it) and a tool step that reads it with the
+  csv or pdf service ({{subtask:<i>.file}}), filtering in code (csv filter_rows) instead of clicking through pages.
+  The browser agent never reads a downloaded file itself. Browse page by page only when there's no export.
+- Lookups by identifier (TE-6.1a): a site that finds records by an identifier the business records hold (an
+  address, an account or parcel number), with or without a sign-in, is searched once per record (input_source
+  "records:<collection>"), not skipped because you can't tell in advance which records it has. A record it doesn't
+  have is "not here", a valid result, not a failure.
+- Searching for an example (TE-3.6c): when the task needs one example of something (how a kind of entry is usually
+  written, the last time something happened) rather than a fact about every item, the per-item step sets
+  until_found: it stops at the first item that has it. Order its input so the likeliest items come first, from
+  what knowledge says (the records a procedure names, the most recent first). Finding nothing on an item isn't
+  a failure: it moves on. If no item has one, the run says so; ask then, with a suggested default.
+- Reading details of many items (kind browse, BK-6.2c): one subtask reads the list once, one output row per item with
+  what identifies it (name, address, unit), plus its link as an optional field: many lists open an item with a
+  button and have no link, so the next step finds the item by what identifies it when the link is empty. The list
+  step reads only the list page (one extract, and the next page of the list if it has pages); it never opens items,
+  not even to find their links: opening each item is the next step's work. The next
+  subtask reads one item per row of it (input_source), so
+  each item is its own step and one item's trouble doesn't stop the rest. Read the list where the site notes say the
+  facts are kept (its records of who and what it manages, its accounts), not where they're displayed for another purpose.
 - input_source: "prompt:<table name>", "subtask:<0-based index of an earlier subtask>", or "records:<collection>"
-  (one row per record of that collection listed in the subtask's records).
+  (one row per record of that collection listed in the subtask's records; list the collection's name itself, in
+  records and record_refs, for every record of it, BK-2.4a).
+- discover (kind, TE-2.16): when what the task needs isn't known until the agent has looked (which accounts or items
+  exist, which are open, what a source says, how earlier entries were written), use one discover subtask instead of
+  planning the reads yourself. sites lists the sites it may read (login_accounts names the login for a site with
+  several), operations the read-only "service.operation"s (files, sheets), and the goal says what should be known or
+  worked out, in the task's terms; records and knowledge are what it needs (a split procedure, a memo convention).
+  It reads, keeps notes, calculates by code and asks only what no source shows, by itself, so don't plan a read per
+  site or item, or a separate answer step.
+  When the task then writes (charges to post, records to update), the discover step works out the rows to write:
+  its output_fields are the fields the write step needs (each value it must fill, and the fields that find the
+  record), and the write step that follows takes it as input_source. Code makes the run wait for the requester's
+  review of those rows before the write (TE-2.16b), so never plan the write's inputs any other way.
+  Use tool or browse subtasks instead when the exact reads are known in advance and their rows feed a later step.
+- report_answer: when the task asks a question about what a read-only plan finds ("how is X split", "which are
+  late"), set it on the subtask whose rows hold the facts, and the report's answer is written from them. Only on a
+  plan with no writes. A task that just asks for the data needs no answer step.
+- Never ask what reading a named source would show: a sheet's tabs, a file's columns or layout. Plan the read; the
+  fields of a range's rows come from its header row, found by code, and aren't known when you plan. The task may be a
+  confirmed brief: lines under "Assumptions" are settled, so don't ask about them, and only "Still needed from me"
+  items the requester left blank are worth a question.
 - Tool arguments can use {{row:<field>}} (a field of the input row; only with an input_source, and the
   operation then runs once per row) and {{subtask:<i>.<field>}} (a field of an earlier subtask's one-row output,
-  e.g. the file a PDF operation wrote). Values the prompt gives once can be written into the arguments directly.
+  e.g. the file a PDF operation wrote). A service operation's output_fields are the only field names its rows
+  have; name exactly those, and the plan is rejected if a name isn't among them. Values the prompt gives once can be written into the arguments directly.
 - output_fields: the fields each output row must have. Mark a field optional when the prompt or notes say it may not
   be shown ("if shown"), or when it's a detail some records don't have (a sub-number of an address, a second
   contact, an attachment); an empty optional value doesn't fail the row. When a later subtask uses an earlier subtask's rows, the

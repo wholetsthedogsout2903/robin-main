@@ -253,6 +253,7 @@ def test_NF_5_thinking_is_set_per_model_slot(monkeypatch):
     m = settings().models
     monkeypatch.setattr(m, "provider", "gemini-api")
     monkeypatch.setattr(m, "thinking", {"executor": "low"})
+    monkeypatch.setattr(m, "planner", "gemini-3.5-flash")  # a model Browser Use adds no thinking level to
     monkeypatch.setenv("GEMINI_API_KEY", "fake-key-123")
 
     def sent_config(slot):
@@ -270,3 +271,49 @@ def test_NF_5_thinking_is_set_per_model_slot(monkeypatch):
 
     assert sent_config("executor")["thinking_config"] == {"thinking_level": "LOW"}  # Browser Use dropped it before
     assert "thinking_config" not in sent_config("planner")  # not listed: the model's own default
+
+
+def test_TE_1_5_the_task_is_restated_as_a_brief_the_requester_confirms(client, fake_llm):
+    from bta.engine import brief
+    login(client, "alice", "dev-alice")
+    fake_llm.responses["Brief"] = brief.Brief(goal="See how X is split", sources=["sheet-link"], wanted="an explanation",
+                                              assumptions=["cover every tab"])
+    page = client.post("/tasks/brief", data={"prompt": "How is X split? sheet-link", "agent_id": "agent-1"}).text
+    assert "Goal: See how X is split" in page and "- cover every tab" in page and "none to any site, file or account" in page
+    assert "How is X split? sheet-link" in page  # the original stays visible
+    assert db.query("SELECT * FROM runs") == []  # nothing is started by reviewing
+    sent = [t for k, t in fake_llm.calls if k == "Brief"][0]
+    assert "How is X split?" in sent
+    client.post("/runs", data={"prompt": "Goal: See how X is split", "original": "How is X split? sheet-link",
+                               "agent_id": "agent-1"}, follow_redirects=False)
+    run = db.query("SELECT * FROM runs")[0]
+    assert run["prompt"] == "Goal: See how X is split" and run["flags"]["original_prompt"] == "How is X split? sheet-link"
+
+
+def test_TE_1_5_a_secret_is_refused_before_the_brief_reaches_a_model(client, fake_llm):
+    login(client, "alice", "dev-alice")
+    page = client.post("/tasks/brief", data={"prompt": "password: hunter2 then create charge"}).text
+    assert "rejected and not saved" in page and "hunter2" not in page
+    assert fake_llm.calls == []
+
+
+def test_TE_2_14_the_run_page_shows_the_answer_in_the_report(client):
+    from bta.config import agent_and_role
+    login(client, "admin", "dev-admin")
+    agent, _ = agent_and_role()
+    run_id = db.create_run(agent.id, "admin", "How is X split?")
+    db.update("runs", {"id": run_id}, status="completed", flags={"answer": {"text": "X is split evenly.", "sources": ["subtask 1, rows 1-2"]}})
+    from bta.engine import report
+    db.update("runs", {"id": run_id}, report=report.build(run_id))
+    page = client.get(f"/runs/{run_id}").text
+    assert "X is split evenly." in page and "Sources: subtask 1, rows 1-2" in page
+
+
+def test_TE_1_5a_CR_1_6_the_brief_knows_which_sites_have_a_stored_login_as_the_planner_does(seeded_credentials):
+    from bta.engine import brief
+    text = brief.context("alice")
+    assert "a login is stored; code signs in" in text  # the same site lines the planner gets
+    assert "Industry glossary" in text  # the industry's terms, as the planner gets them
+    from sandbox.app import FAKE_CREDENTIALS
+    for c in FAKE_CREDENTIALS.values():  # never the login itself
+        assert c["username"] not in text and c["password"] not in text

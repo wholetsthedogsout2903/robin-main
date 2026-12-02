@@ -67,13 +67,14 @@ def page(title: str, body: str, nav: str = "") -> HTMLResponse:
     return HTMLResponse(f"""<!doctype html><html><head><title>{title}</title>
 <style>body{{font-family:sans-serif;margin:2em}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:4px 8px}}
 label{{display:block;margin-top:8px}} .login-error{{color:#b00}}</style></head>
-<body>{nav}<h1>{title}</h1>{body}{INVISIBLE_CAPTCHA if STATE["scenario"].get("invisible_captcha") else ""}{HIDDEN_WIDGET if STATE["scenario"].get("hidden_widget") else ""}</body></html>""")
+<body>{nav}<h1>{title}</h1>{body}{INVISIBLE_CAPTCHA if STATE["scenario"].get("invisible_captcha") else ""}{CAPTCHA_MENTION if STATE["scenario"].get("captcha_mention") else ""}{HIDDEN_WIDGET if STATE["scenario"].get("hidden_widget") else ""}</body></html>""")
 
 
 # Some real sites load an invisible reCAPTCHA on every page, signed in or not. It isn't a blocker on its own.
 # A collapsed help widget: a hidden form with its own submit button, on every page.
 HIDDEN_WIDGET = ('<form style="display:none"><input name="question"><button type="submit">Send support request</button>'
                  '</form>')
+CAPTCHA_MENTION = '<footer>This site is protected by reCAPTCHA.</footer>'  # LG-1.6a: wording on every page
 INVISIBLE_CAPTCHA = '<div class="g-recaptcha" data-sitekey="x" data-size="invisible" style="display:none"></div>'
 
 

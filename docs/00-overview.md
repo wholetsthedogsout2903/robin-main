@@ -7,8 +7,16 @@
 > it, and choosing it stops the run cleanly with a report (see CLAUDE.md).
 
 **Product:** Limited Employee Platform. First agent: Browser Task Agent MVP
-**Status:** Draft v3.3, October 31, 2026 (v3.2, v3.1, v3.0 and v2.0: October 30, 30, 30 and 20, 2026)
+**Status:** Draft v3.4, December 2, 2026 (v3.3: October 31, 2026; v3.2, v3.1, v3.0 and v2.0: October 30, 30, 30 and 20, 2026)
 **Industry:** property management (residential landlords and small property managers)
+
+## What changed in v3.4 (December 2, 2026)
+- **Discover, then write (doc 01, TE-2.16).** A task that depends on what's found no longer has to be planned in full
+  before the agent looks. A read-only discover step works it out turn by turn (reads, calculates in code, notes
+  what it learns, stages the rows to write) and asks only what no source shows, when it reaches it. The writes
+  still follow a fixed, validated plan, and only rows the requester approved are written.
+- **Questions before writing, not before touching (TE-2.3a).** Reading never changes anything, so questions may wait
+  until the agent has seen what they're about.
 
 ## What changed in v3.3
 - **Property management is the assumed industry.** Its vocabulary, collections and standard rules ship as an
@@ -93,7 +101,7 @@ With no human in the loop, safety comes from three places:
 
 1. **Role limits decided in advance.** Every action is either *allowed* or *forbidden* for the agent, with nothing in between.
 2. **Automated checks.** Validation runs before execution, verification after each step, and hard limits throughout.
-3. **Ask or stop, don't guess.** When the request is unclear, the agent asks before it starts (TE-2.3a). When something
+3. **Ask or stop, don't guess.** When the request is unclear, the agent asks before it writes anything (TE-2.3a), about what it has found. When something
    is uncertain once it has started, the run stops safely and reports. It never improvises.
 
 Answering an agent's questions isn't an approval: answers are data, like the prompt, and can't grant anything the
@@ -115,7 +123,7 @@ role forbids.
 - The knowledge agent: business knowledge changes from the manager's instructions, other users' requests and runs'
   proposals, with the manager's review (doc 11)
 - The property management industry pack: collections, glossary and rule templates (doc 11)
-- Questions before execution when a request is too vague (TE-2.3a)
+- Questions before writing when a request is too vague or a found item needs a decision (TE-2.3a, TE-2.16c)
 - Granular subtasks, per-row record checks, and retry or re-plan of a single subtask (doc 02)
 - PDF tools: list, add and fill form fields, extract text, on files in the customer's file store (doc 10)
 - Autonomous execution with stop-and-report on blockers
@@ -124,8 +132,8 @@ role forbids.
 ## Out of scope (current milestone)
 - Teaching by demonstration
 - Human approval of plans or actions during a run (a manager reviewing a knowledge change set is not part of a run)
-- Human input once execution has started, or manual takeover. Answers to questions asked before execution are in
-  scope (TE-2.3a)
+- Manual takeover, or human input once anything has been written. Answers to questions asked before writing, and
+  review of rows before a write, are in scope (TE-2.3a, TE-2.13, TE-2.16c)
 - Structured inputs other than the prompt. Files are added to the file store as a setup step, and a prompt refers to
   them by name (doc 10)
 - Unsupported sites or open-ended web tasks

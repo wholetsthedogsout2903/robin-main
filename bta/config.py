@@ -103,7 +103,7 @@ class Role(BaseModel):
     site_permissions: dict[str, dict[ActionType, Literal["forbidden"]]] = {}
     knowledge_collections: list[str] = []   # GA-1.10 / BK-2.7: business knowledge collections it may read
     text_recipients: TextRecipients | None = None   # SM-1.7: none means the texts service has no one to write to
-    custom_sites: bool = False   # also allowed on every site an admin adds in the UI, read-only there (SP-1.7)
+    custom_sites: bool = False   # also allowed on every site an admin adds in the UI, read-only there (SP-1.9)
     action_rules: dict[str, Literal["allowed", "forbidden"]]
     limits: Limits
 
@@ -198,6 +198,7 @@ class Operation(BaseModel):
     irreversible: bool = False       # TL-1.5: reserved, checkpointed before the call, verified by reading back
     connection: str = ""             # the connected account it needs (a provider); not offered until it's connected
     args: dict[str, str]             # argument name -> description; required unless it ends "optional" (TL-1.2)
+    output: dict[str, str] = {}      # TL-1.9: the fields of each output row; empty when they depend on the data
 
 
 class ServiceProfile(BaseModel):
@@ -249,18 +250,20 @@ _CONFIG_SITES: dict[str, list[str]] = {}  # a role's sites as config lists them,
 def agents() -> dict[str, tuple[Agent, Role]]:
     """GA-1.6: every agent with its role, in config order. The first is the default for new tasks.
 
-    SP-1.7: a role with `custom_sites` also gets the sites an admin added in the UI, read-only. They change while the
-    app runs, so they're merged on every call into the roles that config loaded once (in place, so a role is the same
-    object each time)."""
+    SP-1.9: the sites an admin removed are dropped from every role, and a role with `custom_sites` also gets the sites
+    an admin added in the UI, read-only. They change while the app runs, so they're merged on every call into the
+    roles that config loaded once (in place, so a role is the same object each time)."""
     out = _file_agents()
-    custom = [r["id"] for r in custom_site_rows()]
+    present = set(site_profiles())
+    custom = [i for i in present if i not in _file_site_profiles()]
     for _, role in out.values():
+        base = _CONFIG_SITES.setdefault(role.id, list(role.allowed_sites))
+        role.allowed_sites = [i for i in base if i in present]
         if not role.custom_sites:
             continue
-        base = _CONFIG_SITES.setdefault(role.id, list(role.allowed_sites))
         for i in [i for i in role.site_permissions if i not in base and i not in custom]:
             del role.site_permissions[i]  # a site that was removed
-        role.allowed_sites = base + [i for i in custom if i not in base]
+        role.allowed_sites += [i for i in custom if i not in role.allowed_sites]
         for i in custom:
             role.site_permissions.setdefault(i, {t: "forbidden" for t in CUSTOM_SITE_READ_ONLY})
     return out
@@ -278,7 +281,7 @@ def agent_and_role(agent_id: str | None = None) -> tuple[Agent, Role]:
     return all_[agent_id]
 
 
-CUSTOM_SITE_READ_ONLY = ("create_draft", "edit", "submit", "send", "delete")  # SP-1.7: a site added in the UI is read-only
+CUSTOM_SITE_READ_ONLY = ("create_draft", "edit", "submit", "send", "delete")  # SP-1.9: a site added in the UI is read-only
 
 
 def custom_site_rows() -> list[dict]:
@@ -291,7 +294,7 @@ def custom_site_rows() -> list[dict]:
 
 
 def _custom_profile(r: dict) -> SiteProfile:
-    """SP-1.7: a site an admin added in the UI. Sign-in is the agent mode (no selectors to hand-write), every change
+    """SP-1.9: a site an admin added in the UI. Sign-in is the agent mode (no selectors to hand-write), every change
     needs a site marker and none are defined, so the agent can only read it."""
     lc = None
     if r["login_url"]:
@@ -313,11 +316,35 @@ def _file_site_profiles() -> dict[str, SiteProfile]:
     return profiles
 
 
+def _apply_override(p: SiteProfile, r: dict) -> SiteProfile:
+    """SP-1.9: an admin's edit of a site that config defines. Only what the form shows changes (name, addresses,
+    allowed domains, signed-in marker, sign-in code type, notes); selectors, markers and rules stay as config has them."""
+    lc = p.login_config
+    if not r["login_url"]:
+        lc = None
+    elif lc is None:
+        lc = LoginConfig(mode="agent", login_url=r["login_url"], check_url=r["base_url"],
+                         logged_in_selector=r["logged_in_selector"], mfa_type=r["mfa_type"])
+    else:
+        lc = lc.model_copy(update={"login_url": r["login_url"], "logged_in_selector": r["logged_in_selector"],
+                                   "mfa_type": r["mfa_type"]})
+    return p.model_copy(update={"name": r["name"], "base_url": r["base_url"], "allowed_domains": r["allowed_domains"],
+                                "login_config": lc, "notes": r["notes"] or "",
+                                "version": p.version + r["version"]})  # SP-1.3: each edit is a new version
+
+
 def site_profiles() -> dict[str, SiteProfile]:
-    """The sites in config/sites, then the ones an admin added in the UI (read fresh: they change while it runs)."""
+    """The sites in config/sites, with an admin's edits and removals applied, then the sites an admin added in the UI.
+    Read fresh on every call: the database changes while the app runs."""
     profiles = dict(_file_site_profiles())
     for r in custom_site_rows():
-        profiles.setdefault(r["id"], _custom_profile(r))  # a site in config/sites keeps its id
+        if r["id"] in profiles:
+            if r.get("removed"):
+                del profiles[r["id"]]
+            elif r["base_url"]:  # a row with no address only records a removal that was later undone
+                profiles[r["id"]] = _apply_override(profiles[r["id"]], r)
+        elif not r.get("removed"):
+            profiles[r["id"]] = _custom_profile(r)
     return profiles
 
 
@@ -327,10 +354,11 @@ site_profiles.cache_clear = _file_site_profiles.cache_clear  # callers reset con
 def site_profile_hash(site_id: str) -> str:
     """SP-1.3: content hash recorded with the version, so a run log pins exactly what it used."""
     f = CONFIG_DIR / "sites" / f"{site_id}.yaml"
-    if not f.exists():  # a site added in the UI: its row is the content
-        row = next((r for r in custom_site_rows() if r["id"] == site_id), {})
-        return hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()[:12]
-    return hashlib.sha256(f.read_bytes()).hexdigest()[:12]
+    row = next((r for r in custom_site_rows() if r["id"] == site_id), None)  # an edit, or a site added in the UI
+    content = f.read_bytes() if f.exists() else b""
+    if row:
+        content += json.dumps(row, sort_keys=True).encode()
+    return hashlib.sha256(content).hexdigest()[:12]
 
 
 @lru_cache
@@ -351,6 +379,7 @@ class FieldDef(BaseModel):
     to: str | None = None            # link and links fields: the collection linked to
     default: str | None = None
     planner_visible: bool = False    # BK-2.1a: a descriptive field the planner may read (never an account number)
+    hint: str = ""                   # BK-6.2a: what to look for, for an import that fills this field
 
 
 class Collection(BaseModel):
@@ -380,6 +409,7 @@ class OnboardingImport(BaseModel):
     """BK-6.2: a run that reads a connected system and proposes records in bulk."""
     name: str
     prompt: str
+    collections: list[str] = []      # BK-6.2a: the records it fills; their fields are listed in its prompt
 
 
 class Onboarding(BaseModel):

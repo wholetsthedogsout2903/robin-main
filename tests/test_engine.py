@@ -490,6 +490,27 @@ def test_LG_1_6_invisible_captcha_on_a_signed_in_page_isnt_a_blocker(sandbox, se
         assert err is None, err
 
 
+def test_LG_1_6a_a_captcha_mention_on_every_page_isnt_a_blocker(sandbox,
+                                                                                            seeded_credentials,
+                                                                                            make_ctx):
+    from bta.browser.login import _blocker, _session_holds
+    from bta.browser.runtime import Runtime
+    sandbox.STATE["scenario"] = {"captcha_mention": True}
+    ctx, err, _ = asyncio.run(_login(make_ctx, "ledger"))  # signed in, every page mentions reCAPTCHA
+    assert err is None
+
+    async def check():
+        ctx.runtime = Runtime(ctx.agent.browser_profile_ref, [ctx.profiles["ledger"].allowed_domains[0]])
+        await ctx.runtime.start()
+        try:
+            await ctx.runtime.goto(ctx.profiles["ledger"].login_config.check_url)
+            return await _blocker(ctx, ctx.profiles["ledger"]), await _session_holds(ctx, ctx.profiles["ledger"])
+        finally:
+            await ctx.runtime.close()
+    kind, holds = asyncio.run(check())
+    assert kind is None and holds  # a mention isn't a request to solve one, and the session holds
+
+
 def _emailed_codes(sandbox) -> list[str]:
     return [re.search(r"\d{6}", m["body"]).group(0) for m in sandbox.STATE["mailbox"]]
 
@@ -808,6 +829,20 @@ async def test_GA_3_2_GA_3_3_actions_are_classified_and_blocked_before_they_run(
     assert any(e["type"] == "blocked" for e in db.events(ctx.run_id))
 
 
+async def test_GA_3_5b_a_read_only_step_is_refused_a_forbidden_click_and_stops_only_if_it_keeps_trying(make_ctx):
+    from bta.browser.executor import REFUSALS_BEFORE_STOP
+    ctx, guard, tools, Action = guarded(make_ctx, read_only=True)
+    for _ in range(REFUSALS_BEFORE_STOP):
+        result = await tools.act(Action(click={"index": 5}), FakeSession(FakeNode("button", "Delete", type="submit")))
+        assert result.error.startswith("Refused") and guard.stop is None and not await guard.should_stop()
+    await tools.act(Action(click={"index": 5}), FakeSession(FakeNode("button", "Delete", type="submit")))
+    assert guard.stop.reason == "forbidden_action"
+    assert sum(e["detail"].startswith("Refused") for e in db.events(ctx.run_id)) == REFUSALS_BEFORE_STOP + 1
+    ctx, guard, tools, Action = guarded(make_ctx, read_only=True)  # a control nobody has classified is refused too
+    result = await tools.act(Action(click={"index": 5}), FakeSession(FakeNode("button", "Proceed", type="submit")))
+    assert result.error.startswith("Refused") and guard.stop is None
+
+
 async def test_GA_3_6_agent_cannot_type_into_sensitive_fields(make_ctx):
     ctx, guard, tools, Action = guarded(make_ctx)
     result = await tools.act(Action(input={"index": 3, "text": "4111"}), FakeSession(FakeNode("input", "", name="card_number")))
@@ -972,3 +1007,53 @@ def test_TE_4_3_number_fields_get_currency_symbols_stripped_by_code(engine):
     r = run()
     assert r["status"] == "completed", r["stop_detail"]
     assert created(engine.sandbox)[0]["amount"] == "1021.00"
+
+
+async def test_NF_5_a_transient_refusal_is_retried_but_other_errors_and_a_constant_one_are_not(monkeypatch):
+    from bta.engine import llm
+
+    class Flaky:
+        model = provider = name = "fake"
+
+        def __init__(self, errors):
+            self.errors, self.calls = list(errors), 0
+
+        async def ainvoke(self, messages, output_format=None, **kw):
+            self.calls += 1
+            if self.errors:
+                raise RuntimeError(self.errors.pop(0))
+            return type("R", (), {"usage": None, "completion": "ok"})()
+
+    monkeypatch.setattr(llm, "RETRY_WAIT_SECONDS", 0)
+    monkeypatch.setattr(llm.TokenMeter, "add", lambda self, usage: None)
+    transient = "403 PERMISSION_DENIED: requires an eligible paid billing account"
+    inner = Flaky([transient, transient])
+    assert (await llm.MeteredChat(inner, llm.TokenMeter(100)).ainvoke([])).completion == "ok" and inner.calls == 3
+    inner = Flaky([transient] * 9)
+    with pytest.raises(RuntimeError):
+        await llm.MeteredChat(inner, llm.TokenMeter(100)).ainvoke([])
+    assert inner.calls == llm.RETRY_ATTEMPTS  # gives up
+    inner = Flaky(["429 RESOURCE_EXHAUSTED. Resource exhausted"])
+    assert (await llm.MeteredChat(inner, llm.TokenMeter(100)).ainvoke([])).completion == "ok" and inner.calls == 2
+    inner = Flaky(["400 bad request"])
+    with pytest.raises(RuntimeError):
+        await llm.MeteredChat(inner, llm.TokenMeter(100)).ainvoke([])
+    assert inner.calls == 1  # not retried
+
+
+async def test_NF_3_a_model_call_that_never_answers_is_given_up_and_retried(monkeypatch):
+    from bta.engine import llm
+
+    class Stuck:
+        model = provider = name = "fake"
+        calls = 0
+
+        async def ainvoke(self, messages, output_format=None, **kw):
+            Stuck.calls += 1
+            if Stuck.calls == 1:
+                await asyncio.sleep(60)
+            return type("R", (), {"usage": None, "completion": "ok"})()
+
+    monkeypatch.setattr(llm, "RETRY_WAIT_SECONDS", 0)
+    monkeypatch.setattr(llm, "settings", lambda: type("S", (), {"budgets": {"model_call_seconds": 0.05}})())
+    assert (await llm.MeteredChat(Stuck(), llm.TokenMeter(100)).ainvoke([])).completion == "ok" and Stuck.calls == 2

@@ -100,6 +100,10 @@ CREATE TABLE IF NOT EXISTS custom_sites (
 CREATE TABLE IF NOT EXISTS google_sign_in (
   user_id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, linked_at REAL
 );
+CREATE TABLE IF NOT EXISTS site_map (
+  customer_id TEXT, site_id TEXT, path TEXT, data TEXT, first_run TEXT, last_run TEXT, seen_at REAL,
+  PRIMARY KEY (customer_id, site_id, path)
+);
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL
@@ -110,7 +114,9 @@ CREATE TABLE IF NOT EXISTS files (
 ADDED_COLUMNS = {
     "runs": {"answers": "TEXT", "plan_history": "TEXT", "records_snapshot": "TEXT", "token_base": "INTEGER DEFAULT 0"},
     "notifications": {"delivered_at": "REAL"},
+    "questions": {"subtask_idx": "INTEGER"},
     "reviews": {"written": "INTEGER DEFAULT 0", "followup_runs": "TEXT"},
+    "custom_sites": {"removed": "INTEGER DEFAULT 0"},
     "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
 }
 

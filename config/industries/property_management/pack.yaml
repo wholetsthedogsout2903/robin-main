@@ -3,7 +3,7 @@
 # Reviewed like a site profile. Bump `version` on every change; changing a collection is a reviewed schema change.
 id: property_management
 name: Property management
-version: 12   # v12: a contact's service area and notes (a contractor list carries where each one works). v11: a contact's trades (what work a contractor does), for picking who to text (SM-1.7); roles and trades are planner-visible, so a plan asks for a trade that exists. v10: label_rules names the label rule collection, so classify always uses it and history proposes into it. v9: inspections (a city's rental inspections and certificates: what's due, scheduled, done). v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
+version: 21   # v21: glossary: a bill no split rule covers is charged in full to its unit (stated by the user as industry knowledge, 2026-12-02). v20: the glossary says a posting task with no Charge format record reads one earlier charge (as v18 decided). v19: utility accounts are found per property, including public lookups by address, not only on sites with a login. v18: charge formats aren't read during onboarding; the first task that posts a bill finds one example (TE-3.6c) and proposes it. v17: imports state what to know, not where to look (the brief and planner pick the source from the site notes, TE-1.5a); properties and leases are one import. v16: a unit's status isn't required to record the unit (the checklist still asks for it). v15: charge formats are noted while reading leases, not a run of their own. v14: field hints and each import's collections, so an import's prompt lists what to look for from the schema (BK-6.2a); a lease's term, pets, parking and renewal. v13: onboarding reads the charge formats (memo, due date, amount) from the rent portal's past utility charges, so a utility run doesn't ask for them. v12: a contact's service area and notes (a contractor list carries where each one works). v11: a contact's trades (what work a contractor does), for picking who to text (SM-1.7); roles and trades are planner-visible, so a plan asks for a trade that exists. v10: label_rules names the label rule collection, so classify always uses it and history proposes into it. v9: inspections (a city's rental inspections and certificates: what's due, scheduled, done). v8: label rules (BK-1.6a), for labeling rows such as transactions. v7: a property's facts (anything a form asks that no field holds); addresses are planner-visible, so a form's street, city, state and zip come from them. v6: contacts and leases (BK-1.5a), a property's owner, the onboarding checklist and imports (BK-6). v5: playbooks (how the customer does a recurring job). v4: charge formats (how a bill is posted to the rent portal). v3: a utility account names the provider site's login it's under. v2: glossary says where a named document lives. v1: first
 
 label_rules: label_rule   # BK-1.6a / CL-1.4
 
@@ -12,23 +12,23 @@ collections:
     label: Property
     key: [name]
     fields:
-      name: {type: string, required: true}        # how the business refers to it, e.g. "7700-7702 Reuter"
-      address: {type: string, required: true, planner_visible: true}
-      city: {type: string, planner_visible: true}
+      name: {type: string, required: true, hint: "how the business refers to it, usually the street address, e.g. 7700-7702 Reuter"}
+      address: {type: string, required: true, planner_visible: true, hint: "street, city, state and zip code"}
+      city: {type: string, planner_visible: true, hint: "the city or township it's in, which decides its water bills and rental inspections"}
       type: {type: choice, options: [single family, duplex, multiplex, apartment building, commercial, other], planner_visible: true}
       status: {type: choice, options: [active, sold], default: active}
-      owner: {type: link, to: contact}             # who owns it: the landlord on its leases
-      responsible_party: {type: link, to: contact} # who manages it for the owner, if not the owner
-      facts: {type: facts, planner_visible: true}  # anything else a form asks: parking spaces, room sizes, occupancy
+      owner: {type: link, to: contact, hint: "who owns it, the landlord on its leases, by name"}
+      responsible_party: {type: link, to: contact, hint: "who manages it for the owner, if not the owner"}
+      facts: {type: facts, planner_visible: true, hint: "anything else shown that a form may ask: year built, parking, laundry, shared meters"}
   unit:
     label: Unit
     key: [property, label]
     fields:
       property: {type: link, to: property, required: true}
-      label: {type: string, required: true}       # "2L", "Unit 1F"
+      label: {type: string, required: true, hint: "as the portal names it, e.g. 2L or Unit 1F"}
       bedrooms: {type: number}
-      square_feet: {type: number}
-      status: {type: choice, options: [occupied, vacant], required: true}
+      square_feet: {type: number, hint: "utilities may be split by it"}
+      status: {type: choice, options: [occupied, vacant], hint: "occupied if it has a current lease"}  # not required: a listing may not show it; the checklist asks (BK-6.3)
   utility_account:
     label: Utility account
     key: [provider, service, service_address]
@@ -38,7 +38,7 @@ collections:
       account_number: {type: account_number, required: true}   # BK-1.5: shown masked
       service_address: {type: string, required: true}
       property: {type: link, to: property}
-      meters: {type: string}
+      meters: {type: string, hint: "meter numbers, and which units each meter serves if shown"}
       login: {type: login}                         # the label of the provider site's login this account is under
   # How the customer posts a bill to the rent portal: a convention, so the planner reads these fields (BK-2.1a).
   charge_format:
@@ -48,9 +48,9 @@ collections:
       name: {type: string, required: true, planner_visible: true}        # e.g. "Water bill-back"
       service: {type: choice, options: [electric, gas, water, sewer, trash, internet, other], planner_visible: true}
       property: {type: link, to: property, planner_visible: true}        # empty: every property
-      amount: {type: string, required: true, planner_visible: true}      # e.g. "each unit's share from the split rule"
-      due_date: {type: string, required: true, planner_visible: true}    # e.g. "the utility bill's due date"
-      memo: {type: string, planner_visible: true}                        # e.g. "Water {period_start}-{period_end}"
+      amount: {type: string, required: true, planner_visible: true, hint: "how the amount was worked out, e.g. each unit's share from the split rule"}
+      due_date: {type: string, required: true, planner_visible: true, hint: "how it was chosen, e.g. the utility bill's due date"}
+      memo: {type: string, planner_visible: true, hint: "the wording pattern, e.g. Water {period_start}-{period_end}"}
   # How the customer does a recurring job, step by step: a convention, so the planner reads these fields (BK-2.1b).
   playbook:
     label: Playbook
@@ -98,16 +98,20 @@ collections:
     fields:
       unit: {type: link, to: unit, required: true}
       start_date: {type: string, required: true}
-      end_date: {type: string}                     # empty: month to month
-      tenants: {type: links, to: contact}
+      end_date: {type: string, hint: "empty when it's month to month"}
+      term: {type: string, planner_visible: true, hint: "how long it runs: 12 months, month to month"}
+      tenants: {type: links, to: contact, hint: "every tenant named on the lease, by name"}
       monthly_rent: {type: number}
-      rent_due_day: {type: number}
+      rent_due_day: {type: number, hint: "day of the month rent is due"}
       security_deposit: {type: number}
-      deposit_held_at: {type: string}              # the bank's name and address, never an account number
-      utilities_arrangement: {type: text}          # e.g. "owner covers water up to a set amount a month"
+      deposit_held_at: {type: string, hint: "the bank's name and address, never an account number"}
+      utilities_arrangement: {type: text, planner_visible: true, hint: "which utilities the tenant pays and how: billed back, in their own name, owner covers up to a set amount"}
       cleaning_fee: {type: number}
       key_replacement_fee: {type: number}
-      late_fee: {type: string}
+      late_fee: {type: string, hint: "amount and when it applies"}
+      pets: {type: string, hint: "allowed or not, and any pet rent or deposit"}
+      parking: {type: string}
+      renewal: {type: string, hint: "what happens at the end: renews automatically, goes month to month, notice needed"}
       status: {type: choice, options: [active, ended], default: active}
   rule:
     label: Rule
@@ -148,13 +152,14 @@ glossary:
   rent portal: The site where leases, rent and tenant charges live; "the portal" means the System record with purpose "rent portal".
   bill-back: Charging tenants their share of a bill the owner paid, usually a utility bill.
   RUBS: Ratio utility billing system. Splitting a shared utility bill by a ratio such as square footage or occupants.
+  unsplit bill: A utility bill no split rule covers is charged in full to the unit it's for (its lease's tenants), not divided further.
   vacant: A unit with no tenant. Its share of a split bill is absorbed by the owner unless a rule says otherwise.
   owner-absorbed: The part of a bill the owner pays and doesn't bill to anyone.
   one-time charge: A single charge (bill) added to a lease, separate from recurring rent.
   recurring rent: The rent charged on a schedule by the rent portal.
   billing period: The service dates a utility bill covers, which rarely match a calendar month.
   document: A file the business keeps, like a lease or an application form. "The <name>" of a document means the System record with purpose "documents" and that name; get it from that record's site_or_service using its location as {{record:<record name>.location}}, not by asking.
-  charge format: "How the customer posts a utility bill-back to the rent portal (the amount, due date and memo to use). A task that posts such charges follows the Charge format record for that service (and property, if one names it), and carries every value it needs (e.g. the bill's due date) through to the posting step."
+  charge format: "How the customer posts a utility bill-back to the rent portal (the amount, due date and memo to use). A task that posts such charges follows the Charge format record for that service (and property, if one names it), and carries every value it needs (e.g. the bill's due date) through to the posting step. When there's no record for it yet, the task reads one earlier charge of that kind on the rent portal (TE-3.6c) and proposes the record; it asks only if the portal has none."
   playbook: "How this customer does a recurring job. When a task matches a Playbook record's 'when' (for that property, or every property), plan by its steps; the prompt still wins where they conflict."
   utility account: An account with a utility provider, covering a building or a unit, identified by its account number.
   landlord: The party a lease names as landlord, the property's owner (its owner Contact) unless the lease says otherwise.
@@ -172,25 +177,22 @@ onboarding:
       children: [{collection: lease, link: unit, when: {status: occupied}, match: {status: active}}]
     - collection: lease
       when: {status: active}
-      fields: [tenants, monthly_rent, security_deposit, deposit_held_at]
+      fields: [tenants, end_date, monthly_rent, security_deposit, deposit_held_at, utilities_arrangement]
     - collection: utility_account
       fields: [property, login]
   imports:
-    - name: Properties and units from the rent portal
+    - name: Properties, units, leases and tenants from the rent portal
+      collections: [property, unit, lease, contact]
       prompt: >-
-        Read only. From the rent portal, list every property under management with its address and city, then each
-        property's units with their label and whether each is occupied or vacant. Propose them as property and unit
-        records.
-    - name: Leases and tenants from the rent portal
+        Know every property we manage on the rent portal: its units, which are occupied, and each occupied unit's
+        current lease and tenants. Read only; propose what you find as records for review. Each tenant is a contact
+        with the role tenant. Don't copy ID numbers, bank details or dates of birth.
+    - name: Utility accounts for our properties
+      collections: [utility_account]
       prompt: >-
-        Read only. From the rent portal, read the current lease of each occupied unit: the tenants' names, email
-        addresses and phone numbers, the start and end dates, the monthly rent and the security deposit. Propose them
-        as lease and contact records. Don't read or copy ID numbers, bank details or dates of birth.
-    - name: Utility accounts from each utility login
-      prompt: >-
-        Read only. From each utility site login the business has, list every account with its account number,
-        service (electric, gas, water) and service address, and the login it's under. Propose them as utility account
-        records.
+        Know every utility account for the properties we manage, on every utility site the agent may use: those it
+        signs in to, and public bill lookups searched by each property's address. For each: its account number,
+        service and service address. Read only; propose them as records for review.
 
 rule_templates:
   - name: Split by square footage

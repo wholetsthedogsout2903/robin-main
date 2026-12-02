@@ -41,13 +41,20 @@ REASON_TEXT = {
 }
 
 
+def _summary(run: dict) -> str:
+    answer = (run["flags"] or {}).get("answer")
+    if answer:
+        return answer["text"] + (f"\n\nSources: {'; '.join(answer['sources'])}" if answer["sources"] else "")
+    return (run["plan"] or {}).get("summary", "")
+
+
 def build(run_id: str) -> dict:
     run = db.get_run(run_id)
     subs = db.subtasks(run_id)
     flags = run["flags"] or {}
     done, not_done = [], []
     for s in subs:
-        label = f"Subtask {s['idx'] + 1} ({s['site_id'] or s.get('service_id') or 'calculation'}): {s['goal']}"
+        label = f"Subtask {s['idx'] + 1} ({s['site_id'] or s.get('service_id') or ('discover' if s['kind'] in ('discover', 'investigate') else 'calculation')}): {s['goal']}"
         if s["status"] == "completed":
             done.append(f"{label} — {len(s['output'] or [])} row(s)")
         else:
@@ -58,7 +65,7 @@ def build(run_id: str) -> dict:
     started, ended = run["started_at"] or run["created_at"], run["ended_at"] or db.now()
     return {
         "status": run["status"],
-        "summary": (run["plan"] or {}).get("summary", ""),  # CV-1.8: where things stand, as the planner found it
+        "summary": _summary(run),  # CV-1.8 / TE-2.14: the answer drawn from the rows read, else the planner's
         "stop_reason": run["stop_reason"],
         "why": f"{REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}"
                if run["stop_reason"] else "All subtasks completed and verified",

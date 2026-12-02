@@ -261,6 +261,7 @@ def test_TE_2_13_nothing_is_written_until_the_manager_approves_and_only_approved
     r = run()
     assert r["status"] == "waiting_for_review" and labels_set(suggested.sandbox) == []
     assert suggested.state.edit_tasks == []
+    assert not [e for e in db.events(r["id"]) if e["type"] == "recovery"]  # NF-3: a review wait isn't a crash
     exported = review.as_csv(r["id"])
     lines = exported.strip().splitlines()
     assert lines[0].startswith("approve,") and lines[1].startswith("yes,") and lines[2].startswith(",")  # ticked
@@ -662,3 +663,71 @@ def test_TE_2_9_row_references_in_tool_arguments_need_input_rows():
     ok = {**tool, "input_source": "prompt:t", "args": [{"name": "file", "value": "f.pdf"},
                                                         {"name": "values", "value": '{"A": "{{row:b}}"}'}]}
     assert errors_for(ok, inputs=inputs) == []
+
+
+# --- searching for an example, "not here", and downloads read by code (TE-3.6c, TE-6.1a, FS-1.5a) -----------------
+
+def test_TE_3_6c_until_found_is_only_for_a_read_only_step_over_input_rows():
+    inputs = [{"name": "t", "columns": ["x"], "rows": [["a"]]}]
+    assert any("until_found" in e for e in errors_for(sub(until_found=True)))
+    assert not any("until_found" in e for e in errors_for(sub(until_found=True, input_source="prompt:t",
+                                                              output_fields=[{"name": "v", "type": "string"}]),
+                                                          inputs=inputs))
+
+
+def test_TE_3_6c_TE_6_1a_a_search_passes_items_with_nothing_and_stops_at_the_first_find(engine, monkeypatch):
+    calls, claims = [], []
+
+    async def fake_agent(ctx, guard, task, model):
+        calls.append(task)
+        await ctx.runtime.goto(LEDGER + "/invoices")
+        return ([] if len(calls) == 1 else [{"v": "found"}]), "read"  # item 1: none here; item 2: found
+
+    def verdict(text):
+        claims.append(text)
+        return Verdict(passed=True, evidence="ok")
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Verdict"] = verdict
+    engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
+        {"name": "t", "columns": ["x"], "rows": [["a"], ["b"], ["c"]]}], subtasks=[sub(
+            input_source="prompt:t", until_found=True, output_fields=[{"name": "v", "type": "string"}])])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert len(calls) == 2  # item 3 was never opened
+    assert "valid result" in claims[0]  # the verifier is told an empty reading can pass
+    assert db.subtasks(r["id"])[0]["output"] == [{"v": "found"}]
+    assert any(e["type"] == "found" for e in db.events(r["id"]))
+
+
+def test_LG_1_2a_a_site_signs_in_when_its_step_comes_so_a_blocked_site_keeps_earlier_work(engine, monkeypatch):
+    async def fake_agent(ctx, guard, task, model):
+        await ctx.runtime.goto(LEDGER + "/invoices")
+        return [{"v": "read"}], "read"
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.sandbox.STATE["scenario"] = {"captcha": "billing"}
+    engine.llm.responses["Plan"] = Plan(status="ok", subtasks=[
+        sub(output_fields=[{"name": "v", "type": "string"}]),
+        sub(site_id="billing", goal="Read the charges", output_fields=[{"name": "v", "type": "string"}])])
+    r = run()
+    assert r["status"] == "stopped" and r["stop_reason"] == "login_blocked"
+    subs = db.subtasks(r["id"])
+    assert subs[0]["status"] == "completed" and subs[0]["output"] == [{"v": "read"}]  # done before billing's sign-in
+    assert r["resumable"]
+
+
+def test_TE_3_6d_a_per_item_step_is_told_to_finish_after_its_own_item(engine, monkeypatch):
+    tasks = []
+
+    async def fake_agent(ctx, guard, task, model):
+        tasks.append(task)
+        await ctx.runtime.goto(LEDGER + "/invoices")
+        return [{"v": "read"}], "read"
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
+        {"name": "t", "columns": ["x"], "rows": [["a"], ["b"]]}], subtasks=[
+        sub(input_source="prompt:t", approach="For each row, open it and read it.",
+            output_fields=[{"name": "v", "type": "string"}])])
+    r = run()
+    assert r["status"] == "completed", r["stop_detail"]
+    assert len(tasks) == 2 and all("call done with its rows right away" in t for t in tasks)
+    assert '"x": "a"' in tasks[0] and '"x": "b"' not in tasks[0]  # each step sees only its own item

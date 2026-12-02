@@ -14,6 +14,7 @@ from pydantic import BaseModel, create_model
 from bta.engine import llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
+from bta.browser import site_map
 from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, Classification,
                                   LoopDetector, classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
@@ -23,6 +24,9 @@ from bta.engine.verifier import scan_injections, verify
 _READ_ONLY = {"extract", "wait", "done", "screenshot", "dropdown_options"}
 EXTRACT_LOG_CHARS = 20000  # an extract's result and the final rows, as logged
 _PY_TYPES = {"string": str, "number": float, "boolean": bool}
+
+
+REFUSALS_BEFORE_STOP = 3  # GA-3.5b: a read-only step is told no this many times before it stops
 
 
 class Guard:
@@ -38,7 +42,8 @@ class Guard:
         t = settings().thresholds
         self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"],
                                  t["loop_fallbacks_read_only"] if self.read_only else 1)
-        self.extracted: list[str] = []  # UO-1.1: what each extract returned, logged and shown to the verifier
+        self.extracted: list[str] = []
+        self.refused = 0  # GA-3.5b  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
         self.values: set[str] = set()  # TE-4.9: an agent edit's values to set, normalized
         self.deferred_verify = False  # TE-4.10: code checks the result once the agent is done (a removal's confirm)
@@ -130,6 +135,21 @@ def chooses_value(g: Guard, kind: str, text: str) -> Classification | None:
     return None
 
 
+async def _learn_layout(g: "Guard", name: str, params: dict, text: str, before: str, after: str) -> None:
+    """SP-1.8: the site's structure this action showed: a new page (with the label followed and its menus) or a read
+    (the agent's own query). Learning never stops a run."""
+    try:
+        customer = g.ctx.agent.customer_id
+        if name == "extract":
+            site_map.record_read(customer, g.site.id, g.ctx.run_id, after, str(params.get("query") or ""))
+        elif site_map.path_of(after) != site_map.path_of(before) or name == "navigate":
+            menu = json.loads(await g.ctx.runtime.eval(site_map.NAV_LINKS_JS) or "[]")
+            site_map.record_page(customer, g.site.id, g.ctx.run_id, after,
+                                 reached_by=text if name == "click" else "", menu=menu)
+    except Exception:
+        pass
+
+
 def _describe(name: str, params: dict, text: str) -> str:
     """UO-1.1: each action in plain language."""
     match name:
@@ -193,6 +213,17 @@ class GuardedTools(Tools):
         shape = {k: ("yes" if k == "href" else str(attrs[k])[:40]) for k in ("role", "type", "href", "id", "class")
                  if attrs.get(k)}
         where = f"<{tag or '?'}> {json.dumps(shape)} on {page_url.split('?')[0]}"
+        if g.read_only and (c.action_type is None or c.action_type in g.forbidden or c.irreversible):  # GA-3.5b
+            g.refused += 1
+            g.ctx.emit(g.idx, "blocked", f"Refused {_describe(name, params, text)}: "
+                                         f"{'not a known control' if c.action_type is None else repr(c.action_type) + ' action'}"
+                                         f" in a read-only step ({c.reason}; {where})")
+            if g.refused > REFUSALS_BEFORE_STOP:
+                return g.halt(StopRun("forbidden_action", f"kept trying actions a read-only step can't take; last: "
+                                                          f"{_describe(name, params, text)} ({where})"))
+            return ActionResult(error=(
+                "Refused: that control might change something, and this step only reads. Nothing was clicked. Read "
+                "what's on the page instead; to open a link, navigate to its address."))
         if c.action_type is None:  # GA-3.3
             return g.halt(StopRun("unclassifiable_action", f"{c.reason} ({where})"))
         if c.action_type in g.forbidden:
@@ -219,6 +250,7 @@ class GuardedTools(Tools):
         url = await g.ctx.runtime.url()
         if not domain_allowed(url, g.ctx.allowed_domains):
             return g.halt(StopRun("domain_blocked", f"the browser ended up outside the allowed sites: {url}"))
+        await _learn_layout(g, name, params, text, page_url, url)  # SP-1.8
 
         if await verification.present(g.ctx, g.site):  # TE-3.7, VF-1.2: answered by code, never by the model
             try:

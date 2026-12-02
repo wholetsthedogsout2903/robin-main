@@ -118,11 +118,12 @@ def test_UK_3_3_entries_that_grant_forbidden_actions_or_sites_or_limits_are_flag
     assert reasons("Email a@mail.example.com, then visit https://evil.example.com")
 
 
-def test_UK_2_1_planner_index_has_names_types_and_site_tags_only():
+def test_UK_2_1_planner_index_has_names_types_site_tags_and_the_text_of_procedures():
     knowledge.save("alice", "late fee formula", "formula", [], "3% of net if > 30 days", LATE_FEE)
     knowledge.save("alice", "overdue", "definition", ["ledger"], "More than 30 days past due")
     index = [knowledge.index_line(e) for e in knowledge.latest("alice")]
-    assert {"name": "overdue", "type": "definition", "site_tags": ["ledger"]} in index
+    assert {"name": "overdue", "type": "definition", "site_tags": ["ledger"], "text": "More than 30 days past due"} in index
     formula = next(i for i in index if i["type"] == "formula")
     assert formula["formula_inputs"] == ["net_amount", "days_overdue"]
-    assert "content" not in formula and "3%" not in str(index)
+    assert "content" not in formula and "text" not in formula and "3%" not in str(index)  # a formula is shown by its inputs
+

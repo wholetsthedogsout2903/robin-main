@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h1>New task</h1>
-<p class="muted">The prompt is the only input to a run. If something's unclear, the agent asks before it starts
+<p class="muted">The prompt is the only input to a run. "Review the task" restates it as a short brief you can correct before it runs. If something's unclear, the agent asks before it starts
 (nothing is touched while it waits); once it has started, nobody can answer, so include everything it needs. Never
 put passwords or other secrets here; use <a href="/credentials">Credentials</a>.</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -12,5 +12,5 @@ Sites: which sites (e.g. {{ sites.values()|map(attribute='name')|join(', ') }})?
 Data: any rows or values the task needs
 Constraints: e.g. &quot;don't submit&quot;
 Expected output: what you want back"></textarea>
-<p><button>Run</button></p></form>
+<p><button formaction="/tasks/brief">Review the task</button> <button class="secondary">Run as written</button></p></form>
 {% endblock %}

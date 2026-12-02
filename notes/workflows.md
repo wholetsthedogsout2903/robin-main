@@ -9,13 +9,14 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 
 | Workflow | Status | Sites and services | Blocking or next |
 |---|---|---|---|
-| [List properties under management](#list-properties-under-management) | partial | Apartments.com | Units not imported |
+| [List properties under management](#list-properties-under-management) | works | Apartments.com | Properties and units imported and applied (2026-12-02) |
 | [Monthly utility split](#monthly-utility-split) | partial | Google Sheets, DTE | Units and split rules for 3311 Burlingame and 2277 Lawrence |
 | [Water bill split](#water-bill-split) | partial | BS&A, Apartments.com | Two posted bills need their due dates fixed by hand |
 | [Detroit water bills](#detroit-water-bills) | works | DWSD (two logins) | Rotate a breached password |
-| [Unbilled water catch-up](#unbilled-water-catch-up) | partial | DWSD, Apartments.com | Comparison done by hand; 14 bills wait on memo and due dates |
+| [Unbilled water catch-up](#unbilled-water-catch-up) | partial | DWSD, Apartments.com | Comparison done by hand; now covered by the outstanding-bills task below (TE-2.16e compares bills with posted charges) |
+| Outstanding utility bills to the portal | in progress | DTE, DWSD, BS&A, Apartments.com | Discover, then write (8i). Live runs circled between sites (fixed, TE-2.16a); next: rerun McDougall alone, then the portfolio |
 | [Lease fill](#lease-fill) | works | Google Drive, Apartments.com, PDF | Signing boxes, then DocuSign |
-| [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases import not run; owners missing for 11 of 12 properties |
+| [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases and tenants imported (2026-12-01); utility accounts found by tasks as needed (TE-2.3d); owners missing for 11 of 12 properties |
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
 | [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
@@ -85,7 +86,8 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 ## Bookkeeping categories
 - **Request:** give each uncategorized Stessa transaction a property and a Stessa category.
 - **Status:** specified 2026-11-10 (milestone 8h). Read by CSV download, which is also the history; categories from
-  rules, records, history and then a model; a review list, then a second run writes approved rows by bulk edit.
+  rules, records, history and then a model; a review list; the same run then writes the approved rows one at a time by agent edits (TE-4.9), since
+  Stessa's list edits in place.
   Never by upload: transactions come by bank feed, so an upload would duplicate them. Mortgage payments are one
   category.
 - **Terms (read 2026-11-10):** no clause on automated access; "You agree not to disclose your password to any third

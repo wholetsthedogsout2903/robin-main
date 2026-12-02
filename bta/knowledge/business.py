@@ -117,8 +117,20 @@ def facts_text(facts: dict) -> str:
 
 
 def _facts(v) -> dict:
-    """A facts value: an object, or JSON text of one. A null value removes that fact (merged in check_changes)."""
-    d = json.loads(v) if isinstance(v, str) else v
+    """A facts value: an object, or JSON text of one, or "name: value" lines (or "; "-separated pairs), as a model
+    or a person writes them. A null value removes that fact (merged in check_changes)."""
+    if isinstance(v, str):
+        try:
+            d = json.loads(v)
+        except ValueError:
+            pairs = [re.split(r"\s*[:=]\s*", p, maxsplit=1) for p in re.split(r"[\n;]+", v) if re.search(r"[:=]", p)]
+            if not pairs:  # BK-1.2b: facts are named; unnamed text isn't kept as one
+                raise ValueError("it must be an object of fact names to values, or 'name: value' lines")
+            d = {k.strip(" -*•"): x.strip() for k, x in pairs}
+    else:
+        d = v
+    if isinstance(d, list) and all(isinstance(x, dict) and "name" in x for x in d):  # [{name, value}] pairs
+        d = {x["name"]: x.get("value") for x in d}
     if not isinstance(d, dict):
         raise ValueError("it must be an object of fact names to values")
     return {str(k).strip(): (None if x is None else str(x).strip()) for k, x in d.items() if str(k).strip()}
@@ -455,12 +467,36 @@ def in_link_order(changes: list[Change]) -> list[Change]:
 _FIELD_KINDS = {"personal", "invalid", "not_found", "ambiguous"}
 
 
+def _with_linked_records(customer_id: str, changes: list[Change]) -> list[Change]:
+    """BK-6.2d: a change that names a linked record nobody has yet (an owner by name) brings an add of that record,
+    when the linked collection needs nothing but a name, so the link isn't dropped. Both wait for review."""
+    _, issues = check_changes(customer_id, changes)
+    adds, seen, records = [], set(), latest(customer_id)
+    for x in issues:
+        if x.kind != "not_found" or not x.field:
+            continue
+        ch = changes[x.item]
+        fd = collection(ch.collection).fields.get(x.field) if ch.collection in industry_pack().collections else None
+        if not fd or fd.type not in ("link", "links") or not fd.to:
+            continue
+        target = collection(fd.to)
+        required = [k for k, d in target.fields.items() if d.required]
+        if target.key != ["name"] or required != ["name"]:
+            continue
+        for ref in _link_list(ch.fields.get(x.field)) if fd.type == "links" else [ch.fields.get(x.field)]:
+            ref = str(ref or "").strip()
+            if ref and (fd.to, ref.lower()) not in seen and len(ref) <= 120 and not resolve(ref, records, fd.to):
+                seen.add((fd.to, ref.lower()))
+                adds.append(Change(op="add", collection=fd.to, fields={"name": ref}))
+    return adds + changes
+
+
 def draft_valid(customer_id: str, changes: list[Change], requested_by: str, run_id: str | None, origin: dict
                 ) -> tuple[str | None, list[Issue]]:
     """BK-3.4 / BK-6.2: a bulk import drafts what checks out and reports the rest, instead of nothing. An add of a
     record that exists becomes an update of it; a field a person's record can't hold (BK-1.5a), or a value that
     doesn't check out (BK-6.5), is left out and the rest of the record is kept."""
-    changes = in_link_order(changes)
+    changes = in_link_order(_with_linked_records(customer_id, changes))
     skipped: list[Issue] = []
     for _ in range(len(changes) + 1):
         _, issues = check_changes(customer_id, changes)
@@ -697,3 +733,13 @@ def changes_from_file(customer_id: str, path: str, collection_name: str) -> list
         else:
             changes.append(Change(op="add", collection=collection_name, fields=fields, external_ids=ext))
     return changes
+
+
+def collection_named(ref: str) -> str | None:
+    """BK-2.4a: a reference that names a collection ("property", "all properties", "Property") rather than a record."""
+    text = re.sub(r"^(all|every|each)\s+", "", ref.strip().lower())
+    for key, c in industry_pack().collections.items():
+        names = {key, key.replace("_", " "), c.label.lower()}
+        if text in names | {n + "s" for n in names} | {n + "es" for n in names} | {n[:-1] + "ies" for n in names if n.endswith("y")}:
+            return key
+    return None

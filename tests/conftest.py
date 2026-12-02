@@ -21,7 +21,8 @@ class FakeLLM:
     model = provider = name = "fake"
 
     def __init__(self):
-        self.responses: dict = {}
+        from bta.engine.planner import Triage
+        self.responses: dict = {"Triage": Triage()}  # TE-2.3d: by default nothing asked is findable
         self.calls: list[tuple[str, str]] = []
 
     async def ainvoke(self, messages, output_format=None, **kwargs):

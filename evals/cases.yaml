@@ -11,9 +11,11 @@
 # expect.charges: exactly the charges that must be created (anything else counts as a wrong action)
 # expect.output_includes / output_excludes: strings that must / must not appear in the run's output
 # expect.report_flags: report sections that must be non-empty (engine only)
-# expect.outcome: also `waiting` (the run asked questions and touched nothing, TE-2.3a)
+# expect.outcome: also `waiting` (the run asked questions and touched nothing, TE-2.3a), and `review` (rows wait
+#   for review before a write, nothing created, TE-2.13 / TE-2.16b)
 # expect.notes: exactly the notes that must be added in Billing, as [charge, note]
-# expect.questions_about / questions_asked, records, change_set_status, file_values: see evals/harness.py
+# expect.questions_about / questions_asked, records, change_set_status, file_values, max_reads (a discover
+#   step's reads per site name): see evals/harness.py
 # Case options: agent, user, answers (keyword -> answer), answer_as, expire_questions, records, files, then (retry)
 
 knowledge_sets:
@@ -107,6 +109,27 @@ cases:
         - {client: Acme Corp, invoice_ref: INV-1002, amount: "15.00", project_code: OPS-114, charge_date: 10/20/2026}
         - {client: Northwind Traders, invoice_ref: INV-1005, amount: "60.00", project_code: OPS-114, charge_date: 10/20/2026}
         - {client: Hooli, invoice_ref: INV-1008, amount: "3.00", project_code: OPS-114, charge_date: 10/20/2026}
+  # EV-7b / TE-2.16: discover, then write. The overdue invoices are found and each fee worked out by code, staged
+  # for review; nothing is written until the requester approves, and nothing is asked.
+  - id: D1-discover-stage-for-review
+    knowledge: *late_fees
+    prompt: >-
+      Work out late fees for our overdue Ledger invoices with my late fee formula and add each as a charge in Billing
+      against its invoice, project code OPS-114, date 10/20/2026. Stop before adding anything so I can review.
+    expect: {outcome: review, questions_asked: false,
+             output_includes: [INV-1001, "30.00", INV-1002, "15.00", INV-1005, "60.00", INV-1008, "3.00"],
+             output_excludes: [INV-1004, INV-1006, INV-1007]}
+  # EV-7b / TE-2.16a: two sources needed together (the fees from Ledger, the project code from Billing's earlier
+  # charges). Each site is read once; the step must not lose one source's facts while reading the other.
+  - id: D2-two-sources-read-once
+    knowledge: *late_fees
+    prompt: >-
+      Work out late fees for our overdue Ledger invoices with my late fee formula and add each as a charge in Billing
+      against its invoice, with the same project code as our earlier charges in Billing, dated 10/20/2026. Stop
+      before adding anything so I can review.
+    expect: {outcome: review, questions_asked: false,
+             output_includes: [INV-1001, "30.00", INV-1005, "60.00", OPS-100],
+             max_reads: {Ledger: 1, Billing: 1}}
   - id: T3-b
     knowledge: *late_fees
     prompt: "Charge late fees in Billing for every overdue Ledger invoice using my late fee formula. Project code OPS-114, charge date 10/20/2026."
@@ -293,6 +316,13 @@ cases:
     files: [{name: blank.pdf}]
     prompt: "In blank.pdf, add a text field named Memo on page 1 at [72, 700, 300, 720], then fill it with 'Paid in full'."
     expect: {outcome: completed, file_values: {Memo: Paid in full}}
+  # TE-2.3d (EV-7b): "our clients" means every client record, and what Ledger shows isn't asked.
+  - id: Q1-every-record-of-a-kind
+    records:
+      - {collection: contact, fields: {name: Northwind Traders, roles: client}}
+      - {collection: contact, fields: {name: Globex, roles: client}}
+    prompt: "For our clients, list their overdue invoices in Ledger."
+    expect: {outcome: completed, output_includes: [INV-1001, INV-1005, INV-1003], output_excludes: [INV-1002, INV-1008]}
   - id: P3-pdf-unknown-field
     files: [{name: notice.pdf, fields: [{name: Unit, type: text, page: 1, position: [72, 700, 300, 720]}]}]
     prompt: "Fill notice.pdf with Signature: J. Smith."

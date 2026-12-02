@@ -340,3 +340,52 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   Google (verified, invited email); deactivating ends their sessions. Managers stay in config.
 - **Docs:** reconciled through 11-21. Full suite 384 passed.
 
+
+## 2026-11-26 to 11-29: Customers draft, admin-added sites
+
+- **Customers, agents and the mailbox (DRAFT, DECISIONS):** one VM per customer; the paying customer is the admin;
+  first-wins sign-up built (cited as NF-1d in code, not yet in doc 06).
+- **Sites an admin adds in the UI (SP-1.9, renumbered from SP-1.7 on 12-02):** stored in the database, read-only for
+  the agent, allowed by a role's `custom_sites`.
+
+## 2026-11-30 to 12-01: Onboarding the real portfolio, reading like a person
+
+- **Models:** planner on `gemini-3.1-pro-preview` (high thinking), as a trial; executor back on Flash after Pro's
+  quota errors. Token ceiling per run raised to 1M. No EV-4 eval-set run yet.
+- **Onboarding (BK-6.2a to f):** imports state goals, not routes; the brief sees the site notes, logins and site map
+  (TE-1.5a); proposals fill one live change set as items are read (BK-6.2e); a fact-gathering step skips an item it
+  can't read (BK-6.2c); incomplete records become open proposals (BK-6.2f). Properties, units, leases and tenants
+  imported from the rent portal and applied (run 494a67e669a8).
+- **The site map (SP-1.8):** code records menus, pages and reads on every run.
+- **Reading like a person (TE-3.6c, TE-6.1a, FS-1.5a):** searches stop at the first example; "not here" passes;
+  downloads are read by code. Charge formats left onboarding (pack v18).
+- **Sign-in (LG-1.2a, LG-1.6a):** each site signs in just before its first step; a captcha mention isn't a blocker
+  when the session holds. Read-only steps refuse unknown clicks instead of stopping (GA-3.5b).
+
+## 2026-12-02: Discover, then write (8i)
+
+- **Why:** the utility-bill task never started. Planner-then-execute had to settle everything before reading, so
+  every re-plan asked something new (which properties, accounts, providers, memo, due date, leases' arrangements).
+- **Built:** the question check (TE-2.3d); the discover step (TE-2.16 to TE-2.16e) replacing investigate: one
+  thing a turn, notebook checkpointed per turn, amounts only from reads or code calculations, questions where they
+  arise and resuming the step, staged rows always reviewed before the write, and only what the target doesn't
+  already have. Review marks on a write move to its source; model calls time out after 300 s and retry.
+- **Brief:** a requested review before writing stays a write that waits for review (TE-2.13).
+- **Pack v21:** charge-format glossary says to read one earlier charge when no record exists; the user's industry
+  default ("a bill no split rule covers is charged to the whole unit") added by their decision.
+- **Docs consolidated:** DECISIONS index, architecture as built (doc 01), milestone statuses (doc 07), TE-2.13,
+  GA-3.8 and TE-2.3a wording, SP-1.9, CLAUDE.md build order, todo.
+- **Evals:** Q1 (every record of a kind) and D1 (discover, stage for review) pass. The full suite was stopped at
+  31%: its browser used the real agent profile (todo).
+
+## 2026-12-02 (later): Debugging the bills run, one property at a time
+
+- **Live:** the full portfolio run hit 1M tokens after four reads (a BS&A search is 17–21 browser steps, about
+  270k tokens). The one-property run (McDougall) planned with no questions, read the portal first, found the bill
+  ($177.24, due 12/08) and calculated the split ($88.62) in code, but then went back and forth between BS&A and
+  Apartments.com: it only saw its latest read and its notes hadn't kept the other's facts.
+- **Fixed in the platform:** findable questions are dropped in code even when the re-plan asks them again; the
+  discover step reads the write's target and stages only what's missing (TE-2.16e); every read stays in view up to
+  40k characters and code refuses a repeat read (TE-2.16a). Unit tests pass; D1 passes; the new D2 (two sources,
+  each read once) failed earlier, at plan validation (`until_found` misused).
+- **Lessons:** DECISIONS.md, "Lessons from debugging the bills run". **Next:** notes/todo.md, "Next session".

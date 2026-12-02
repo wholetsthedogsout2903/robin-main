@@ -7,7 +7,7 @@ concepts.
 
 from pydantic import BaseModel
 
-from bta.config import Onboarding, industry_pack
+from bta.config import Onboarding, OnboardingImport, industry_pack
 from bta.knowledge import business
 
 
@@ -26,6 +26,34 @@ class Gap(BaseModel):
 
 def checklist() -> Onboarding | None:
     return industry_pack().onboarding
+
+
+def import_prompt(imp: OnboardingImport) -> str:
+    """BK-6.2a: an import's goal plus what to look for, built from the fields of the records it fills, so what an
+    import reads follows the pack's schema instead of each prompt's wording."""
+    fields = import_fields(imp)
+    return imp.prompt.strip() + (f"\n\n{fields}" if fields else "")
+
+
+def import_fields(imp: OnboardingImport) -> str:
+    lines = []
+    for name in imp.collections:
+        c = business.collection(name)
+        parts = []
+        for f, d in c.fields.items():
+            if d.type == "login" or f == "status" and d.default:
+                continue
+            what = f.replace("_", " ")
+            if d.hint:
+                what += f" ({d.hint})"
+            elif d.options:
+                what += f" (one of: {', '.join(d.options)})"
+            parts.append(what)
+        lines.append(f"- {c.label}: " + "; ".join(parts))
+    if not lines:
+        return ""
+    return ("What to look for, for each record (leave out what the system doesn't show; never guess a value):\n"
+            + "\n".join(lines))
 
 
 def _blank(v) -> bool:

@@ -16,6 +16,8 @@ from bta.knowledge import business, onboarding
 from bta.safety.sensitive import find_personal_ids
 from tests.test_business import CUSTOMER, change, run, seed
 from tests.test_tools import SHEET_URL, FakeResponse, FakeSession, google  # noqa: F401  (google is a fixture)
+from tests.test_engine import engine  # noqa: F401  (a fixture)
+from bta.engine.verifier import Verdict
 
 
 @pytest.fixture
@@ -268,15 +270,171 @@ def test_PDF_1_2a_a_field_without_a_value_is_asked_for_not_left_blank():
     assert "write each part into the argument directly" in planner.SYSTEM
 
 
-def test_BK_6_2_the_manager_starts_an_import_from_the_onboarding_view(client, monkeypatch):
-    started = []
+def test_BK_6_2_TE_1_5a_an_import_from_the_onboarding_view_is_briefed_before_it_runs(client, llm):
+    from bta.engine import brief
+    seen = []
 
-    async def fake_execute(run_id):
-        started.append(run_id)
-    monkeypatch.setattr(orchestrator, "execute", fake_execute)
+    def written(text):
+        seen.append(text)
+        return brief.Brief(goal="Know every place", sources=["Portal (chosen)"])
+    llm.responses["Brief"] = written
     login(client, "alice")
     assert client.post("/knowledge/onboarding/import/0", follow_redirects=False).status_code == 403
     login(client, "mgr")
-    r = client.post("/knowledge/onboarding/import/0", follow_redirects=False)
-    assert r.status_code == 303 and started == [r.headers["location"].split("/")[2]]
-    assert db.get_run(started[0])["prompt"].startswith("From the portal")
+    page = client.post("/knowledge/onboarding/import/0").text
+    assert "Know every place" in page and "Portal (chosen)" in page  # the requester sees where it will look
+    assert "Sites the agent may use" in seen[0]  # the brief writer knows what the planner knows (TE-1.5a)
+    assert db.query("SELECT id FROM runs") == []  # nothing runs until the requester presses Run
+
+
+def test_BK_6_2a_an_import_prompt_lists_the_fields_of_the_records_it_fills():
+    from bta.config import OnboardingImport
+    text = onboarding.import_prompt(OnboardingImport(name="places", prompt="Read the places.", collections=["place"]))
+    assert text.startswith("Read the places.")
+    assert "- Place: name; address; owner" in text and "never guess" in text
+    assert onboarding.import_prompt(OnboardingImport(name="x", prompt=" Just this. ")) == "Just this."
+
+
+def test_BK_6_2a_every_property_management_import_names_what_it_fills_and_the_collections_exist():
+    from pathlib import Path
+
+    import yaml
+    pack = yaml.safe_load(Path("config/industries/property_management/pack.yaml").read_text())
+    for imp in pack["onboarding"]["imports"]:
+        assert imp["collections"] and set(imp["collections"]) <= set(pack["collections"]), imp["name"]
+
+
+def test_BK_6_2b_BK_6_2c_an_import_keeps_each_item_it_read_and_what_a_timed_out_one_read(engine, monkeypatch):
+    """Each item's records are proposed as soon as it's read, and what a stopped item had read is proposed too,
+    marked unverified, so a stop part way through an import loses nothing."""
+    from bta.engine.run_context import StopRun
+    from tests.test_engine import run as run_task
+    calls = []
+
+    async def fake_agent(ctx, guard, task, model):
+        calls.append(task)
+        await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
+        if len(calls) == 1:
+            return [{"name": "P", "address": "1 Road"}], "read P"
+        guard.extracted.append("Q is at 2 Road")  # read, then out of time before returning
+        raise StopRun("budget_time", "subtask exceeded 300s")
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
+        {"name": "places", "columns": ["place"], "rows": [["P"], ["Q"]]}], subtasks=[{
+            "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
+            "success_criteria": "read", "action_types": ["read"], "propose_records": ["place"],
+            "output_fields": [{"name": "name", "type": "string"}, {"name": "address", "type": "string"}]}])
+    engine.llm.responses["ChangeMapping"] = [
+        mapping(business.Change(op="add", collection="place", fields={"name": "P", "address": "1 Road"})),
+        mapping(business.Change(op="add", collection="place", fields={"name": "Q", "address": "2 Road"}))]
+    r = run_task(user="mgr")
+    assert r["status"] == "completed", r["stop_detail"]  # one item out of time is skipped, not the run (BK-6.2c)
+    assert r["flags"]["skipped_items"][0]["item"] == "Q"
+    [cs] = business.change_sets(CUSTOMER, "waiting_for_review")
+    assert sorted(it["name"] for it in cs["items"]) == ["P", "Q"]
+    assert any("unverified" in e["detail"] for e in db.events(r["id"]))  # the reviewer is told which wasn't checked
+
+
+def test_BK_6_2c_a_read_only_import_skips_an_item_it_cant_read_and_goes_on(engine, monkeypatch):
+    from tests.test_engine import run as run_task
+    calls = []
+
+    async def fake_agent(ctx, guard, task, model):
+        calls.append(task)
+        await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
+        return ([] if len(calls) <= 2 else [{"address": "2 Road"}]), "read"  # P: nothing twice; Q: read
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
+        {"name": "places", "columns": ["name"], "rows": [["P"], ["Q"]]}], subtasks=[{
+            "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
+            "success_criteria": "read", "action_types": ["read"], "propose_records": ["place"],
+            "output_fields": [{"name": "name", "type": "string"}, {"name": "address", "type": "string"}]}])
+    engine.llm.responses["Verdict"] = lambda text: Verdict(passed='"address"' in text, evidence="e")
+    seen = []
+
+    def mapped(text):
+        seen.append(text)
+        return mapping(business.Change(op="add", collection="place", fields={"name": "Q", "address": "2 Road"}))
+    engine.llm.responses["ChangeMapping"] = mapped
+    r = run_task(user="mgr")
+    assert r["status"] == "completed", r["stop_detail"]
+    assert r["flags"]["skipped_items"][0]["item"] == "P"  # listed, not guessed
+    assert '"name": "Q"' in seen[0]  # code carried the item's own name into its row (TE-3.6a)
+    [cs] = business.change_sets(CUSTOMER, "waiting_for_review")
+    assert [it["name"] for it in cs["items"]] == ["Q"]
+
+
+def test_BK_6_2d_a_record_naming_someone_new_brings_that_record_and_facts_read_as_lines():
+    cs_id, issues = business.draft_valid(CUSTOMER, [business.Change(
+        op="add", collection="place", fields={"name": "P", "owner": "New Owner", "facts": "Parking: 2\nLaundry: yes"})],
+        "mgr", None, {"source": "test"})
+    assert not issues, issues
+    items = business.change_set(cs_id)["items"]
+    assert [(it["collection"], it["name"]) for it in items] == [("party", "New Owner"), ("place", "P")]
+    assert items[1]["after"]["facts"] == {"Parking": "2", "Laundry": "yes"}
+
+
+def test_BK_6_2e_what_an_import_reads_is_in_one_change_set_while_it_runs(engine, monkeypatch):
+    from tests.test_engine import run as run_task
+    seen_mid_run = []
+
+    async def fake_agent(ctx, guard, task, model):
+        seen_mid_run.append([(cs["id"], len(cs["items"])) for cs in business.change_sets(CUSTOMER, "waiting_for_review")])
+        await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
+        return [{"name": "P" if len(seen_mid_run) == 1 else "Q"}], "read"
+
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
+        {"name": "places", "columns": ["name"], "rows": [["P"], ["Q"]]}], subtasks=[{
+            "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
+            "success_criteria": "read", "action_types": ["read"], "propose_records": ["place"],
+            "output_fields": [{"name": "name", "type": "string"}]}])
+    engine.llm.responses["ChangeMapping"] = [
+        mapping(business.Change(op="add", collection="place", fields={"name": "P"})),
+        mapping(business.Change(op="add", collection="place", fields={"name": "Q"}))]
+    r = run_task(user="mgr")
+    assert r["status"] == "completed", r["stop_detail"]
+    assert seen_mid_run[0] == [] and len(seen_mid_run[1]) == 1 and seen_mid_run[1][0][1] == 1  # P, while Q was read
+    [cs] = business.change_sets(CUSTOMER, "waiting_for_review")
+    assert cs["id"] == seen_mid_run[1][0][0] and sorted(it["name"] for it in cs["items"]) == ["P", "Q"]  # same set
+    assert r["flags"]["change_sets"] == [cs["id"]]
+
+
+def test_BK_2_4a_naming_a_collection_means_every_record_of_it():
+    seed(change("add", "place", name="P", address="1 Road"), change("add", "place", name="Q", address="2 Road"))
+    records = business.latest(CUSTOMER)
+    resolved, asks = orchestrator._record_questions(["place"], records)
+    assert asks == [] and sorted(business.name(r, business.by_id(records)) for r in resolved) == ["P", "Q"]
+    _, asks = orchestrator._record_questions(["all places"], records)
+    assert asks == []
+    s = planner.SubtaskPlan(kind="browse", site_id="ledger", goal="g", success_criteria="c", records=["place"],
+                            input_source="records:place")
+    assert len(orchestrator._subtask_records(s, records)) == 2
+    from bta.config import agent_and_role, site_profiles
+    from bta.engine.validator import validate
+    agent, role = agent_and_role()
+    plan = Plan(status="ok", record_refs=["place"], subtasks=[{**s.model_dump(), "action_types": ["read"],
+                                                               "output_fields": [{"name": "v", "type": "string"}]}])
+    errors = validate(plan, agent, role, site_profiles(), [], resolved)
+    assert not [e for e in errors if "record" in e or "records:" in e], errors
+
+
+def test_BK_6_2f_a_record_missing_a_required_field_is_kept_as_an_open_proposal_not_dropped(engine, monkeypatch):
+    from tests.test_engine import run as run_task
+
+    async def fake_agent(ctx, guard, task, model):
+        await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
+        return [{"label": "x"}], "read"
+    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    seed(change("add", "place", name="P", address="1 Road"))
+    engine.llm.responses["Plan"] = Plan(status="ok", subtasks=[{
+        "kind": "browse", "site_id": "ledger", "goal": "Read the items", "success_criteria": "read",
+        "action_types": ["read"], "propose_records": ["item"], "output_fields": [{"name": "label", "type": "string"}]}])
+    engine.llm.responses["ChangeMapping"] = mapping(  # the source didn't show which place the item is at
+        business.Change(op="add", collection="item", fields={"label": "x", "state": "active"}))
+    r = run_task(user="mgr")
+    assert r["status"] == "completed", r["stop_detail"]
+    [p] = business.proposals(CUSTOMER)
+    assert p["collection"] == "item" and "place" in p["field"] and '"label": "x"' in p["observed_value"]

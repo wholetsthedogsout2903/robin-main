@@ -29,7 +29,8 @@ from bta.accounts import sites as sites_store
 from bta.accounts import credentials, people
 from bta.tools import files
 from bta.knowledge import user as knowledge
-from bta.engine import llm
+from bta.engine import brief, llm
+from bta.safety.sensitive import scrub
 from bta.engine import metrics
 from bta.engine import orchestrator
 from bta.tools import pdf
@@ -240,11 +241,33 @@ def new_task(request: Request, error: str = ""):
     return render(request, "new_task.html", user, error=error, sites=site_profiles(), agents=_agent_choices())
 
 
-@app.post("/runs")
-async def submit_run(request: Request, prompt: str = Form(...), agent_id: str = Form("")):
+@app.post("/tasks/brief", response_class=HTMLResponse)
+async def task_brief(request: Request, prompt: str = Form(...), agent_id: str = Form("")):
+    """TE-1.5: the task restated as a brief, shown for the requester to edit before Run."""
     user = require(request)
     try:
+        orchestrator.screen(prompt, agent_id or None)  # the same refusals as a run, before any model sees the prompt
+        written = await brief.write(prompt, llm.TokenMeter(settings().budgets.get("brief_tokens", 20000)),
+                                    brief.context(user.id, agent_id or None))
+    except orchestrator.PromptRejected as e:
+        return render(request, "new_task.html", user, error=str(e), sites=site_profiles(), agents=_agent_choices())
+    except Exception as e:
+        return render(request, "new_task.html", user, error="The brief couldn't be written (" + scrub(str(e))[:200]
+                      + "). Run the task as written or try again.", sites=site_profiles(), agents=_agent_choices())
+    return render(request, "task_brief.html", user, brief=written, original=prompt, agent_id=agent_id,
+                  agents=_agent_choices())
+
+
+@app.post("/runs")
+async def submit_run(request: Request, prompt: str = Form(...), agent_id: str = Form(""), original: str = Form("")):
+    user = require(request)
+    try:
+        keep = bool(original.strip()) and original != prompt  # TE-1.5: a confirmed brief keeps the requester's words
+        if keep:
+            orchestrator.screen(original, agent_id or None)
         run_id = orchestrator.submit(prompt, user.id, agent_id or None)  # GA-1.6: the user picks the agent
+        if keep:
+            db.update("runs", {"id": run_id}, flags={"original_prompt": original})
     except orchestrator.PromptRejected as e:
         # CR-2.7: the rejected prompt is not stored or echoed back.
         return render(request, "new_task.html", user, error=str(e), sites=site_profiles(), agents=_agent_choices())
@@ -446,13 +469,20 @@ def notifications(request: Request):
 
 # --- 2. Credentials ---------------------------------------------------------------------------------------
 
+def config_site_names() -> dict[str, str]:
+    from bta.config import _file_site_profiles
+    return {i: p.name for i, p in _file_site_profiles().items()}
+
+
 SITE_FIELDS = ("name", "base_url", "login_url", "allowed_domains", "logged_in_selector", "mfa_type", "notes")
 
 
 def _sites_page(request: Request, user, message: str = "", form: dict | None = None, editing: str = "",
                 status_code: int = 200) -> HTMLResponse:
     return render(request, "sites.html", user, sites=site_profiles(), message=message, form=form or {},
-                  editing=editing, default_selector=sites_store.SIGNED_IN_DEFAULT, status_code=status_code)
+                  editing=editing, editing_builtin=bool(editing) and sites_store.is_builtin(editing),
+                  removed=[(i, config_site_names().get(i, i)) for i in sites_store.removed_builtins()],
+                  default_selector=sites_store.SIGNED_IN_DEFAULT, status_code=status_code)
 
 
 def _site_form(name: str, base_url: str, login_url: str, allowed_domains: str, logged_in_selector: str,
@@ -462,19 +492,19 @@ def _site_form(name: str, base_url: str, login_url: str, allowed_domains: str, l
 
 
 @app.get("/admin/sites", response_class=HTMLResponse)
-def sites_page(request: Request, message: str = ""):
-    return _sites_page(request, require(request, "admin"), message)
+def sites_page(request: Request, message: str = "", copy: str = ""):
+    """`copy` starts the add form with another site's settings: the same site again, for another login."""
+    user = require(request, "admin")
+    form = sites_store.form_values(copy) if copy else None
+    return _sites_page(request, user, message, form=form)
 
 
 @app.get("/admin/sites/{site_id}/edit", response_class=HTMLResponse)
 def site_edit_page(request: Request, site_id: str):
     user = require(request, "admin")
-    row = sites_store.get(site_id)
-    if row is None:
+    form = sites_store.form_values(site_id)
+    if form is None:
         raise HTTPException(status_code=404, detail="Site not found")
-    form = {"name": row["name"], "base_url": row["base_url"], "login_url": row["login_url"],
-            "domains": ", ".join(row["allowed_domains"]), "selector": row["logged_in_selector"],
-            "mfa_type": row["mfa_type"], "notes": row["notes"]}
     return _sites_page(request, user, form=form, editing=site_id)
 
 
@@ -509,6 +539,17 @@ def site_update(request: Request, site_id: str, name: str = Form(""), base_url: 
                             status_code=303)
 
 
+@app.post("/admin/sites/{site_id}/restore", response_class=HTMLResponse)
+def site_restore(request: Request, site_id: str):
+    user = require(request, "admin")
+    try:
+        sites_store.restore(user, site_id)
+    except sites_store.SiteError as e:
+        return _sites_page(request, user, f"Not restored: {e}", status_code=400)
+    return RedirectResponse(f"/admin/sites?message={quote('Restored ' + site_id + '. Enter its login again under Credentials.')}",
+                            status_code=303)
+
+
 @app.post("/admin/sites/{site_id}/delete", response_class=HTMLResponse)
 def site_delete(request: Request, site_id: str):
     user = require(request, "admin")
@@ -537,7 +578,7 @@ def credentials_page(request: Request, message: str = ""):
             else:
                 status = "from secrets store" if ref["source"] == "store" else "entered manually"
             rows.append({"site": site, "label": label, "key": key, "status": status, "ref": ref,
-                         "can_delete": bool(ref and ref["source"] == "manual" and ref["entered_by"] == user.id)})
+                         "can_delete": bool(ref and _may_change_login(user, ref))})
     from bta.accounts import channels
     from bta.config import CHANNEL_TYPES
     connected = {a["type"]: a for a in channels.accounts(agent.id)}
@@ -625,6 +666,11 @@ def connect_docusign_callback(request: Request, state: str = "", code: str = "",
                                       "sending them stays with you.")
 
 
+def _may_change_login(user, ref: dict) -> bool:
+    """CR-1.5: people replace or delete logins they entered; an admin may change any, including ones stored from the CLI."""
+    return user.role == "admin" or (ref["source"] == "manual" and ref["entered_by"] == user.id)
+
+
 @app.post("/credentials/{site_id}")
 def save_credentials(request: Request, site_id: str, username: str = Form(...), password: str = Form(...),
                      totp_secret: str = Form("")):
@@ -635,7 +681,7 @@ def save_credentials(request: Request, site_id: str, username: str = Form(...), 
     if site is None or not site.manual_entry_allowed:  # CR-1.2
         raise HTTPException(status_code=403, detail="Manual entry isn't allowed for this site.")
     existing = credentials.ref(agent.id, site_id)
-    if existing and not (existing["source"] == "manual" and existing["entered_by"] == user.id):
+    if existing and not _may_change_login(user, existing):
         raise HTTPException(status_code=403, detail="These credentials are managed by someone else.")
     try:
         credentials.save(agent.id, site_id, username, password, totp_secret.replace(" ", "") or None, "manual", user.id)
@@ -650,7 +696,7 @@ def delete_credentials(request: Request, site_id: str):
     user = require(request)
     agent, _ = agent_and_role()
     ref = credentials.ref(agent.id, site_id)
-    if not ref or ref["source"] != "manual" or ref["entered_by"] != user.id:
+    if not ref or not _may_change_login(user, ref):
         raise HTTPException(status_code=403, detail="You can only delete credentials you entered.")
     credentials.delete(agent.id, site_id, user.id)
     return RedirectResponse("/credentials?message=Deleted.", status_code=303)
@@ -773,17 +819,22 @@ async def onboarding_answers(request: Request):
 
 @app.post("/knowledge/onboarding/import/{n}")
 async def onboarding_import(request: Request, n: int):
-    """BK-6.2: start one of the pack's imports as a task run; its rows come back as one change set to review."""
+    """BK-6.2: one of the pack's imports, briefed for the requester to check before Run (TE-1.5a); its rows come back
+    as one change set to review."""
     user = require_field_placer(request)
     ob = onboarding.checklist()
     if ob is None or not 0 <= n < len(ob.imports):
         raise HTTPException(status_code=404)
-    try:
-        run_id = orchestrator.submit(ob.imports[n].prompt.strip(), user.id)
-    except orchestrator.PromptRejected as e:
-        return RedirectResponse(f"/knowledge/onboarding?message={html.escape(str(e))}", status_code=303)
-    _start(run_id)
-    return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+    imp = ob.imports[n]
+    try:  # TE-1.5a: an import is briefed like any task, so the requester sees and can change where it will look
+        written = await brief.write(imp.prompt.strip(), llm.TokenMeter(settings().budgets.get("brief_tokens", 20000)),
+                                    brief.context(user.id))
+    except Exception as e:
+        msg = html.escape("The brief couldn't be written: " + scrub(str(e))[:200])
+        return RedirectResponse(f"/knowledge/onboarding?message={msg}", status_code=303)
+    fields = onboarding.import_fields(imp)
+    return render(request, "task_brief.html", user, brief=written + (f"\n\n{fields}" if fields else ""),
+                  original=onboarding.import_prompt(imp), agent_id="", agents=_agent_choices())
 
 
 def _review_rows(cs: dict) -> list[dict]:

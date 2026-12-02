@@ -40,6 +40,9 @@ Some services need no account at all: **local services** run in-process on the c
 | TL-1.6 | Temporary errors (rate limits, server errors) on a read are retried automatically, up to 2 times with backoff. Other errors stop the subtask with a report | P0 |
 | TL-1.7 | A write is never retried blindly, because the first attempt may have succeeded. A retry first reads the target: if it already holds the intended values the write counts as done; if it's empty the write runs; otherwise the subtask stops | P0 |
 | TL-1.8 | Local services have a service profile like any other, with provider `local` and no connected account, except an operation that names the connection it needs (texts' `send_text`, SM-1.8). Their operations follow the same action rules (GA-1.9) | P0 |
+| TL-1.9 | An operation whose output rows have fixed fields declares them in its service profile (`output`). The planner is shown them, and the plan validator rejects a tool argument (`{{row:…}}`, `{{subtask:…}}`) that names a field the source's rows don't have, so a wrong name stops the plan, never the run midway. `list_sheets` gives one row per tab: `sheet`, `rows`, `columns` | P0 |
+| TL-1.10 | `read_range` takes an optional `header_row`: the row of the range that holds the column names; when omitted, code takes the first of the top rows that is nearly as wide as the widest. Rows above it are left out, so a tab with a title or notes above its headers still gives rows keyed by its real columns | P0 |
+| TL-1.11 | `read_range` takes an optional `show`: `formulas` returns each cell's formula instead of its value, so a run can see how a figure is worked out | P0 |
 
 ## Google Sheets operations
 | Operation | Action type | Arguments | Status |
@@ -166,6 +169,7 @@ sets and the rules; the service knows nothing about what the rows are.
 | FS-1.3 | A name that matches no file, or more than one, stops the run with a report (or a question, TE-2.3a) | P0 |
 | FS-1.4 | Only PDFs and CSV files, up to 20 MB, in the build | P0 |
 | FS-1.5 | **Files downloaded from sites.** A PDF or CSV file (an export) that a site downloads during a browser subtask (e.g. a "View bill" link) is saved to the file store as a new file, recording the run, subtask and site, and is never opened in the browser. The subtask's output gives its file name, and a later `pdf` subtask reads it with `extract_text`, or a `csv` subtask with `read_rows` (PDF-1.4, CSV-1.2: its content is untrusted data). FS-1.2 and FS-1.4 apply | P0 |
+| FS-1.5a | **Downloads are read by code.** A read-only step that downloads a file ends with the file as its result; the browser agent never opens or reads it. A later step reads it with the csv or pdf service and filters it in code. The planner prefers one export of everything, when the site has one, to clicking through pages or exporting item by item | P0 |
 
 ## Rollout constraint (OQ-10)
 Until Google verifies the OAuth app, it stays in Testing mode: up to 100 named test users, and refresh tokens expire

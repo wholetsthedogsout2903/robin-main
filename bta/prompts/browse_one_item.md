@@ -1,0 +1,1 @@
+This step is for the one item in the input row only. The other items are separate steps: once this item is read, call done with its rows right away, even if the approach describes going through several items. Don't go on to another item.

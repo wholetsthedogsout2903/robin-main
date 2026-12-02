@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<h1>Review the task</h1>
+<p class="muted">Your task, restated. Change anything that's wrong, fill in what's still needed, and add anything missing
+(nothing here is touched until you run it). Never put passwords or other secrets here.</p>
+<form method="post" action="/runs">
+<input type="hidden" name="agent_id" value="{{ agent_id }}">
+<input type="hidden" name="original" value="{{ original }}">
+<textarea name="prompt" rows="14" required>{{ brief }}</textarea>
+<p><button>Run</button> <a href="/">Back</a></p></form>
+<details><summary>Your original words</summary><pre style="white-space:pre-wrap">{{ original }}</pre></details>
+{% endblock %}

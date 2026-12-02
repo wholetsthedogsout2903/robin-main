@@ -1,18 +1,25 @@
 {% extends "base.html" %}{% block body %}
 <h1>Sites</h1>
-<p class="muted">Sites the agent can visit. Ones you add here are read-only for the agent: it can sign in and read, and
-can't change anything on them. Their logins go under <a href="/credentials">Credentials</a>.</p>
+<p class="muted">Sites the agent can visit. Edit any of them, add your own, or remove ones you don't use. A site you
+add is read-only for the agent: it can sign in and read, and can't change anything on it. A site from config keeps the
+agent's click rules; your edits to its addresses and notes are saved here and win over config. Logins go under
+<a href="/credentials">Credentials</a>.</p>
 {% if message %}<p class="{{ 'error' if message.startswith('Not') else 'ok' }}">{{ message }}</p>{% endif %}
 <table><tr><th>Site</th><th>Website</th><th>Sign-in page</th><th>Version</th><th>Added by</th><th></th></tr>
 {% for s in sites.values() %}<tr><td>{{ s.name }}</td><td>{{ s.base_url }}</td>
 <td>{{ s.login_config.login_url if s.login_config else 'none (public)' }}</td><td>{{ s.version }}</td>
-<td>{% if s.custom %}an admin here{% else %}<span class="muted">config</span>{% endif %}</td>
-<td>{% if s.custom %}<a href="/admin/sites/{{ s.id }}/edit">Edit</a>
+<td>{% if s.custom %}added here{% else %}<span class="muted">config</span>{% endif %}</td>
+<td><a href="/admin/sites/{{ s.id }}/edit">Edit</a> <a href="/admin/sites?copy={{ s.id }}#add">Copy</a>
 <form method="post" action="/admin/sites/{{ s.id }}/delete" style="display:inline"
- onsubmit="return confirm('Remove {{ s.name }} and its stored logins?')"><button>Remove</button></form>
-{% else %}<span class="muted">Built in</span>{% endif %}</td></tr>{% endfor %}</table>
+ onsubmit="return confirm('Remove {{ s.name }} and its stored logins?')"><button>Remove</button></form></td></tr>{% endfor %}</table>
+{% if removed %}<p class="muted">Removed:
+{% for id, name in removed %}{{ name }}
+<form method="post" action="/admin/sites/{{ id }}/restore" style="display:inline"><button>Restore</button></form> {% endfor %}</p>{% endif %}
 
-<h2>{{ 'Edit ' + editing if editing else 'Add a site' }}</h2>
+<h2 id="add">{{ 'Edit ' + editing if editing else 'Add a site' }}</h2>
+{% if not editing %}<p class="muted">Adding a site that already exists makes another copy, such as "Name 2", with its
+own login. Use it for a second login on the same site.</p>{% endif %}
+{% if editing_builtin %}<p class="muted">This site comes from config. The agent's click rules for it don't change here.</p>{% endif %}
 <form method="post" action="{{ '/admin/sites/' + editing if editing else '/admin/sites' }}" autocomplete="off">
 <label>Name <input name="name" value="{{ form.get('name', '') }}" required maxlength="80"></label>
 <label>Website address <input name="base_url" type="url" placeholder="https://app.example.com/" value="{{ form.get('base_url', '') }}" required size="50"></label>

@@ -33,7 +33,7 @@ Critical path to a first partner, in order: 1, 2, 4, then supervised first runs.
      public HTTPS address for their redirect.
    - The first admin: `bta admin invite <email>` **[new]**, run by us over SSH. It reuses the invite code (NF-1a) and
      prints a one-time admin link; the partner sets their own password and invites their members on the Admin screen.
-     Today the first admin can only come from `config/users.yaml`.
+     The first person to sign up becomes the admin (first-wins sign-up, built 2026-11-28; NF-1d in code).
    - No dev users on a partner's VM: `config/users.yaml` holds `admin` / `dev-admin` and other fake accounts, and
      `infra/package.sh` ships them. Deploy an empty users file.
 2. **Screens a partner needs, before the first partner** (about 2 weeks): the review page with dropdowns (TE-2.13),
@@ -44,7 +44,7 @@ Critical path to a first partner, in order: 1, 2, 4, then supervised first runs.
    and import. Twilio stays a CLI step that we do for partners who want texting.
 3. **Recurring tasks** (about 1 week) **[spec]**: scheduling is out of the MVP spec.
 4. **Reliability** (2-3 weeks, partly in parallel with 2): a fresh eval baseline (last run 2026-10-31); evals per
-   pilot workflow (8g); staged planning for exports; the plan check for duplicate write steps; stop alerts by email.
+   pilot workflow (8g); staged planning for exports (8g, after 8i: discover, then write); the plan check for duplicate write steps; stop alerts by email.
 5. **New sites without hand-edited profiles** (about 1 week) **[spec]**: a stop on an unknown control proposes the
    site profile change, for an admin to approve and retry.
 6. **Cost and speed** (about 1 week): stay on the filtered list between rows; test Flash-Lite; input and output

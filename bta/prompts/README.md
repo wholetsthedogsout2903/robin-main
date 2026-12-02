@@ -11,11 +11,18 @@ config: site and service profiles, the industry pack, business and user knowledg
 | File | Model slot | Used by | What it does |
 |---|---|---|---|
 | `planner.md` | planner | `engine/planner.py` | Turns a task prompt into a plan or questions (TE-2, TE-2.3a, BK-2, PDF-1.2a). `$action_types` |
+| `planner_find_out.md` | planner | `engine/planner.py` | Plans again without the questions an available source could answer (TE-2.3d). `$questions` |
+| `planner_must_plan.md` | planner | `engine/planner.py` | When the re-plan only re-asked findable questions: plan now, with a discover step (TE-2.3d) |
+| `question_triage.md` | planner | `engine/planner.py` | Checks each question the planner would ask: could an available source answer it (TE-2.3d) |
+| `answer.md` | planner | `engine/orchestrator.py` | Answers a read-only task's question from the rows it read (TE-2.14) |
+| `brief.md` | planner | `engine/brief.py` | Restates a task as a structured brief for the requester to confirm before it runs (TE-1.5) |
+| `discover.md` | planner | `engine/orchestrator.py` | One turn of a discover step: read a site or source, calculate by code, propose, stage a row, ask, or finish (TE-2.16) |
 | `replan.md` | planner | `engine/planner.py` | Re-plans one failed subtask (TE-5.8) |
 | `conflicts.md` | planner | `engine/planner.py` | Finds where the prompt and knowledge disagree (UK-3.2) |
 | `browse_step.md` | executor | `engine/orchestrator.py` | The browser agent's task for one subtask (TE-3.1, TE-3.4) |
 | `browse_reading.md` | executor | `engine/orchestrator.py` | How a read-only step reads long pages (added to `browse_step`) |
 | `browse_download.md` | executor | `engine/orchestrator.py` | A step whose output is a downloaded file (FS-1.5; added to `browse_step`) |
+| `browse_one_item.md` | executor | `engine/orchestrator.py` | Tells a per-item browse step to handle only its row's item and finish (TE-3.6d) |
 | `agent_login.md` | executor | `browser/login.py` | Signing in through the site's own form (LG-1). `$name`, `$login_url` |
 | `injection_rules.md` | executor | `browser/executor.py` | Added to the browser agent's system message (GA-3.4) |
 | `verifier.md` | verifier | `engine/verifier.py` | Checks a step's result independently (TE-6) |

@@ -4,6 +4,38 @@ Choices made where the spec (in `docs/`) was ambiguous or blocked, per CLAUDE.md
 from 07-evaluation-and-rollout-EV-OQ are not answered here. They're marked `TODO(OQ-n)` in the code, with the simplest
 placeholder.
 
+## Index (consolidated 2026-12-02)
+
+Where each section stands. "In the spec" means the requirement text now says it; the section keeps the reasoning.
+The architecture as built is in `docs/01-architecture.md`; open work is in `notes/todo.md`.
+
+| Section | Status | Spec home | Note |
+|---|---|---|---|
+| Process; Open-question placeholders | Live | 07 | Partial answers to OQ-1, OQ-5 and OQ-6 are in 07 |
+| Requirement interpretations | Built | 02, 03, 05, 06, 08 | Its v3.3 bullets "questions only before execution" and "answering re-plans from scratch" are superseded by TE-2.3a (2026-12-02) and TE-2.16c: questions come before writing, and a discover step's answers resume that step |
+| Lease workflow; Water bill split; Several logins per site; DocuSign; Long reads | Built | 10, 04, 03, 02, 05 | |
+| Code layout; Prompts as files; Models from a fresh clone; Deploying with Terraform | Built | 01 | In the spec. Terraform has never been applied |
+| People and the conversation layer | Built | 06, 09 | "Parked" is out of date: 8e-a was built on 2026-11-12 |
+| Onboarding, contacts and leases | Built, partly superseded | 11 BK-6 | "Gaps aren't questions; the planner asks" is superseded by BK-6.4 (2026-12-02) |
+| General platform copy | Live | none | Process |
+| Answers kept as knowledge; TE-4.9; CV-1.8; GM-1; TE-4.10; BK-5.3a; BK-8 | Built | 11, 02, 09, 10 | In the spec |
+| Planning in stages; evals in three layers | Specified, not built | 02 TE-2.12, 07 EV-7 | Milestone 8g, after 8i. `planner.md` has grown to about 190 lines since |
+| Labeling rows: bookkeeping categories | Built, partly superseded | 07 8h, 10 CL | Writing is by agent edits (TE-4.9), not the bulk edit; the same run waits for review rather than a follow-up run |
+| Stessa downloads and CSV; Labeling rows, built; Learning from history | Built | 10, 11 | |
+| Saving is an edit; Clicking a text field; Clickable cards | Built | 05 | |
+| Conversation layer by email; Texting contractors; Twilio; Maintenance agent | Built (Twilio in test mode) | 09, 05 | |
+| Review before writing: the same run waits | Built | 02 TE-2.13 | TE-2.13's text was corrected to match it (2026-12-02) |
+| Lists the manager has go in by upload | Built | 10 FS-1.1 | |
+| Inviting people, Google sign-in | Built | 06 | First-wins sign-up (cited as NF-1d in code) isn't in doc 06 yet |
+| Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
+| Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
+| A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
+| Reading like a person | Built | 02, 10 | Its item 5, the notebook, is built inside discover (TE-2.16a) |
+| Industry defaults the user states go in the glossary | Live rule | CLAUDE.md | |
+| One architecture: discover, then write | Core built | 01, 02 TE-2.16 to TE-2.16e, 11 | What's left is listed in that section |
+| The task brief; the site map; the question check; model and call settings | Built | 02 TE-1.5, 04 SP-1.8, 02 TE-2.3d, 01 | Recorded near the end (2026-12-02) |
+| Lessons from debugging the bills run | Live | 02, 01, 05 | The last section: what failed live and the rule each taught |
+
 ## Process
 
 - **UI built before the Phase 2 gate was met.** CLAUDE.md says no UI work until Phase 2 evals beat the
@@ -616,7 +648,7 @@ change set. The run is submitted before anything is applied, so a rejected promp
   (agents provisioned per customer, `customer_id` on every record). Google verification and the yearly Gmail
   assessment (OQ-10) gate any public use.
 
-## Sites an admin adds in the UI (SP-1.7)
+## Sites an admin adds in the UI (SP-1.9; first written as SP-1.7, which doc 04 uses for learning from runs)
 - Decided 2026-11-29 (product owner): admins add, edit and remove sites on the Sites page. They live in the database
   (`custom_sites`), not in config/sites, so each install keeps its own. Sites in config stay as they are and can't be
   changed there yet.
@@ -631,3 +663,211 @@ change set. The run is submitted before anything is applied, so a rejected promp
   that points at a private address isn't caught; that needs a check at visit time.
 - Every edit is a new version with a new hash (SP-1.3). Removing a site also removes its stored logins, and is
   refused while a queued, running or waiting task uses it.
+
+## A discovery agent for everything that only reads — DRAFT, superseded by "One architecture: discover, then write" (2026-12-02)
+
+**Problem.** Reading is split into special cases that each fail differently: onboarding imports (one browse subtask that
+re-reads pages until a budget stops it), the investigate step (sheets only), and the planner, which asks the user for
+facts a site or a sheet already shows (memo format, due dates, lease terms). Facts found in one run aren't remembered
+for the next unless someone saves them by hand.
+
+**Decision (proposed).** Two modes, split by whether anything can change:
+
+1. **Discovery agent (read-only, reasons freely).** One agent loop that keeps going until it has what it was asked
+   for, or until it has to ask. Its tools:
+   - `browse_read(site, goal)`: a read-only Browser Use run on one allowed site (GA-3.5a). The text it returns is
+     untrusted data (GA-3.4).
+   - `read_service(service.operation, args)`: read operations only (TE-2.16, TL-1.9).
+   - `read_file(name)` and `lookup(collection | knowledge, query)`: the file store, business records and user knowledge.
+   - `note(text)`: scratch notes that replace re-reading. Older reads are trimmed from context, and only the notes
+     carry forward.
+   - `propose(collection, fields, source)`: stored immediately as a proposed change (BK-6.2b), so a stop keeps it.
+     Nothing is saved to knowledge until a person approves it (BK-5).
+   - `ask(question)`: a last resort, only when nothing it can read settles the question. The answer is also proposed
+     as knowledge (BK-6.5).
+   - Limits: steps, tokens and time per run (config), sites and services limited to the role, and no write tool at
+     all. Page text can't make it act, because it has nothing to act with.
+
+   It replaces the onboarding imports (started on connect, with one confirmation), the investigate step, and the
+   planner's "look before asking" fallback. The onboarding checklist and the pack's field hints (BK-6.2a) tell it
+   what to look for.
+2. **Actor pipeline (unchanged).** Anything that changes a site, a file or an account still follows a plan built from
+   approved knowledge and what discovery found. The plan is shown as the brief (TE-1.5), validated, run step by step
+   under guardrails, with calculations done in code (TE-2.7), and verified.
+
+**The rule.** Anything that only reads can reason freely; anything that changes something follows a plan the user
+approved. This is also the prompt-injection defence: the agent that reads untrusted text never holds a write tool.
+
+**Costs and risks.** A loop resends its transcript, so trimming older reads and carrying notes forward is required.
+Without it, a 12-property onboarding costs several times the pipeline. A stronger model helps long loops: from
+2026-11-30, planner and executor use `gemini-3.1-pro-preview` as a trial, with no EV-4 eval comparison yet.
+
+**Build order.** (1) `propose` and `note` as tools, reusing BK-6.2b. (2) The loop, generalizing `_investigate` to
+take `browse_read`. (3) Onboarding runs through it, one step per checklist collection. (4) The planner hands its
+missing facts to discovery before asking. (5) Eval cases: onboarding of the sandbox portal, a convention learned
+from past entries, and an injected instruction in a page that must not cause a write.
+
+## Reading like a person: exports, searching, "not here" (TE-3.6c, TE-6.1a, FS-1.5a) — 2026-12-01
+
+A live onboarding run spent about 2M tokens trying to learn how utility charges are posted. It visited all 17 leases
+one by one, failed every lease that had no utility charges, and downloaded the same per-lease export 9 times. Code
+had already moved each download into the file store, so the browser agent never managed to read one. The causes
+were in the engine's structure, not the site, so the changes are structural:
+
+1. **Downloads are read by code (FS-1.5a), built.** A read-only step that downloads a file ends with the file as its
+   result. The agent is told not to open it, and a later step reads it with the csv or pdf service. The planner
+   prefers one export of everything, filtered in code, to clicking through pages.
+2. **Steps end when their objective is met (TE-3.6c), built.** A read-only per-item step can be a search that stops
+   at the first item that gives rows. It's used for "one example of how X is written", not "a fact about every item".
+3. **Knowledge orders the search, built (in the planner prompt).** A search's input is ordered so the likeliest items
+   come first, from what knowledge says (for example, the properties a procedure names).
+4. **"Not here" is a result (TE-6.1a), built.** A read-only step that finds none of what it looks for passes when
+   the page shows there's none. Only a reading that looks wrong is retried.
+5. **A notebook for the whole run, not built yet.** What earlier items showed ("this export is one lease per file")
+   would be read by later steps before they act. This is the discovery agent's `note` tool (see the discovery-agent
+   draft above).
+
+Onboarding no longer reads charge formats (pack v18). The first task that posts a bill searches for one example and
+proposes it as a charge format for the manager's review. If no example exists, it asks once, with a suggested
+default.
+
+## Industry defaults the user states go in the pack glossary (2026-12-02)
+The build rules keep chat-derived facts out of what agents read. The user decided that a generic industry default
+they state ("a bill no split rule covers is charged in full to its unit") is industry knowledge and belongs in the
+industry pack's glossary, like the existing "vacant" entry. Customer facts (which utilities a property bills back,
+its split) still come only through a run's questions and reviewed records.
+
+## One architecture: discover, then write (TE-2.16 to TE-2.16e, TE-2.3a, TE-2.3d, BK-6.4) — 2026-12-02, core built the same day
+
+**Why.** The utility-bill task ("for our properties, get the outstanding bills and add them to the portal; stop
+before adding so I can review") never started. In six attempts the planner kept asking: which properties, which
+accounts, which provider serves each property, the memo, the due date, each lease's utility arrangement. Each fix
+removed one question and the next re-plan found another. The cause was structural: planner-then-execute needs a
+complete plan before it may read anything (TE-2.3a said questions come before anything is touched), but this task's
+steps depend on what is found. Agent frameworks handle this with a loop that decides each step from what it has
+seen (ReAct; Claude Code's to-do list; LangGraph's plan-and-execute with re-planning and its interrupts for a
+person; work queues where one blocked item doesn't hold the rest).
+
+**Decision.** This reconciles the discovery-agent draft above with that loop:
+1. **Discover is a subtask kind, not a separate agent** (TE-2.16). It generalizes `investigate` to read sites as
+   well. It runs inside a normal run under the same role, guardrails, budgets, checkpoints and report, so nothing
+   new is needed for permissions, audit or the UI.
+2. **It stages writes but never makes them** (TE-2.16b). The draft gave the reader no write path. The loop proposal
+   had it "stage" writes. They agree: a staged row is data for the review list (TE-2.13), and the fixed write
+   pipeline writes only approved rows. The rule from the draft stands: the agent that reads untrusted text never
+   holds a write tool.
+3. **Questions move to where they arise** (TE-2.3a changed, TE-2.16c). Reading changes nothing, so a question can
+   wait until the agent has found what it's about. It's tied to the items it blocks, and the other items go on.
+4. **The notebook** (TE-2.16a) is the run's memory. It is the "run notebook" from "Reading like a person" (item 5)
+   and the draft's `note` tool. Durable knowledge keeps its existing tiers: reviewed (business records, user
+   knowledge, site profiles) and observed without review (site map SP-1.8; observations BK-7, still unbuilt). No new
+   store is added.
+5. **The planner gets smaller.** It decides the path (TE-2.16d), plans the write steps and asks only decisions it
+   can't start without. Rules about finding things out leave planner.md for the controller's prompt: TE-2.3d,
+   reading conventions from earlier entries, ordering a search from knowledge. That is also what 8g (planning in
+   stages) needs, so 8i comes first.
+
+**What happens to what's built.**
+| Built | Becomes |
+|---|---|
+| `investigate` (TE-2.16, sheets and files) | The discover controller, with site reads added |
+| The question check and find-out re-plan (TE-2.3d, built 2026-12-02) | Kept: the check decides what goes to discover. The re-plan becomes "plan a discover step for these" |
+| Onboarding imports as list-then-items browse steps (BK-6.2b, c, e, f) | Discover steps. Proposing as it reads, skipping what can't be read and keeping incomplete records carry over as controller behaviour |
+| `until_found` searches (TE-3.6c) | Kept for pipeline browse steps. In discover, the controller stops itself when it has its example |
+| Review before writing (TE-2.13) | Unchanged: the discover step's staged rows are its review list |
+| Planner prompt rules added 2026-12-01/02 (TE-2.3d paragraph, convention reads, find-out wording) | Moved to the controller's prompt when 8i is built |
+| BK-6.4 "missing checklist fact means ask" | Settled by playbooks and defaults; otherwise read, and asked only when reached |
+
+**Costs and risks.** A loop resends its context each turn. Trimming older reads to the notebook is required (TE-2.16a),
+and each site read is still one Browser Use run at about 15 to 20k tokens per step. The controller needs a strong
+model (the planner slot). Its turn ceiling and the run's token ceiling bound it, and a stop keeps everything noted,
+proposed and staged.
+
+**Open.** Whether the brief (TE-1.5) should show the path it expects (discover, then the writes) so the requester
+sees that nothing is written before review. The simplest reading is yes, as one line in "Changes".
+
+**Built (2026-12-02).**
+- The discover step: `orchestrator._discover`, the `Turn` model and `discover.md`.
+  - Each turn is one of read_site, read, calculate (several per turn), propose, stage, ask or finish.
+  - The notebook, staged rows and turn log are checkpointed every turn.
+  - `investigate` plans map to discover.
+- Questions are scoped to a discover step: `questions.subtask_idx` gives each step its own rounds, and an answer resumes the step.
+- Staged amounts must come from a read or a calculation; code refuses any other number (TE-2.7).
+- Staged rows are always reviewed before a write. A review mark the planner puts on the write step moves, in code, to the step whose rows it takes.
+- Only what's missing (TE-2.16e), added after the user pointed out that a bill already charged must not be charged again:
+  - code gives the discover step the write's target site;
+  - it reads what's already there for each item and stages only what's missing.
+  - This covers TE-2.11's intent by reading the target instead of keeping a store of finished items.
+- Evals: `tests/test_discover.py`, and the sandbox eval `D1-discover-stage-for-review` (passes).
+
+**Not built yet.**
+- Onboarding imports as discover steps. Today they run as ordinary prompts, so whether discover is used is up to the planner.
+- Moving the find-out rules out of `planner.md`. The convention-reading rule there overlaps with `discover.md`.
+- The other 8i exit evals: accounts found on a list and a public lookup; a question asked only about an item found; an injected page line causing no staged row.
+- A verifier pass on discover reads. It's skipped: the controller judges each read, and a person reviews anything staged.
+- The spec's "lookup" and "note" actions are folded in: records and knowledge are in the controller's context, and notes are a field on every turn.
+
+## The task brief, the site map, the question check, and model settings (recorded 2026-12-02)
+- **The brief (TE-1.5, TE-1.5a).** It sees the same view of sites as the planner: notes, stored logins and the site
+  map (`planner.known_sites`), plus the glossary, user knowledge and the business index. It states goals, not routes.
+  When the requester wants to check changes first, it keeps the change as a write that waits for review (TE-2.13),
+  rather than turning it into "nothing changes".
+- **The site map (SP-1.8, SP-1.8a).** Code records menus, pages, how each was reached and what was read there, on
+  every run, with no review. It informs choices and never changes a guardrail.
+- **The question check (TE-2.3d).**
+  - A focused model call asks of each question the planner would ask: could an available source show it?
+  - Those that could go to a discover step instead of the requester.
+  - It exists because the planner judged this poorly while writing a whole plan: six live attempts each asked something different.
+- **Models.**
+  - Planner: `gemini-3.1-pro-preview` with high thinking, from 2026-11-30, as a trial. No EV-4 eval-set comparison yet.
+  - Executor: back on `gemini-3.5-flash`, after Pro's quota errors.
+  - A model call not answered in `model_call_seconds` (300) is retried like a passing refusal (NF-3). A preview model once held a request open for 30 minutes.
+- **Known test problem.** The full test suite's browser opened the real `data/browser/agent-1` profile while a live run used it. Keep live runs and the full suite apart until the test profile is isolated.
+
+## Lessons from debugging the bills run (2026-12-02)
+Each problem below was seen live on the utility-bill task. Each fix went into the platform, not into a prompt for this
+one task.
+
+| What happened | Real cause | Fix and status |
+|---|---|---|
+| Asked for things it could find (which properties, accounts, providers, memo) | The planner had to settle everything before reading. Rules in the prompt were ignored from one try to the next | Discover, then write (TE-2.16). A separate question check (TE-2.3d). Code drops a findable question even when the re-plan asks it again, and forces a plan. **Built** |
+| "Stop before adding so I can review" became "nothing changes" | The brief turned a requested review into no write | The brief keeps the write; it waits for review (TE-2.13). A review mark on a write moves to its source in code. **Built** |
+| Would have charged bills already charged | Nothing compared the bills with what the portal already has | The discover step gets the write's target and stages only what's missing (TE-2.16e). **Built** |
+| Read the same sites in circles (BS&A twice, Apartments.com three times) and staged nothing | My design: only the latest read was in view, and site reads had no repeat check | Every read stays in view up to 40k characters; code refuses a repeat read (TE-2.16a). **Built, unit-tested**; the live McDougall rerun is next |
+| A BS&A search took 17–21 browser steps (~270k tokens) | Each read starts at the home page; one action per model step | Start where the site map points; keep the session between reads; several checked actions per step on read-only steps. **Proposed** |
+| A stop lost the read in progress, and bills lived only in prose notes | Nothing is saved from a read until its turn ends; no structured facts | Keep partial reads; save each read's facts as observations (BK-7), shown every turn and reused across runs. **Proposed** |
+| Planning seemed to hang for 10+ minutes | A leftover Chromium held the agent's profile, and a model call had no timeout | Model calls time out after 300 s and retry (NF-3), **built**. Kill orphaned Chromium after stopping a script. The test suite must not use the real profile, **todo** |
+| D2 eval: plan rejected (`until_found` on a step with no input rows) | The planner picked a fixed pipeline and misused a flag; nothing retries with the validator's errors | Re-plan once with the validator's errors. **Todo** (already listed) |
+
+**Rules learned**
+- **A guarantee goes in code; a prompt only guides judgment.** Each time a prompt rule was enough on one try and
+  ignored on the next (findable questions, review placement, repeat reads), a code check fixed it for good.
+- **Never trim what the agent just read to save tokens.** A read is a short report. Losing it costs a whole
+  browser read, which is about 50 times more.
+- **One source of truth per fact.** A fact read once should be saved as data (observation or record) and reused.
+  Notes are for reasoning, not storage.
+- **Test with one item before many.** The one-property run found the circling in about 1.7M tokens. The full
+  portfolio would have spent several times that.
+
+## One-property live runs (2026-12-02, afternoon)
+Runs: McDougall `71698b1805f2` (review asked), 1959 Lawrence `ba3a3d1027be` and `e07af2619efc` (no review asked).
+The repeat-read guard held: no run circled.
+
+| What happened | Real cause | Fix and status |
+|---|---|---|
+| A review wait, then a discover step's questions, showed as "Browser problem" and restarted the browser; the questions were never stored, and the resumed step finished with 0 rows | The crash handler in `_execute_plan` caught every exception but `StopRun`; planned stops are exceptions too | It re-raises `WaitForReview`, `AskQuestions` and `BudgetExceeded`. **Built**; the review case is tested, the question case isn't yet (todo) |
+| It downloaded the transaction history, then both reads of it were refused | The result said "read them with a file read", but the plan's allowed reads had no file operation | A file the step's own site read saved is always readable by its type's read (CSV `read_rows`, PDF `extract_text`), and the result names that exact read. Code tracks the saved names in the checkpointed state. **Built, tested** |
+| It read the lease (and asked about it) to learn whether the whole bill is charged, though past charges showed it | The lease record lacks `utilities_arrangement`, and the prompt didn't say what the target's history proves | `discover.md`: the target's earlier entries of a kind show that the item gets that entry and how it's written; don't read an agreement or ask to confirm what they show. **Prompt (judgment)** |
+| The 1959 charge came out $0 | The user's split procedure still had a 1959 allowance rule, no longer used | The user removed the section on the Knowledge page (v3). Knowledge changes go through the product, never from the build chat |
+| DTE reads stopped every run | Guardrail false positives: a `pay` marker in a menu tab's class, `/profile` on opening a page, a `<select>` filter as `edit` | **Todo**: judge the action, not a substring |
+| DWSD sign-in waited 10 s, then took 1.5–3 min; once it timed out and was reported as "unknown security challenge" | The signed-in marker missed a live session; agent-mode sign-in costs several model calls; a timeout maps to `unknown` | **Todo**: the marker, code-mode sign-in, an early end to the session check, a timeout reported as one |
+| A dropped model connection stopped a run | NF-3 retries a timeout, not a dropped connection | **Todo** |
+| A run can't skip review when asked to | By design: rows a discover step stages are always reviewed (TE-2.16b), and the run page has no review screen yet | Approved from the CLI for now; review on the run page and earned autonomy (GA-1.11) are **todo** |
+| Nothing a run found was kept for the next one, so DTE and DWSD were read again | The discover step never proposed records; matching proposals from 12-01 wait unapproved | **Todo**: propose from reads in code, treat pending proposals as known, plan from a property's accounts |
+
+**Rules learned**
+- **A planned stop is not a crash.** Any exception the engine raises to pause a run (review, question, budget) must
+  be named where crashes are caught; a catch-all swallowed two of them in one day.
+- **A step can read what it fetched.** If code tells the agent to do something, code must allow it, by exact name.
+- **The target's history is evidence.** Past entries of a kind show both the convention and that the arrangement
+  allows them; reading the agreement again costs a read and invites a needless question.

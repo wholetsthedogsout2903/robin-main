@@ -46,7 +46,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.5a | A read-only subtask (no expected irreversible action) can use the browser agent's own plan, loop nudges and scratch notes (deleted when the subtask ends), gets 3 fallback attempts before GA-3.5 stops it, and a larger step budget. A subtask that can change anything gets none of these | P0 |
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |
 | GA-3.7 | **Kill switch:** an admin can stop all runs for an agent immediately | P0 |
-| GA-3.8 | **Stop button:** the user who started a run can stop it at any time. This is the only runtime control | P0 |
+| GA-3.8 | **Stop button:** the user who started a run can stop it at any time. This is the only control over a run while it acts; answers (TE-2.3a, TE-2.16c) and review approvals (TE-2.13) are given while it waits, before anything is written | P0 |
 
 ## Stop conditions
 The run stops safely, saves a checkpoint, and reports when any of these happen:

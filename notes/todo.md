@@ -22,9 +22,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] **[spec]** Turn a stopped run, or a user's "it's under History", into a proposed site-note change for an
       operator to review, instead of a hand edit (lesson 1). Split site knowledge (operator-reviewed, every
       customer) from customer knowledge (manager-reviewed).
-- [ ] Prefer structured routes in site notes: direct addresses and named controls over prose. Convert DWSD and
+- [ ] Prefer structured routes in site notes: direct addresses and named controls over prose. Convert DWSD and *(partly overtaken by the site map, SP-1.8)*
       Apartments.com notes.
-- [ ] **[spec]** Build FS-1.5: save PDFs and CSVs a site downloads to the file store and read them in code
+- [x] **[spec]** Build FS-1.5: save PDFs and CSVs a site downloads to the file store and read them in code *(built)*
       (spec'd for PDFs; extend it to CSV exports).
 
 **Guardrails**
@@ -43,7 +43,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Turn on Google sign-in: a Web OAuth client saved as `data/google_sign_in_client.json`; publish the consent
       screen (in testing, only listed test users can sign in).
 - [ ] Account owner (OQ-14, still open).
-- [ ] Several customers: one deployment per customer (recommended, `infra/` with its own config) or true
+- [ ] Several customers: one deployment per customer (recommended, `infra/` with its own config) or true *(decided 2026-11-28: one VM per customer; only provisioning is open)*
       multi-tenancy (spec change). Undecided; export and import (BK-8) already move one customer's knowledge.
 - [ ] **[spec]** Permission model: grants per resource (this folder, this mailbox label, this login), who grants
       them (customer admin vs platform operator), and the agent's own identity separate from a person's accounts.
@@ -53,7 +53,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] Settle OQ-16: spoofed-sender handling, the agent's email address, mute and quiet hours.
 - [ ] Procurement ticket for an SMS provider; start US carrier registration early (weeks); Canadian numbers (OQ-8).
       Twilio is connected in test mode for testing only (2026-11-19, SM-1.8); both come before `--live`.
-- [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel,
+- [ ] Build 8e: members' contact channels, tasks and answers by text and email, reports on the preferred channel, *(8e-a, email, built 2026-11-12; only 8e-b, SMS, is open)*
       site codes by text (doc 09 CV-1, SM-1).
 - [x] Record which login each utility account uses as a customer fact (pack v3: `login` field).
 - [ ] Remind the user to rotate the DWSD personal-linh password (it was found in a data breach).
@@ -96,7 +96,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       or entering units by hand in the onboarding view. Owners are missing for 11 of 12 properties.
 - [ ] A single-family home has no unit label, but the checklist wants a unit per property and a unit needs a
       status: decide how a single-family property is recorded (keeping the answer failed on this).
-- [ ] Run the leases import (the pack's second import).
+- [x] Run the leases import (the pack's second import). *(done 2026-12-01, run 494a67e669a8; change sets applied 2026-12-02)*
 - [ ] Apartments.com, DTE, BS&A and DWSD terms reviews (TODO(ToS) in the site profiles) before any customer use.
 
 **Platform, seen on 2026-11-05**
@@ -133,20 +133,20 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 
 **Bookkeeping categories, Stessa (milestone 8h)**
 - [x] Stessa terms read (2026-11-10): no automated-access clause; own collaborator login, never a shared password.
-- [ ] Invite the agent as an Editor collaborator; `bta creds set stessa`. Then a site profile with the transactions page, the uncategorized filter,
+- [x] Invite the agent as an Editor collaborator; `bta creds set stessa`. Then a site profile with the transactions page, the uncategorized filter, *(stessa profile v10)*
       the export link and bulk edit as site markers (from a read-only headed run).
-- [ ] The pack: label sets (properties; Stessa categories from the master list or the history) and a label rule
+- [x] The pack: label sets (properties; Stessa categories from the master list or the history) and a label rule *(pack v8 and v10)*
       collection (BK-1.6a).
-- [ ] Build: CSV in the file store and `read_rows`, `classify_rows`, review lists and follow-up runs, group edits,
+- [ ] Build: CSV in the file store and `read_rows`, `classify_rows`, review lists and follow-up runs, group edits, *(built except group edits, TE-4.8)*
       earned autonomy. Account-number masking in logs becomes required (CSV-1.2).
 - [x] Downloads to the file store (FS-1.5, PDF and CSV) and `csv.read_rows` (CSV-1.1); Export CSV is a read.
-- [ ] Live: download the uncategorized transactions and read them (check the row count and columns only).
-- [ ] Personal transactions: a label value for them, and removal (Trash) after review. Needs `delete` allowed on
+- [x] Live: download the uncategorized transactions and read them (check the row count and columns only). *(run e08b23054dbe)*
+- [x] Personal transactions: a label value for them, and removal (Trash) after review. Needs `delete` allowed on *(TE-4.10)*
       Stessa for that one control (GA-1.3, changes_need_markers) [spec].
 - [x] `classify_rows` (CL-1) and label rules in the pack (v8, BK-1.6a). Backtest on history: see workflows.md.
 - [ ] Turn the backtest (hide the newest labeled rows, classify from the older ones, count) into an eval the
       harness runs on fake data, and a check a run can do on the customer's own history before suggesting.
-- [ ] Review list (TE-2.13) for the suggestions; suggest the sub-category too (Stessa needs it).
+- [x] Review list (TE-2.13) for the suggestions; suggest the sub-category too (Stessa needs it). *(built; sub-category: check)*
 - [x] Writing back: agent edits on existing records (TE-4.9), 3 transactions live (run 72843460d91a).
 - [ ] Review list usability (user, 2026-11-12): a CSV loses the site's dropdowns, so correcting a suggestion means
       typing an exact name; the user approved only the confident rows and does the rest by hand. Give each label
@@ -188,3 +188,57 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       what's read comes back as proposed record changes.
 - [ ] Go-live: check the internal (private) integration option with DocuSign, the account's plan, and the owner's
       consent; then the production key, redirect URI and secret, and `auth_server`.
+
+## Next session: start here (2026-12-02, evening)
+State: committed. Today's one-property runs (details in DECISIONS.md, "One-property live runs"):
+- McDougall `71698b1805f2`: no circling; two charges of $88.62 wait for review (due 12/01; the bill says 12/08:
+  the user decides at review). Approve with `uv run bta review approve 71698b1805f2 --ticked` or an edited CSV.
+- 1959 Lawrence `ba3a3d1027be`: the old 1959 split rule gave $0. The user removed that section from "Monthly shared
+  utilities split" (v3, Knowledge page); 1959 is now an unlisted property: the whole bill to Unit 1.
+- 1959 Lawrence `e07af2619efc`: 0 rows. Its questions were lost to the crash handler, and it couldn't read the
+  transaction history it downloaded. Both fixed, with the history-as-evidence rule in `discover.md`.
+
+1. [ ] Rerun 1959 Lawrence in customer words, no review asked: "For 1959 Lawrence St, get the outstanding utility
+   bills and add them to the portal as charges to the tenants." The user wants it end to end: when it stops for
+   review, approve with `--ticked` (no run-page review or GA-1.11 yet). Expect: DWSD once, the downloaded history
+   read, no lease or PDF read, one charge of $73.71 to Unit 1 with a memo like "Water bill <date>", written and read
+   back. First live write to Apartments.com.
+2. [ ] Guardrail false positives on read-only steps: judge what the action does, not a substring. Seen: the `pay`
+   marker on a menu tab's class (`wcm-tabname-billing-`), `/profile` on merely opening a page, an account picked
+   in a `<select>` filter refused as `edit`. They stop DTE reads every run and force repeat reads.
+3. [ ] Sign-in: DWSD's signed-in marker missed a live session; switch DWSD to code-mode sign-in (agent mode takes
+   1.5–3 min of model calls); end the 10 s session check as soon as a sign-in form shows; a timed-out sign-in is a
+   browser problem, not "unknown security challenge" (`login.py:256`).
+4. [ ] Retry a dropped model connection (`RemoteDisconnected`) like a timeout (NF-3); it stopped `ba3a3d1027be`.
+5. [ ] Keep what discover finds (code, not prompt): propose records from each read (utility accounts with the site
+   they're read on, and "no account here"), treat a pending proposal as known, and have plans read only the sites
+   a property's accounts are on. The user decides the pending sets `9e4bf7073b0f` (drop its duplicate),
+   `3d96039bc7bd`, `6d91e814ac8d`.
+6. [ ] Stage what's worked out even with one field open (it held back a known $73.71 for a memo it lacked).
+7. [ ] Review on the run page (TE-2.13 "then the run page"); earned autonomy (GA-1.11) for "no approval" tasks.
+8. [ ] TE-2.16e for every lease of a property: McDougall's Upper unit's charges weren't read.
+9. [ ] A test that a question in a step with a browser runtime stops for the answer and isn't a crash.
+10. [ ] Reading attachments on a site (a lease PDF); the file store reusing an identical download
+    (`costar-payment-data (11).csv`).
+11. [ ] Planner re-plans once with the validator's errors (D2 failed on `until_found` without input rows).
+12. [ ] Cheaper site reads: start where the site map points, keep the session between reads, several checked
+    actions per step on read-only steps.
+13. [ ] Isolate the test suite's browser profile, then the full suite (it hasn't run since these changes).
+14. [ ] Then the full portfolio run; then decide on the review list.
+
+## 8i: discover, then write (2026-12-02)
+- [x] Live bills run `270572744e5d`: stopped; it circled (fixed by TE-2.16a). See "Next session".
+- [ ] Decide on the utility account change sets `9e4bf7073b0f`, `3d96039bc7bd`, `6d91e814ac8d` and the open
+      proposal; reject the old partial onboarding sets `7515327b5385`, `052a69754bec`, `95a40aee34fc`,
+      `246009e9c18d`, `e7b8ad80b934`.
+- [ ] Onboarding imports as discover steps (BK-6.2).
+- [ ] Move the find-out rules out of `planner.md` into `discover.md` (convention reading, search ordering); drop
+      the overlap.
+- [ ] The remaining 8i exit evals: accounts found on a list and a public lookup; a question asked only about an
+      item found; an injected page line causing no staged row.
+- [ ] Decide whether to drop up-front planning: discover first from the brief, plan the write after review.
+- [ ] Isolate the test suite's browser profile (it opened `data/browser/agent-1`); then a full `uv run pytest`.
+- [ ] EV-4: a full eval-set run for the planner on `gemini-3.1-pro-preview` (trial since 2026-11-30).
+- [ ] Rename the leftover `investigate_*` settings to `discover_*`.
+- [ ] Spec gaps: first-wins sign-up (NF-1d) in doc 06; OQ-14 in doc 07 still quotes the 2026-11-26 proposal.
+- [ ] Port the 12-01 and 12-02 platform changes to browser-task-agent (ask first which repo leads).

@@ -31,7 +31,7 @@ agents:
 roles:
 - id: ops-basic
   name: Ops basic
-  custom_sites: true   # SP-1.7: also the sites an admin adds in the UI, read-only
+  custom_sites: true   # SP-1.9: also the sites an admin adds in the UI, read-only
   allowed_sites: [ledger, billing, apartments, dte, bsaonline, dwsd, stessa]
   allowed_services: [google_sheets, google_drive, pdf, docusign, csv, classify, gmail, texts]  # GA-1.9: tools capability (doc 10)
   # SM-1.7 / CH-3.1: the texts service writes only to contractors, picked by trade; anyone else is refused by code.
@@ -65,7 +65,7 @@ roles:
   limits:
     max_irreversible_actions: 50   # GA-2.1
     max_batch_size: 20             # GA-2.2
-    max_tokens_per_run: 600000     # GA-2.3
+    max_tokens_per_run: 1000000     # GA-2.3
     max_subtasks: 5                # TE-2.4
 
 # Maintenance requests only: reads the rent portal (no changes there) and texts contractors (SM-1.6), to the test

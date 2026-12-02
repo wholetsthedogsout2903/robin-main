@@ -26,7 +26,9 @@ from bta import prompts
 
 # LG-1.6: anything that looks like one of these stops the run. The agent never tries to get past them.
 BLOCKER_TEXT = [
-    ("captcha", r"captcha|verify you are (a )?human|i'?m not a robot"),
+    # LG-1.6a: a request to solve one, not a mention ("This site is protected by reCAPTCHA" is on many pages)
+    ("captcha", r"(complete|solve|enter|type)\s+(the\s+|a\s+)?(re)?captcha|captcha (is )?required|"
+                r"verify (that )?you are (a )?human|i'?m not a robot"),
     ("account_locked", r"account (is |has been )?locked|too many (failed )?(login |sign-in )?attempts"),
     ("suspicious_login", r"unusual (sign-in|login|activity)|suspicious"),
     ("credentials_expired", r"password (has )?expired|credentials (have )?expired"
@@ -185,8 +187,11 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
     # LG-1.6: a blocker the agent saw (a form in a frame may hide it from the page's text) stops before anything is
     # taken for a verification challenge.
     kind = await _blocker(ctx, site) or blocker_in(report)
-    if kind:
+    if kind and not await _session_holds(ctx, site):  # LG-1.6a: signed in wins over a captcha mention or widget
         raise _fail(ctx, site, kind, "login_blocked", account)
+    if kind:
+        ctx.emit(None, "login", f"{site.name} mentions a {kind.replace('_', ' ')}, but the session is signed in")
+        return "ok"
     outcome = await _wait_for(ctx, site, ["ok", "challenge", "invalid"], seconds=15)
     if outcome == "challenge":
         return await _answer_challenge(ctx, site, submitted_at)
@@ -194,6 +199,18 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
         await ctx.runtime.goto(lc.check_url)
         outcome = await _wait_for(ctx, site, ["ok"], seconds=8)
     return outcome
+
+
+async def _session_holds(ctx: RunContext, site: SiteProfile) -> bool:
+    """LG-1.6a: whether the site counts this browser as signed in: its signed-in marker here, or on its check page."""
+    lc = site.login_config
+    try:
+        if await _signed_in(ctx, lc.logged_in_selector, seconds=3):
+            return True
+        await ctx.runtime.goto(lc.check_url)
+        return await _signed_in(ctx, lc.logged_in_selector)
+    except Exception:
+        return False
 
 
 async def _signed_in(ctx: RunContext, selector: str, seconds: float = SESSION_CHECK_SECONDS) -> bool:

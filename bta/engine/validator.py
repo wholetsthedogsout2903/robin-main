@@ -1,5 +1,6 @@
 """Plan validator (TE-2.4): an automated, non-LLM check of the plan before any site is touched (TE-2.5)."""
 
+from types import SimpleNamespace
 import re
 
 from bta.knowledge import business
@@ -37,6 +38,8 @@ def subtask_action_types(s: SubtaskPlan) -> set[str]:
         # Saving an existing record can be only an edit (GA-1.2): what its button is gets checked by the
         # classifier right before the click (GA-3.2), so here the planner's types decide. A new one is a submit.
         needed |= {"edit"} | ({"submit"} if s.submit and s.form_target != "existing" else set())
+    if s.kind in ("discover", "investigate"):
+        needed.add("read")  # TE-2.16: a discover step only reads
     if s.kind == "tool":
         p = service_profiles().get(s.service_id or "")
         op = p.operations.get(s.operation or "") if p else None
@@ -54,6 +57,45 @@ def _formula_inputs(s: SubtaskPlan, resolved: dict, rules: dict[str, dict]) -> l
     if rule:
         return [i["name"] for i in rule["fields"]["formula"]["inputs"]]
     return None
+
+
+_REF = re.compile(r"\{\{\s*(row|subtask):([^}]+?)\s*\}\}")
+
+
+def _source_fields(plan: Plan, source: str | None, tables: dict) -> list[str] | None:
+    """TL-1.9: the field names the rows of an input source will have, or None when they depend on the data."""
+    kind, _, ref = (source or "").partition(":")
+    if kind == "prompt" and ref in tables:
+        return list(tables[ref].columns)
+    if kind == "subtask" and ref.isdigit() and int(ref) < len(plan.subtasks):
+        src = plan.subtasks[int(ref)]
+        if src.kind == "tool":
+            p = service_profiles().get(src.service_id or "")
+            op = p.operations.get(src.operation or "") if p else None
+            return list(op.output) if op and op.output else None
+        if src.output_fields:
+            return [f.name for f in src.output_fields]
+    return None
+
+
+def check_tool_refs(plan: Plan, i: int, tables: dict) -> list[str]:
+    """TL-1.9: a tool argument that names a row field or an earlier subtask's field must name one that exists,
+    checked before the run so a wrong name never stops it midway."""
+    s = plan.subtasks[i]
+    errors = []
+    for a in s.args:
+        for kind, ref in _REF.findall(str(a.value)):
+            if kind == "row":
+                fields, where = _source_fields(plan, s.input_source, tables), "the input rows"
+                name = ref.strip()
+            else:
+                src, _, name = ref.strip().partition(".")
+                fields = _source_fields(plan, f"subtask:{src}", tables)
+                where = f"subtask {src}'s output"
+            if fields is not None and name not in fields:
+                errors.append(f"argument '{a.name}' names '{name}', which {where} don't have (fields: "
+                              f"{', '.join(fields) or 'none'}) (TL-1.9)")
+    return errors
 
 
 def check_granularity(label: str, s: SubtaskPlan, columns: list[str] | None) -> list[str]:
@@ -116,9 +158,14 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
     expected_irreversible = 0
     for i, s in enumerate(plan.subtasks):
         label = f"subtask {i + 1}"
+        whole = {c for c in map(business.collection_named, s.records) if c}  # BK-2.4a: every record of it
         for ref in s.records:  # BK-2.4: only records the plan resolved
-            if ref.strip().lower() not in named:
+            if ref.strip().lower() not in named and not business.collection_named(ref):
                 errors.append(f"{label}: record '{ref}' isn't one of the plan's resolved records")
+        if s.until_found and (not s.input_source or subtask_action_types(s) - {"read"}):
+            errors.append(f"{label}: until_found is for a read-only step over input rows (TE-3.6c)")
+        if s.report_answer and any(subtask_action_types(t) - {"read"} for t in plan.subtasks):
+            errors.append(f"{label}: an answer is only written for a plan with no writes (TE-2.14)")
         if s.kind == "calculate":
             if s.site_id:
                 errors.append(f"{label}: calculate subtasks run in code and can't use a site")
@@ -132,11 +179,26 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                 missing = [n for n in inputs if n not in mapped]
                 if missing:
                     errors.append(f"{label}: formula inputs not mapped to row fields: {', '.join(missing)}")
+        elif s.kind in ("discover", "investigate"):
+            if s.site_id or s.service_id:
+                errors.append(f"{label}: a discover step names the sites and operations it may read (sites, "
+                              "operations), not one site or service")
+            if not s.operations and not s.sites:
+                errors.append(f"{label}: a discover step names the sites or read-only operations it may use (TE-2.16)")
+            if blocked_writes := sorted(set(s.action_types) - {"read", "download"}):
+                errors.append(f"{label}: a discover step only reads; it can't {', '.join(blocked_writes)}")
+            for o in s.operations:
+                svc, _, op = o.partition(".")
+                errors += [f"{label}: {e}" for e in tools.check_operation(role, svc, op)]
+            logins = {a.name: a.value for a in s.login_accounts}
+            for site in s.sites:  # each site it may read is checked as a browse step on it would be
+                errors += [f"{label}: {e}" for e in _site_errors(agent, role, profiles, site, logins.get(site))]
         elif s.kind == "tool":
             if s.site_id:
                 errors.append(f"{label}: tool subtasks use a service, not a site")
             errors += [f"{label}: {e}" for e in tools.check(role, s.service_id or "", s.operation or "",
                                                             {a.name: a.value for a in s.args})]  # TL-1.2
+            errors += [f"{label}: {e}" for e in check_tool_refs(plan, i, tables)]
         else:
             p = profiles.get(s.site_id or "")
             if p is None:
@@ -167,7 +229,8 @@ def validate(plan: Plan, agent: Agent, role: Role, profiles: dict[str, SiteProfi
                 rows = row_counts.get(s.input_source)
             elif s.input_source.startswith("records:"):
                 coll = s.input_source.split(":", 1)[1]
-                rows = len([r for r in s.records if named.get(r.strip().lower(), {}).get("collection") == coll])
+                rows = len([r for r in s.records if named.get(r.strip().lower(), {}).get("collection") == coll]) \
+                    or (len([r for r in named.values() if r["collection"] == coll]) if coll in whole else 0)
                 if not rows:
                     errors.append(f"{label}: input '{s.input_source}' has none of the subtask's records")
             elif s.input_source not in row_counts:
@@ -205,6 +268,25 @@ def _value_source_ok(ref: str, i: int, tables: dict) -> bool:
     if kind == "subtask":
         return src.isdigit() and int(src) < i
     return kind == "prompt" and src in tables and field in tables[src].columns
+
+
+def _site_errors(agent, role, profiles: dict, site_id: str, login_account: str | None) -> list[str]:
+    """SP-1.1, SP-1.2, CR-1.6, VF-2.1 for one site a discover step may read (TE-2.16)."""
+    p = profiles.get(site_id)
+    if p is None:
+        return [f"site '{site_id}' has no site profile"]
+    errors = []
+    if site_id not in role.allowed_sites:
+        errors.append(f"site '{site_id}' is not allowed for this agent's role")
+    if not p.approved:
+        errors.append(f"automation on '{site_id}' is not approved")
+    if p.login_config is not None:
+        errors += _login_errors(agent.id, SimpleNamespace(site_id=site_id, login_account=login_account))
+    if p.verification.channels and not verification.any_usable(agent.id, p):
+        errors.append(f"'{site_id}' may ask the agent to verify itself, but no connected channel can receive its code")
+    if "read" in role.forbidden_on(site_id):
+        errors.append(f"reading '{site_id}' is forbidden for this agent's role")
+    return errors
 
 
 def _login_errors(agent_id: str, s) -> list[str]:

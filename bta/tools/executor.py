@@ -47,6 +47,25 @@ def check(role: Role, service_id: str, operation: str, args: dict) -> list[str]:
     return errors
 
 
+def check_operation(role: Role, service_id: str, operation: str) -> list[str]:
+    """TE-2.16: what the plan validator checks for an operation an investigation may use: it exists, the role may
+    use its service, and it only reads."""
+    p = service_profiles().get(service_id)
+    if p is None:
+        return [f"service '{service_id}' has no service profile"]
+    errors = []
+    if service_id not in role.allowed_services:
+        errors.append(f"service '{service_id}' is not allowed for this agent's role")
+    if p.automation_status != "approved":
+        errors.append(f"service '{service_id}' is not approved")
+    op = p.operations.get(operation)
+    if op is None:
+        return errors + [f"'{operation}' is not an operation of {p.name}"]
+    if op.action_type != "read":
+        errors.append(f"{p.name} {operation} is a '{op.action_type}' action; an investigation only reads")
+    return errors
+
+
 def spreadsheet_id(ref: str) -> str:
     m = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]+)", ref)
     if m:
@@ -159,13 +178,14 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
     if operation == "list_sheets":
         data = _get(session, f"{SHEETS}/{sid}", {"fields": "properties.title,sheets.properties(title,gridProperties)"})
         return {"title": data["properties"]["title"],
-                "sheets": [{"title": s["properties"]["title"],
+                "sheets": [{"sheet": s["properties"]["title"],
                             "rows": s["properties"].get("gridProperties", {}).get("rowCount"),
                             "columns": s["properties"].get("gridProperties", {}).get("columnCount")}
                            for s in data.get("sheets", [])]}
     if operation == "read_range":
         data = _get(session, f"{SHEETS}/{sid}/values/{urllib.parse.quote(args['range'], safe='')}",
-                    {"valueRenderOption": "FORMATTED_VALUE"})
+                    {"valueRenderOption": "FORMULA" if str(args.get("show") or "").lower() == "formulas"
+                     else "FORMATTED_VALUE"})
         return {"range": data.get("range"), "values": data.get("values", [])}
     if operation == "update_range":
         return _update_range(session, sid, args["range"], _values_arg(args["values"]))
