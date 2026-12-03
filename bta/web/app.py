@@ -318,7 +318,11 @@ def run_detail(request: Request, run_id: str, error: str = ""):
     events = [e for e in db.events(run_id) if e["type"] != "error_trace" or user.role == "admin"]
     agent, _ = agent_and_role(run["agent_id"])
     can_answer = user.id in (run["user_id"], agent.manager_id)  # TE-2.3b
+    steps_by_subtask: dict = {}
+    for st in db.agent_steps(run_id):  # UO-1.2b
+        steps_by_subtask.setdefault(st["subtask_index"], []).append(st)
     return render(request, "run_detail.html", user, run=run, subtasks=db.subtasks(run_id), events=events,
+                  steps_by_subtask=steps_by_subtask,
                   agent=agent, pending=questions.pending(run_id) if can_answer else None, error=error,
                   out_files=db.query("SELECT * FROM files WHERE run_id = ? ORDER BY created_at", run_id))
 

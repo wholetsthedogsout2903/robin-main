@@ -17,6 +17,7 @@
 |---|---|---|
 | UO-1.1 | The live step feed describes each action in plain language | P0 |
 | UO-1.2 | Each run log has the prompt, questions and answers, extracted inputs, knowledge entries, business records and versions used, plan and plan history, validation result, the exact instruction each executor received, every action, verification results, screenshots, outputs, output files, retries, and timings | P0 |
+| UO-1.2b | **Each browser step's reasoning is kept.** For every step a browser agent takes on a task, the run log keeps what it thought, how it judged the previous step, its working memory, its next goal and plan, each action with its arguments and result, the page (address and title), the step's screenshot, its time and its tokens. Saved as each step ends, so a run that stops or crashes keeps the steps before it. Its scratch notes are kept when the subtask ends. Secrets are scrubbed (CR-2.2); kept as long as screenshots (NF-2). Sign-in steps aren't kept (CR-2.3) | P0 |
 | UO-1.3 | Each run ends with an outcome report: what was done, what wasn't, why, and which irreversible actions were taken | P0 |
 | UO-1.4 | Reports and stop notices go to the user and the agent's manager in-app | P0 |
 | UO-1.5 | Reports and notices are also sent on each person's preferred channel, email or text (doc 09 CV-1.5); Slack and others are P1 (interface) | P0 (8e) |

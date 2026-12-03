@@ -871,3 +871,12 @@ The repeat-read guard held: no run circled.
 - **A step can read what it fetched.** If code tells the agent to do something, code must allow it, by exact name.
 - **The target's history is evidence.** Past entries of a kind show both the convention and that the arrangement
   allows them; reading the agreement again costs a read and invites a needless question.
+
+## Browser steps kept in the run log (UO-1.2b, 2026-12-03)
+Browser Use's own per-step history (thinking, evaluation of the last step, memory, next goal, plan, actions and
+results, page, time) was dropped after each subtask; only its final answer was kept. Now the executor's step-end
+hook saves each step to `agent_steps` as it ends, with tokens from the run's meter (Browser Use's step metadata
+has none), and the step's screenshot. A stop mid-step still keeps that step (saved again in `finally`). Read-only
+subtasks' scratch notes are kept as a `notes` event before their folder is removed. Scrubbed like events; purged
+with the run (NF-2). Sign-in agent steps aren't kept (CR-2.3). Chosen over `save_conversation_path`, which would
+store every page sent to the model.

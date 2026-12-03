@@ -104,6 +104,11 @@ CREATE TABLE IF NOT EXISTS site_map (
   customer_id TEXT, site_id TEXT, path TEXT, data TEXT, first_run TEXT, last_run TEXT, seen_at REAL,
   PRIMARY KEY (customer_id, site_id, path)
 );
+CREATE TABLE IF NOT EXISTS agent_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subtask_index INTEGER, step INTEGER, ts REAL,
+  url TEXT, title TEXT, seconds REAL, tokens INTEGER, screenshot_ref TEXT, data TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_steps_run ON agent_steps(run_id, id);
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL
@@ -228,6 +233,23 @@ def add_event(run_id: str, subtask_index: int | None, type_: str, detail: str, s
     )
 
 
+def add_agent_step(run_id: str, subtask_index: int | None, step: dict) -> None:
+    """UO-1.2b: one browser step, as bta.browser.steps.record made it (already scrubbed)."""
+    execute(
+        "INSERT INTO agent_steps (run_id, subtask_index, step, ts, url, title, seconds, tokens, screenshot_ref, data) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        run_id, subtask_index, step.get("step"), now(), step.get("url"), step.get("title"), step.get("seconds"),
+        step.get("tokens"), step.get("screenshot_ref"), json.dumps(step.get("data", {})),
+    )
+
+
+def agent_steps(run_id: str) -> list[dict]:
+    rows = query("SELECT * FROM agent_steps WHERE run_id = ? ORDER BY id", run_id)
+    for r in rows:
+        r["data"] = json.loads(r["data"] or "{}")
+    return rows
+
+
 def notify(user_id: str, run_id: str | None, kind: str, message: str) -> None:
     execute(
         "INSERT INTO notifications (user_id, run_id, kind, message, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -257,6 +279,7 @@ def purge_expired(retention_days: int) -> int:
     old = query("SELECT id FROM runs WHERE created_at < ?", cutoff)
     for r in old:
         execute("DELETE FROM events WHERE run_id = ?", r["id"])
+        execute("DELETE FROM agent_steps WHERE run_id = ?", r["id"])  # UO-1.2b: kept as long as screenshots
         shots = settings().data_path / "screenshots" / r["id"]
         if shots.exists():
             for f in shots.iterdir():

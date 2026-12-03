@@ -14,7 +14,8 @@ from pydantic import BaseModel, create_model
 from bta.engine import llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
-from bta.browser import site_map
+from bta import db
+from bta.browser import site_map, steps
 from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, Classification,
                                   LoopDetector, classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
@@ -303,7 +304,10 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
     """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text)."""
     b = settings().budgets
 
+    kept = {"steps": 0, "tokens": ctx.meter.used}
+
     async def on_step_start(agent):
+        kept["tokens"] = ctx.meter.used
         await ctx.runtime.redact()  # GA-3.6: before the DOM is read for the LLM
 
     async def on_step_end(agent):
@@ -313,7 +317,22 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
             stop = None
         if stop:
             guard.stop = guard.stop or stop
-        await ctx.snapshot(guard.idx, "Live view")
+        shot = await ctx.snapshot(guard.idx, "Live view")
+        keep_step(agent, shot)
+
+    def keep_step(agent, shot: str | None) -> None:
+        """UO-1.2b: the step's reasoning, actions, results, page, time and tokens, saved as it ends."""
+        try:
+            items = agent.history.history
+            if len(items) <= kept["steps"]:
+                return
+            for item in items[kept["steps"]:]:
+                step = steps.record(item, tokens=ctx.meter.used - kept["tokens"], screenshot_ref=shot,
+                                    plan=getattr(agent.state, "plan", None))
+                db.add_agent_step(ctx.run_id, guard.idx, step)
+            kept["steps"] = len(items)
+        except Exception as e:  # keeping the log must never stop the run
+            ctx.emit(guard.idx, "error_trace", f"Couldn't keep a step's log: {e}")
 
     executor_llm = llm.chat("executor", ctx.meter)
     notes = tempfile.TemporaryDirectory(prefix="bta-notes-") if guard.read_only else None
@@ -352,7 +371,11 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
     finally:
         ctx.save_flags()
+        keep_step(agent, None)  # a step that ended in a stop or timeout, before the hook ran
         if notes:
+            kept_notes = steps.read_notes(notes.name)  # UO-1.2b: before the folder is removed
+            if kept_notes:
+                ctx.emit(guard.idx, "notes", kept_notes)
             notes.cleanup()
     if guard.stop:
         raise guard.stop

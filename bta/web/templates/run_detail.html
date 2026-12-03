@@ -55,6 +55,20 @@
 · Records: {% for k in s.records_used or [] %}{{ k.name }} v{{ k.version }} {% else %}none{% endfor %}</p>
 {% if s.instruction %}<details><summary>Instruction the executor received</summary><pre>{{ s.instruction }}</pre></details>{% endif %}
 <pre>{{ s.output|as_json }}</pre>
+{% set ss = steps_by_subtask.get(s.idx, []) %}{% if ss %}
+<details><summary>Browser steps ({{ ss|length }}; {{ ss|sum(attribute='tokens', start=0) if ss[0].tokens is not none else '?' }} tokens; {{ '%.0f'|format(ss|selectattr('seconds')|sum(attribute='seconds', start=0)) }}s)</summary>
+<table>{% for st in ss %}{% set d = st.data %}<tr><td class="muted">{{ st.step or loop.index }}<br>{{ st.seconds or '' }}s<br>{{ st.tokens or '' }} tok</td>
+<td style="white-space:pre-wrap"><span class="muted">{{ st.title or '' }} {{ st.url or '' }}</span>
+{% if d.thinking %}<b>Thinking:</b> {{ d.thinking }}
+{% endif %}{% if d.evaluation_previous_goal %}<b>Last step:</b> {{ d.evaluation_previous_goal }}
+{% endif %}{% if d.memory %}<b>Memory:</b> {{ d.memory }}
+{% endif %}{% if d.next_goal %}<b>Next:</b> {{ d.next_goal }}
+{% endif %}{% if d.plan %}<b>Plan:</b> {% for p in d.plan %}[{{ p.status }}] {{ p.text }}{% if not loop.last %}; {% endif %}{% endfor %}
+{% endif %}{% for a in d.actions or [] %}<b>Action:</b> {{ a|as_json }}
+{% endfor %}{% for r in d.results or [] %}{% if r.error %}<b class="error">Error:</b> {{ r.error }}
+{% endif %}{% if r.extracted_content %}<b>Result:</b> {{ r.extracted_content }}
+{% endif %}{% endfor %}</td>
+<td>{% if st.screenshot_ref %}<a href="/screenshots/{{ st.screenshot_ref }}"><img src="/screenshots/{{ st.screenshot_ref }}" style="max-width:200px"></a>{% endif %}</td></tr>{% endfor %}</table></details>{% endif %}
 {% if run.status in ('stopped', 'completed') and run.user_id == user.id and s.status != 'pending' %}
 <form method="post" action="/runs/{{ run.id }}/subtasks/{{ s.idx }}/retry" style="display:inline"><button>Retry this subtask</button></form>
 {% if s.status != 'completed' %}<form method="post" action="/runs/{{ run.id }}/subtasks/{{ s.idx }}/replan" style="display:inline"><button>Re-plan this subtask</button></form>{% endif %}
