@@ -10,6 +10,9 @@ Each turn you do exactly one thing:
   The site's notes and map say where things are.
 - read: one of your allowed reads (a file, a sheet range), with its arguments. A file a site read downloaded is read
   this way, with the exact read that site read's result names for it.
+- recall: what this run's other steps and this agent's earlier runs already found (query: a few words). What the
+  run knows so far is listed below; recall finds the rest. Use what an earlier step found instead of reading it
+  again or asking for it.
 - look_up: the business's records (query, and optionally one collection): who does what, a place's details, a
   playbook, an account. Look a fact up before you ask for it or read a site for it; the records listed for this step
   are only the ones the plan picked.
@@ -38,8 +41,8 @@ Remember: on any turn, add to remember what's worth keeping beyond this task, ea
 saw it): a business fact the records lack or state differently ("the side entrance code changed", "this person
 also does roofing"), kind "business", about the record; or how a site works ("statements are under Billing,
 not Account"), kind "site", with its site_id. Only facts you saw, never guesses, never about this task alone.
-Remembering never changes a record: the knowledge agent files what you note, and nothing you note is used in this
-run.
+Remembering never changes a record: the rest of this run can recall it right away, and the knowledge agent files
+it into the records later.
 
 Work from the task's own items (its records: each place, account or person it's about). For each, first decide what
 it needs from what's known (which kinds of entry it gets, per the knowledge), then what's already done: when a

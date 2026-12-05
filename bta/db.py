@@ -115,6 +115,12 @@ CREATE TABLE IF NOT EXISTS knowledge_inbox (
   processed_at REAL
 );
 CREATE INDEX IF NOT EXISTS knowledge_inbox_status ON knowledge_inbox(customer_id, status);
+CREATE TABLE IF NOT EXISTS run_memory (
+  id TEXT PRIMARY KEY, customer_id TEXT, agent_id TEXT, run_id TEXT, subtask_index INTEGER, source TEXT, about TEXT,
+  fact TEXT, data TEXT, created_at REAL
+);
+CREATE INDEX IF NOT EXISTS run_memory_run ON run_memory(run_id, created_at);
+CREATE INDEX IF NOT EXISTS run_memory_agent ON run_memory(agent_id, created_at);
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL

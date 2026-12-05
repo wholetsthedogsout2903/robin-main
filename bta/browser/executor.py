@@ -12,6 +12,7 @@ from browser_use.tools.service import Tools
 from pydantic import BaseModel, create_model
 
 from bta.engine import learning, llm
+from bta.knowledge import memory
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
 from bta import db
@@ -176,6 +177,10 @@ def _describe(name: str, params: dict, text: str) -> str:
     return name.replace("_", " ").capitalize()
 
 
+class Recall(BaseModel):
+    query: str
+
+
 class LookUp(BaseModel):
     query: str
     collection: str = ""
@@ -193,8 +198,8 @@ class Consult(BaseModel):
     question: str
 
 
-# BK-9, GA-1.12: knowledge actions. They never touch the browser, so they aren't classified as page actions.
-KNOWLEDGE_ACTIONS = {"look_up", "remember", "consult"}
+# BK-9, BK-9.6, GA-1.12: knowledge actions. They never touch the browser, so they aren't classified as page actions.
+KNOWLEDGE_ACTIONS = {"recall", "look_up", "remember", "consult"}
 
 
 class GuardedTools(Tools):
@@ -202,6 +207,11 @@ class GuardedTools(Tools):
         notes = NOTE_ACTIONS if guard.read_only else []
         super().__init__(exclude_actions=[a for a in EXCLUDED_ACTIONS if a not in notes], **kwargs)
         self.guard = guard
+
+        @self.registry.action("Recall what this run's other steps, and this agent's earlier runs, already found, by a "
+                              "few words. Use it before reading a page again or asking for a fact.", param_model=Recall)
+        async def recall(params: Recall):  # BK-9.6
+            return ActionResult(extracted_content=learning.recall(guard.ctx, guard.idx, params.query))
 
         @self.registry.action("Look up the business's records (who does what, a place's details, a playbook, an "
                               "account) by a few words; optionally name one collection. Use it before asking for "
@@ -307,6 +317,7 @@ class GuardedTools(Tools):
             read = scrub(result.extracted_content)[:EXTRACT_LOG_CHARS]
             g.extracted.append(read)
             g.ctx.emit(g.idx, "extracted", read)
+            memory.keep_for(g.ctx, g.idx, "reading", f"read on {g.site.name}", read)  # BK-9.5
 
         url = await g.ctx.runtime.url()
         if not domain_allowed(url, g.ctx.allowed_domains):

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from bta import db
 from bta.accounts import credentials
-from bta.knowledge import business
+from bta.knowledge import business, memory
 from bta.tools import files
 from bta.knowledge import user as knowledge
 from bta.engine import llm
@@ -23,6 +23,7 @@ from bta.tools import pdf
 from bta.engine import planner
 from bta.engine import questions
 from bta.engine import report
+from bta.engine import self_answer
 from bta.engine import review
 from bta.browser.runtime import Runtime
 from bta.config import (agent_and_role, industry_pack, service_profiles, settings, site_profile_hash,
@@ -222,7 +223,8 @@ async def request_replan(run_id: str, user_id: str, n: int, note: str = "") -> N
     outputs = {s["idx"]: s["output"] or [] for s in db.subtasks(run_id) if s["idx"] < n}
     stop = f"{report.REASON_TEXT.get(run['stop_reason'], run['stop_reason'])}: {run['stop_detail']}" + note
     new = await planner.replan(run["prompt"], plan, n, outputs, stop, role, site_profiles(),
-                                 _usable_services(role, agent.customer_id), meter)
+                                 _usable_services(role, agent.customer_id), meter,
+                                 remembered=memory.digest(run_id))  # BK-9.5
     if not 1 <= len(new) <= 3:
         raise PromptRejected("The re-plan didn't return 1 to 3 subtasks.")
     old_types = subtask_action_types(plan.subtasks[n]) & IRREVERSIBLE_TYPES
@@ -610,7 +612,8 @@ def _signer_questions(plan: Plan, file_index: list[dict]) -> list[QuestionItem]:
     return asks
 
 
-async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
+async def _plan(ctx: RunContext, prompt: str, answers: list[dict], checked: bool = False,
+                find_out: list[QuestionItem] | None = None) -> Plan:
     """Execution flow step 2 (plan) and step 3 (validate). Nothing here touches a site (TE-2.5)."""
     entries = knowledge.latest(ctx.user_id)
     usable = []
@@ -633,12 +636,15 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
         "answers": answers,
         "agent_brief": f"{ctx.agent.name}, with capabilities {', '.join(ctx.agent.capabilities)}",
         "files": file_index,  # FS-1.1: the prompt names files
+        "remembered": memory.text(found, ctx.run_id, 800)
+        if (found := memory.recall(ctx.agent.id, ctx.run_id, prompt, limit=10)) else "",  # BK-9.6
         **planner.site_access(ctx.agent.id, ctx.agent.customer_id, ctx.role),  # CR-1.1a, CR-1.6, SP-1.8: as the brief sees it
     }
 
     ctx.emit(None, "planning", "Planning the task" + (" with the answers to its questions" if answers else ""))
     plan = _normalize(await planner.plan(prompt, ctx.role, ctx.profiles,
-                                         [knowledge.index_line(e) for e in usable], ctx.meter, **context))
+                                         [knowledge.index_line(e) for e in usable], ctx.meter, find_out=find_out,
+                                         **context))
     db.update("runs", {"id": ctx.run_id}, plan=plan.model_dump(), tokens=ctx.meter.used,
               extracted_inputs=[t.model_dump() for t in plan.extracted_inputs])  # TE-1.3, TE-2.6
     ctx.emit(None, "plan", _plan_summary(plan))
@@ -648,6 +654,12 @@ async def _plan(ctx: RunContext, prompt: str, answers: list[dict]) -> Plan:
         raise StopRun("unresolved_knowledge", "the prompt refers to knowledge that is missing or ambiguous: "
                       + "; ".join(plan.unresolved_knowledge))
     asks = list(plan.questions) + record_asks
+    if (plan.status == "needs_info" or record_asks) and asks and not checked:  # TE-2.3e: its own sources first
+        found, findable, _ = await self_answer.answer(ctx, asks, list(ctx.role.allowed_sites))
+        if found or findable:
+            answers = answers + found
+            db.update("runs", {"id": ctx.run_id}, answers=answers)
+            return await _plan(ctx, prompt, answers, checked=True, find_out=findable or None)
     if plan.status == "needs_info" or record_asks:  # TE-2.3, TE-2.3a, BK-2.2
         missing = plan.missing_info + [q.text for q in record_asks]
         if asks and questions.can_ask(ctx.run_id):
@@ -852,6 +864,8 @@ async def _run_subtask(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, sn
     db.update("subtasks", {"run_id": ctx.run_id, "idx": idx}, status="completed", output=output,
               verification=verification, checkpoint=checkpoint)  # TE-5.1, TE-5.3
     ctx.emit(idx, "subtask_done", f"Subtask {idx + 1} complete ({len(output)} row(s) of output)")
+    memory.keep_for(ctx, idx, "output", f"step {idx + 1} ({s.kind}): {s.goal}",  # BK-9.5: every later step sees it
+                    json.dumps(output, default=str, ensure_ascii=False) if output else "no rows", output)
 
 
 # --- tool subtasks (TE-3.8, doc 10) -------------------------------------------------------------------------------

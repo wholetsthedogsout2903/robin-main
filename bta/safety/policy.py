@@ -19,7 +19,7 @@ from bta.engine.run_context import RunContext, StopRun
 from bta.safety.guardrails import domain_allowed
 from bta.safety.sensitive import find_secrets
 
-Kind = Literal["page", "service", "lookup", "note", "site_read", "consult"]
+Kind = Literal["page", "service", "lookup", "recall", "note", "site_read", "consult"]
 
 
 @dataclass
@@ -112,8 +112,8 @@ def _collections(call: Call) -> str | None:
 
 @before("no secrets kept")
 def _no_secret(call: Call) -> str | None:
-    """CR-2.2 / BK-1.5: a note or a lookup never carries a secret."""
-    if call.kind in ("note", "lookup") and find_secrets(json.dumps(call.args, ensure_ascii=False)):
+    """CR-2.2 / BK-1.5: a note, a lookup or a recall never carries a secret."""
+    if call.kind in ("note", "lookup", "recall") and find_secrets(json.dumps(call.args, ensure_ascii=False)):
         return "it holds a password, token, card or ID number"
     return None
 

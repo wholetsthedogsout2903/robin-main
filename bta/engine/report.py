@@ -2,7 +2,7 @@
 irreversible actions were taken."""
 
 from bta import db
-from bta.knowledge import inbox
+from bta.knowledge import inbox, memory
 
 REASON_TEXT = {
     "review_rejected": "The review was rejected",
@@ -83,6 +83,9 @@ def build(run_id: str) -> dict:
             for q, a in zip(row["items"], row["answers"] or [None] * len(row["items"]))],  # TE-2.3b
         "records_looked_up": flags.get("lookups", []),  # BK-9.2 / BK-2.6
         "consults": flags.get("consults", []),  # GA-1.12
+        "memory": memory.counts(run_id),  # BK-9.5: what the run kept, by source
+        "recalls": flags.get("recalls", 0),  # BK-9.6
+        "self_answered": flags.get("self_answered", []),  # TE-2.3e
         "notes": [{"kind": n["kind"], "about": n["about"], "fact": n["fact"]}
                   for n in inbox.run_notes(run_id)],  # BK-9.1
         "change_sets": flags.get("change_sets", []),
@@ -126,6 +129,11 @@ def as_text(rep: dict) -> str:
     if rep.get("records_used"):
         lines.append("Records used: " + ", ".join(f"{r['name']} v{r['version']} (subtask {r['subtask']})"
                                                   for r in rep["records_used"]))
+    for a in rep.get("self_answered", []):
+        lines.append(f"Answered its own question “{a['question']}” from {a['source']}: {a['answer']}")
+    if rep.get("memory"):
+        lines.append("Kept in the run's memory: " + ", ".join(f"{n} {k}" for k, n in sorted(rep["memory"].items()))
+                     + (f"; recalled {rep['recalls']} time(s)" if rep.get("recalls") else ""))
     if rep.get("records_looked_up"):
         lines.append("Records looked up: " + ", ".join(f"{r['name']} v{r['version']}" for r in rep["records_looked_up"]))
     for c in rep.get("consults", []):

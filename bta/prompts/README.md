@@ -17,6 +17,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `answer.md` | planner | `engine/orchestrator.py` | Answers a read-only task's question from the rows it read (TE-2.14) |
 | `brief.md` | planner | `engine/brief.py` | Restates a task as a structured brief for the requester to confirm before it runs (TE-1.5) |
 | `discover.md` | planner | `engine/orchestrator.py` | One turn of a discover step: read a site or source, calculate by code, propose, stage a row, ask, or finish (TE-2.16) |
+| `self_answer.md` | form_mapper | `engine/self_answer.py` | Before any question is asked: answers it from the agent's own sources, citing them, or names a site that would show it (TE-2.3e) |
 | `replan.md` | planner | `engine/planner.py` | Re-plans one failed subtask (TE-5.8) |
 | `conflicts.md` | planner | `engine/planner.py` | Finds where the prompt and knowledge disagree (UK-3.2) |
 | `browse_step.md` | executor | `engine/orchestrator.py` | The browser agent's task for one subtask (TE-3.1, TE-3.4) |

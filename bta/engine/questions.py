@@ -63,6 +63,9 @@ def answer(run_id: str, user_id: str, answers: list[str]) -> None:
         raise AnswerRejected(f"An answer looks like it contains a secret ({', '.join(kinds)}), so it wasn't saved. "
                              "Never put credentials in an answer.")
     db.update("questions", {"id": q["id"]}, answers=answers, answered_by=user_id, answered_at=db.now())
+    from bta.knowledge import memory
+    for item, a in zip(q["items"], answers):  # BK-9.5: what the requester said is the run's to refer back to
+        memory.keep(run_id, agent.id, agent.customer_id, q["subtask_idx"], "answer", item["text"], a)
     qa = (run["answers"] or []) + [{"question": item["text"], "answer": a} for item, a in zip(q["items"], answers)]
     if q["subtask_idx"] is not None:  # TE-2.16c: the discover step that asked resumes from its notebook
         db.update("runs", {"id": run_id}, answers=qa, status="queued")

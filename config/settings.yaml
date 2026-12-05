@@ -39,6 +39,8 @@ thresholds:
   discover_view_chars: 40000  # TE-2.16a: how much of a discover step's earlier reads it sees in full each turn
   discover_max_turns: 80     # TE-2.16: turns a discover step may take (reads, calculations, proposals, staged rows)
   investigate_result_chars: 12000   # TE-2.16: the most of one read's result it is shown
+  run_memory_chars: 8000     # BK-9.5: how much of its run's memory a step agent sees up front (recall finds the rest)
+  run_memory_days: 30        # BK-9.6: how far back recall and the planner look in the agent's earlier runs
 
 retention_days: 30           # NF-2
 

@@ -22,7 +22,9 @@ class FakeLLM:
 
     def __init__(self):
         from bta.engine.planner import Triage
-        self.responses: dict = {"Triage": Triage()}  # TE-2.3d: by default nothing asked is findable
+        from bta.engine.self_answer import SelfAnswers
+        self.responses: dict = {"Triage": Triage(),  # TE-2.3d: by default nothing asked is findable
+                                "SelfAnswers": SelfAnswers()}  # TE-2.3e: nor answered by its sources
         self.calls: list[tuple[str, str]] = []
 
     async def ainvoke(self, messages, output_format=None, **kwargs):
