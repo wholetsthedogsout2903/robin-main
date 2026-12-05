@@ -85,6 +85,29 @@ def record_read(customer_id: str, site_id: str, run_id: str, url: str, query: st
     _save(customer_id, site_id, path, data, run_id)
 
 
+SITE_WIDE = "(whole site)"
+MAX_NOTES_PER_PAGE = 8
+
+
+def add_note(customer_id: str, site_id: str, url: str, note: str, run_id: str | None) -> None:
+    """BK-9.3: how a site works, as an agent noted it while working (the knowledge inbox), kept on the page it was
+    seen on (or the whole site) with the run that saw it. Data for planning, never a guardrail or a permission."""
+    path = path_of(url) or SITE_WIDE
+    data = _entry(customer_id, site_id, path)
+    text = scrub(note).strip()[:300]
+    kept = [n for n in data.get("notes", []) if n["note"].strip().lower() != text.lower()]
+    data["notes"] = (kept + [{"note": text, "run": run_id}])[-MAX_NOTES_PER_PAGE:]
+    _save(customer_id, site_id, path, data, run_id or "")
+
+
+def notes(customer_id: str, site_id: str) -> list[str]:
+    """What runs noted about the site (BK-9.3), with the page each is about."""
+    rows = db.query("SELECT path, data FROM site_map WHERE customer_id = ? AND site_id = ? ORDER BY seen_at DESC",
+                    customer_id, site_id)
+    return [f"{n['note']} ({'whole site' if r['path'] == SITE_WIDE else r['path']})"
+            for r in rows for n in json.loads(r["data"]).get("notes", [])][:30]
+
+
 def _absolute(page_url: str, href: str) -> str:
     if not href or href.startswith(("javascript:", "#")):
         return ""
@@ -108,6 +131,8 @@ def summary(customer_id: str, site_id: str) -> dict | None:
         for m in d.get("menu", []):
             menus.setdefault(m["label"], m["to"])
         page = {k: d[k] for k in ("title", "reached_by", "read_there") if d.get(k)}
+        if d.get("notes"):
+            page["notes"] = [n["note"] for n in d["notes"]]
         if page:
             pages.append({"page": r["path"], **page})
     return {"menus": [{"label": k, "to": v} for k, v in menus.items()][:80], "pages": pages[:MAX_PAGES_SHOWN],

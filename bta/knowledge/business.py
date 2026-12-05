@@ -603,14 +603,17 @@ def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict], feedback: dict[i
 
 
 def apply(cs_id: str, actor: str, keep: set[int] | None = None, edits: dict[int, dict] | None = None,
-          feedback: dict[int, str] | None = None) -> list[str]:
+          feedback: dict[int, str] | None = None, automatic: bool = False) -> list[str]:
     """BK-5.3 / BK-1.4: applies a change set as new record versions. Only the manager (or an admin) decides, and may
     leave items out (`keep`, by position), correct values (`edits`) or send items back with feedback first (BK-5.3a).
-    With nothing left to apply, the change set is "returned"."""
+    With nothing left to apply, the change set is "returned". `automatic` is the knowledge inbox applying what only
+    fills gaps, as the knowledge agent (BK-9.4); the manager can undo it like any change set."""
     cs = change_set(cs_id)
     if cs is None:
         raise BusinessError("change set not found")
-    if not can_decide(actor, cs["customer_id"]):
+    if automatic and not (actor in agents() and (cs["origin"] or {}).get("applied_automatically")):
+        raise BusinessError("only the knowledge inbox applies a change set automatically")
+    if not automatic and not can_decide(actor, cs["customer_id"]):
         raise BusinessError("only the agent's manager or an admin can apply a change set")
     if cs["status"] != "waiting_for_review":
         raise BusinessError(f"this change set is {cs['status'].replace('_', ' ')}")

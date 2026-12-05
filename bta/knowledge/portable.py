@@ -21,6 +21,7 @@ TABLES = {
     "knowledge": "SELECT * FROM knowledge ORDER BY id, version",
     "business_records": "SELECT * FROM business_records WHERE customer_id = ? ORDER BY id, version",
     "knowledge_proposals": "SELECT * FROM knowledge_proposals WHERE customer_id = ? ORDER BY created_at",
+    "knowledge_inbox": "SELECT * FROM knowledge_inbox WHERE customer_id = ? ORDER BY created_at",  # BK-9.1
     "change_sets": "SELECT * FROM change_sets WHERE customer_id = ? ORDER BY created_at",
     "files": "SELECT * FROM files WHERE customer_id = ? ORDER BY created_at",
 }

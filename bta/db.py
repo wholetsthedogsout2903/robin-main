@@ -109,6 +109,12 @@ CREATE TABLE IF NOT EXISTS agent_steps (
   url TEXT, title TEXT, seconds REAL, tokens INTEGER, screenshot_ref TEXT, data TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_steps_run ON agent_steps(run_id, id);
+CREATE TABLE IF NOT EXISTS knowledge_inbox (
+  id TEXT PRIMARY KEY, customer_id TEXT, agent_id TEXT, run_id TEXT, subtask_index INTEGER, kind TEXT, about TEXT,
+  fact TEXT, evidence TEXT, site_id TEXT, url TEXT, status TEXT, result TEXT, change_set_id TEXT, created_at REAL,
+  processed_at REAL
+);
+CREATE INDEX IF NOT EXISTS knowledge_inbox_status ON knowledge_inbox(customer_id, status);
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL
