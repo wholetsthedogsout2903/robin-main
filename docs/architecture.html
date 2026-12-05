@@ -376,7 +376,7 @@ flowchart TB
     <thead><tr><th></th><th>Coordinator</th><th>Subagent</th><th>Working session knowledge</th></tr></thead>
     <tbody>
       <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: find out one thing, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
-      <tr><td>Can do</td><td>Launch or stop a subagent, change the plan, confirm or supersede knowledge, ask the requester, send rows to review, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
+      <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, send rows to review, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
       <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, scope, budget) and the session knowledge</td><td></td></tr>
       <tr><td>Ends with</td><td>The answer, with sources, or a stop with why</td><td>A report: done, not done or blocked; findings with evidence; what's left</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
@@ -427,9 +427,11 @@ flowchart TB
   TURN["Coordinator turn · coordinator.md<br/>shown: objective, plan, new reports,<br/>session knowledge, business knowledge it asked for"]:::model
   MET(["Objective met?"]):::code
   OWN(["Can its own knowledge settle the next question?<br/>records, requester's knowledge, session knowledge"]):::code
-  LAUNCH["Launch subagents<br/>code checks each brief against the agent's scope"]:::code
+  HOLD(["Several subagents will work on the same site and login?"]):::code
+  SESS["Open a held session<br/>code signs in once, keeps it signed in"]:::code
+  LAUNCH["Launch subagents<br/>code checks each brief against the agent's scope;<br/>a brief may name a held session"]:::code
   WAIT["Wait for reports<br/>(several subagents may run at once)"]:::code
-  STOPSUB["Stop subagents no longer needed"]:::code
+  STOPSUB["Stop subagents no longer needed;<br/>close held sessions no planned work needs"]:::code
   PLAN["Change the plan, confirm or supersede knowledge<br/>each change logged with its reason"]:::code
   ASK["Ask the requester<br/>only what no source holds or could show"]:::stop
   REVIEW["Rows to review<br/>before any act subagent"]:::stop
@@ -440,7 +442,10 @@ flowchart TB
   MET -->|yes| FIN
   MET -->|no| OWN
   OWN -->|yes| PLAN
-  OWN -->|"no: a subagent could find out or act"| LAUNCH --> WAIT --> PLAN
+  OWN -->|"no: a subagent could find out or act"| HOLD
+  HOLD -->|yes| SESS --> LAUNCH
+  HOLD -->|no| LAUNCH
+  LAUNCH --> WAIT --> PLAN
   OWN -->|"only the requester knows"| ASK
   ASK -->|answers| PLAN
   PLAN --> STOPSUB --> TURN
@@ -564,6 +569,7 @@ flowchart LR
     T["Turns: what it was shown,<br/>what it decided and why, what it did"]
     PV["Plan versions<br/>each change and its reason"]
     KL["Session knowledge change log<br/>added, confirmed, superseded, by whom, from which report"]
+    HSL["Held browser sessions<br/>opened, closed, sign-ins, who used them"]
   end
   subgraph SA["Each subagent, under the turn that launched it"]
     BR["Brief, exactly as given<br/>text, facts handed over, scope, budget"]
@@ -588,7 +594,7 @@ flowchart LR
 
 <section id="sessions">
   <h2><span class="n">8</span>Browser sessions and sign-in</h2>
-  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. When several subagents will work on the same site with the same login, the coordinator keeps one <b>held session</b> open and signed in, and each subagent works in a tab of it instead of signing in on its own. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
   <h3>Signing in</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
@@ -628,6 +634,32 @@ flowchart TB
   RESULT -->|invalid| FAIL
   RESULT -->|challenge| BLOCK
 </pre></div>
+  <h3>Held sessions: one sign-in for many subagents</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  classDef code stroke-dasharray:5 4
+  classDef store stroke-dasharray:1 3
+
+  C["Coordinator: the plan has several subagents<br/>on DWSD with login A (the list, then each account)"]
+  OPEN["Code opens a held session<br/>DWSD · login A · signs in once (above)"]:::code
+  HS[("Held session<br/>DWSD, signed in as login A")]:::store
+  CHK["Before each hand-over: still signed in?<br/>sign in again if it expired"]:::code
+  S1["Subagent 1 · its own tab<br/>read the account list"]
+  S2["Subagent 2 · its own tab<br/>read account 1's latest bill"]
+  S3["Subagent 3 · its own tab<br/>read account 2's latest bill"]
+  CLOSE["Coordinator closes it when no planned work needs it;<br/>cookies written back to the agent's profile"]:::code
+
+  C --> OPEN --> HS
+  HS --> CHK
+  CHK --> S1
+  CHK --> S2
+  CHK --> S3
+  S1 -. "reports; the tab closes,<br/>the session stays" .-> C
+  S2 -.-> C
+  S3 -.-> C
+  C --> CLOSE
+</pre></div>
+  <p class="note">A subagent in a held session can't sign out, switch logins or close it, and losing its tab loses only its tab. A site used by one subagent gets no held session. Two logins on one site at the same time is an open question (section 12).</p>
   <h3>Losing the connection, and ending the run</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
@@ -651,6 +683,7 @@ flowchart LR
   <div class="tablewrap"><table>
     <thead><tr><th>Piece</th><th>Where</th><th>Rule</th></tr></thead>
     <tbody>
+      <tr><td>Held session</td><td>Opened by the coordinator for one site and login</td><td>One sign-in for every subagent working there; checked before each hand-over; closed when no planned work needs it, and when the run ends or waits</td></tr>
       <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every subagent on a site (LG-1.2). Subagents of one run share the agent's Chromium (how many at once is open, section 12)</td></tr>
       <tr><td>Logins</td><td>The agent's scope: its own, or another agent's (<code>logins_from</code>)</td><td>A borrowed login still gets the borrowing agent's own roles and scope (CR-1.1b); one login per subagent, named in its brief (CR-1.1a)</td></tr>
       <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
@@ -723,6 +756,7 @@ flowchart LR
       <tr><td class="mono">runs</td><td>Prompt, objective and test for done, status, answer, report, tokens</td><td>Coordinator</td><td>Run pages, CLI, metrics, robin-evals</td><td class="num">84</td></tr>
       <tr><td class="mono">coordinator_turns</td><td>Each turn: exactly what it was shown, its decision and reason, what it launched, stopped or changed</td><td>Coordinator</td><td>Run page (timeline)</td><td class="num">new</td></tr>
       <tr><td class="mono">plan_versions</td><td>The plan after each change: open questions and actions, status, the subagent on each, the reason for the change</td><td>Coordinator</td><td>Run page</td><td class="num">new</td></tr>
+      <tr><td class="mono">held_sessions</td><td>Each held browser session: site, login label (never the secret), opened and closed with reasons, sign-ins, the subagents that used it</td><td>Coordinator, sign-in</td><td>Run page</td><td class="num">new</td></tr>
       <tr><td class="mono">subagents</td><td>Each subagent: kind, the brief exactly as given (text, facts handed over, scope, budget), status, report, tokens, time, how it ended</td><td>Coordinator (launch, stop), the subagent (report)</td><td>Run page (cards), resume, review, robin-evals</td><td class="num">new</td></tr>
       <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging, robin-evals</td><td class="num">3,748</td></tr>
       <tr><td class="mono">subagent_steps</td><td>Each step of each subagent: what the model was shown, its thinking and decision, the action and result, the page, screenshot, seconds, tokens. Sign-in steps aren't kept</td><td>Subagents, as each step ends</td><td>Run page (a subagent's record), robin-evals</td><td class="num">new</td></tr>
@@ -777,6 +811,7 @@ flowchart LR
   <h3>In this design (doc 12)</h3>
   <div class="gaps">
     <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on one agent's profile: one tab each in a shared Chromium, or one at a time.</span></div>
+    <div class="gap"><span class="chip warn">two logins</span><span>Two logins on one site at the same time: one profile holds one site session, so a second login needs its own browser context, or the work runs one login after the other.</span></div>
     <div class="gap"><span class="chip warn">search</span><span>Web search for a find-out subagent: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
     <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
     <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>

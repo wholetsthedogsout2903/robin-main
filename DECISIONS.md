@@ -967,6 +967,11 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   compute); subagents add findings as "reported" and only the coordinator confirms; writes still go through review
   before any act subagent, one approved row each; an act subagent that loses the browser stops and the coordinator
   checks before retrying.
+- Held browser sessions (user, 2026-12-05): when a task needs several subagents poking around the same site, the
+  coordinator keeps one signed-in session open for that site and login, and subagents work in tabs of it instead of
+  each signing in (CO-6). Opening and closing a session is the coordinator's decision; code does the sign-in, so the
+  coordinator still does no work itself.
 - Open: parallel browser subagents on one profile; web search route; how much session knowledge a subagent sees;
   cost of many small calls; evals per subagent kind (doc 12).
+  Two logins on one site at once.
 

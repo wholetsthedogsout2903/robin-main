@@ -33,7 +33,7 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 ## Coordinator
 | ID | Requirement | Priority |
 |---|---|---|
-| CO-1.1 | Each run has one coordinator. It holds the **objective** (the requester's task, and the test for done it states when it starts), the **plan**, and the **working session knowledge**. It does no work: its only actions are launch a subagent, stop a subagent, change the plan, change the session knowledge, ask the requester, send rows to review, and finish or stop the run | Proposed |
+| CO-1.1 | Each run has one coordinator. It holds the **objective** (the requester's task, and the test for done it states when it starts), the **plan**, and the **working session knowledge**. It does no work: its only actions are launch a subagent, stop a subagent, open or close a browser session (CO-6), change the plan, change the session knowledge, ask the requester, send rows to review, and finish or stop the run | Proposed |
 | CO-1.2 | It works in turns. Each turn it reads what changed (new reports, new session knowledge), checks the session knowledge against the objective, and decides what next. It finishes when the objective is met, with each point's source, or stops with why it can't be | Proposed |
 | CO-1.3 | Only the coordinator reads the business's knowledge: records (doc 11), the requester's knowledge (doc 08), playbooks and rules. It settles what that knowledge answers itself before launching anyone, and checks every source it has before asking the requester (TE-2.3e) | Proposed |
 | CO-1.4 | The plan is a living list of open questions and actions, each with its status and the subagent working it. Every change is a new version with its reason | Proposed |
@@ -64,6 +64,15 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 | CO-4.1 | The coordinator assembles each write's rows from confirmed session knowledge. Rows go to review (TE-2.13, TE-2.16b) before any act subagent is launched; each act subagent gets one approved row, unchanged | Proposed |
 | CO-4.2 | If an act subagent loses the browser connection or ends unsure whether its write happened, it stops and reports; the coordinator checks the site with a find-out subagent before any retry, so nothing is written twice (TE-4) | Proposed |
 
+## Browser sessions the coordinator holds
+| ID | Requirement | Priority |
+|---|---|---|
+| CO-6.1 | When the plan shows several subagents will work on the same site with the same login (a list, then each item on it; several reads of one portal), the coordinator opens a **held session** for that site and login, and keeps it signed in while that work lasts. Code signs in once, the usual way (check first, sign in only if needed); subagents don't each sign in | Proposed |
+| CO-6.2 | A subagent's brief can name a held session. It then works in its own tab of that session, starting from the page the brief gives, or from where the session's last subagent left off when it continues that work. It can't sign out, switch logins or close the session | Proposed |
+| CO-6.3 | Before handing a held session to a subagent, code checks it's still signed in and signs in again if it has expired. A subagent that loses its tab loses only its tab: the session stays open for the next one | Proposed |
+| CO-6.4 | The coordinator closes a held session when no planned work needs it, and every held session closes when the run ends or waits; its cookies are written back to the agent's profile. A site used once gets no held session: its one subagent signs in as usual | Proposed |
+| CO-6.5 | Held sessions are logged: when each was opened and closed and why, each sign-in, and which subagents used it | Proposed |
+
 ## Seeing what happened
 | ID | Requirement | Priority |
 |---|---|---|
@@ -73,6 +82,8 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 
 ## Open questions
 - Several browser subagents at once on one agent's profile: one tab each in a shared Chromium, or one at a time.
+- Two logins on one site at the same time (CO-6): one profile holds one site session, so a second login needs its own
+  browser context, or the work runs one login after the other.
 - Web search: through the browser on a search site (in the agent's scope), or a search service (procurement).
 - How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.
 - Cost: many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.
