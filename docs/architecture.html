@@ -441,7 +441,7 @@ flowchart LR
 
 <section id="tables">
   <h2><span class="n">7</span>Database tables</h2>
-  <p>All 27 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
+  <p>All 28 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th><th style="text-align:right">Rows</th></tr></thead>
     <tbody>
@@ -451,6 +451,7 @@ flowchart LR
       <tr><td class="mono">change_sets</td><td>Proposed record changes as items, status, origin run</td><td>Runs, answers, imports, onboarding, Knowledge Keeper</td><td>Manager (CLI, web)</td><td class="num">16</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Steps that read records' facts</td><td>Change set drafting</td><td class="num">1</td></tr>
       <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Any agent (remember)</td><td>Knowledge Keeper (daily), Business knowledge page</td><td class="num">0 (new)</td></tr>
+      <tr><td class="mono">run_memory</td><td>What each run learned as it went: step outputs, readings, files, answers, notes, consults</td><td>Code, at every step (BK-9.5)</td><td>Every step agent (digest, recall), the planner (earlier runs), the question check</td><td class="num">0 (new)</td></tr>
       <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, planner, discover</td><td class="num">30</td></tr>
       <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4 (2 active)</td></tr>
       <tr class="group"><td colspan="5">Runs</td></tr>

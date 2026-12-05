@@ -28,6 +28,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Lists the manager has go in by upload | Built | 10 FS-1.1 | |
 | Inviting people, Google sign-in | Built | 06 | First-wins sign-up (cited as NF-1d in code) isn't in doc 06 yet |
 | Agents share knowledge both ways; policy hooks; step agents | Built (prototype) | 11 BK-9, 05 GA-3.9 and GA-1.12, 01 | 2026-12-04 |
+| The run's memory; its own sources before asking | Built | 11 BK-9.5, BK-9.6; 02 TE-2.3e | 2026-12-05 |
 | Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
 | Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
 | A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
@@ -911,4 +912,22 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   its own; only the answer comes back) and has no tools, so it can't act or consult further. No role lists anyone
   yet: turning it on (e.g. the Maintenance role consulting the Ops Assistant about leases) is a role change for the
   user to decide.
+
+## The run's memory; its own sources before asking (2026-12-05)
+- Why: the knowledge inbox moved knowledge between runs only once a day, and steps passed rows only through the input
+  link the planner set. A full eval run (2a0f42ba) showed the cost: a discover step asked for the bill amount the
+  step before it had just read and verified, because the planner linked the steps only in words; and most failing
+  cases stopped at planning on questions the platform's own records, files or login labels answer.
+- The run's memory (BK-9.5) is a table written by code at each place a run learns something, not by the model
+  choosing to note it. Every step agent gets a digest up front (capped by `run_memory_chars`; newest readings are cut
+  first) and a `recall` action. The digest is data in the prompt; it never becomes a write's input, so review before
+  writing (TE-2.16b) still gates every write. A discover step's staged numbers may come from it (they were read).
+- Recall (BK-9.6) is plain word overlap, like lookups: no embeddings, no new dependency. Earlier runs are the same
+  agent's only, within `run_memory_days` (30, as retention).
+- The question check (TE-2.3e) runs once per planning and before each discover step's round. Its model call may only
+  cite labelled facts; code drops any answer citing a label it wasn't given, so a made-up answer is never used. Found
+  answers are added to the run's answers marked with their source, and the planner sees them as found by the agent,
+  not said by the requester. A wrong answer from a loosely matching fact is the risk; writes still wait for review.
+- Not in write prompts: the form agent's edit and remove prompts don't get the memory, so a write sets only the
+  values its row gives.
 
