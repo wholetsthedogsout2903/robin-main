@@ -70,7 +70,10 @@ Don't start UI work until the Phase 2 eval results beat the baseline.
     concepts. Tests use a neutral test pack.
 - Every model prompt is a file in `bta/prompts/` (one per prompt, listed in its README), never a string in the code.
   Examples in a prompt are neutral, like the code.
-- Reference requirement IDs (e.g., `TE-4.3`) in code comments and test names.
+- **Prompts and comments are self-contained** (2026-12-05): no requirement IDs or other references a reader would
+  have to look up (`BK-9.5`, `TE-2.3e`, "see doc 11"). Say what the rule is in plain words instead. This covers
+  every prompt in `bta/prompts/` and every code comment and docstring.
+- Requirement IDs (e.g., `TE-4.3`) go in test names only, for traceability; never in comments or prompts (above).
 - Each P0 requirement gets at least one test. Each eval case in EV-1 and EV-2 to EV-2f is runnable from the CLI.
 - A new workflow ships with its evals (EV-7a), and a problem found in a live run gets an eval with its fix (EV-7b).
   A rule for one subtask kind or service goes in that kind's detailer prompt or the service profile, never in the
