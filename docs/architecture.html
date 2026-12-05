@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid).
+  Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid) and zoom (svg-pan-zoom).
   Update it in the same change as anything it describes: agents and roles, stores and tables, the run flow,
   knowledge paths, evals. Refresh the row counts in section 8 with:
     for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
@@ -110,6 +110,17 @@ tr.group td { background: var(--bg); font-weight: 600; font-size: 12.5px; }
 body { margin: 0; }
 .layer code, .kv dd code { overflow-wrap: anywhere; }
 .diagram pre.mermaid:not([data-processed]) { color: var(--muted); font-family: var(--font-mono); font-size: 12px; white-space: pre; }
+/* Zoomable diagrams: drag to pan; pinch, or ⌘/Ctrl + scroll, to zoom; buttons for the rest. */
+.diagram.zoomable { position: relative; overflow: hidden; padding: 0; }
+.diagram.zoomable pre.mermaid { min-width: 0; height: 100%; }
+.diagram.zoomable svg { width: 100% !important; height: 100% !important; max-width: none !important; cursor: grab; display: block; }
+.diagram.zoomable svg:active { cursor: grabbing; }
+.zoombar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 2; }
+.zoombar button { font: 600 13px/1 var(--font-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; min-width: 32px; height: 32px; padding: 0 8px; cursor: pointer; }
+.zoombar button:hover { border-color: var(--accent); color: var(--accent); }
+.zoomhint { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.diagram.zoomable:fullscreen { background: var(--bg); border-radius: 0; }
 </style>
 </head>
 <body>
@@ -634,16 +645,70 @@ flowchart LR
 </section>
 </div>
 
-<!-- Draws every <pre class="mermaid"> block, in the page's light or dark colors. Pinned version. -->
+<!-- Draws every <pre class="mermaid"> block, in the page's light or dark colors, then makes each one zoomable.
+     Pinned versions. -->
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
 <script>
-  (function () {
+  (async function () {
     var forced = document.documentElement.getAttribute("data-theme");
     var dark = forced ? forced === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
     mermaid.initialize({
-      startOnLoad: true, securityLevel: "strict", theme: dark ? "dark" : "default",
+      startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default",
       themeVariables: { fontFamily: "IBM Plex Sans, system-ui, sans-serif", fontSize: "14px" },
       flowchart: { htmlLabels: true, useMaxWidth: true }, sequence: { useMaxWidth: true }
+    });
+    await mermaid.run({ querySelector: "pre.mermaid" });
+    if (!window.svgPanZoom) return;  // the diagrams still show, just not zoomable
+
+    document.querySelectorAll(".diagram").forEach(function (box) {
+      var svg = box.querySelector("svg");
+      if (!svg) return;
+      var vb = svg.viewBox && svg.viewBox.baseVal;
+      var ratio = vb && vb.width ? vb.height / vb.width : 0.6;
+      var width = box.clientWidth;
+      var tall = Math.round(Math.min(Math.max(width * ratio, 320), window.innerHeight * 0.8));
+      box.classList.add("zoomable");
+      box.style.height = tall + "px";
+      svg.removeAttribute("height");
+      svg.style.maxWidth = "none";
+
+      var pz = svgPanZoom(svg, { zoomEnabled: true, mouseWheelZoomEnabled: false, dblClickZoomEnabled: true,
+                                 controlIconsEnabled: false, fit: true, center: true, minZoom: 0.3, maxZoom: 20,
+                                 zoomScaleSensitivity: 0.3 });
+      var bar = document.createElement("div");
+      bar.className = "zoombar";
+      [["+", "Zoom in", function () { pz.zoomIn(); }],
+       ["−", "Zoom out", function () { pz.zoomOut(); }],
+       ["Fit", "Fit to the box", function () { pz.resize(); pz.fit(); pz.center(); }],
+       ["⛶", "Full screen", function () {
+          if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen();
+       }]].forEach(function (b) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.textContent = b[0]; btn.title = b[1]; btn.setAttribute("aria-label", b[1]);
+        btn.addEventListener("click", b[2]);
+        bar.appendChild(btn);
+      });
+      box.appendChild(bar);
+      var hint = document.createElement("div");
+      hint.className = "zoomhint";
+      hint.textContent = "Drag to move · pinch or ⌘/Ctrl + scroll to zoom · double-click to zoom in";
+      box.appendChild(hint);
+
+      // Pinch on a trackpad arrives as a wheel event with ctrlKey; a plain scroll keeps scrolling the page.
+      box.addEventListener("wheel", function (e) {
+        if (!(e.ctrlKey || e.metaKey || document.fullscreenElement === box)) return;
+        e.preventDefault();
+        var r = svg.getBoundingClientRect();
+        var factor = Math.exp(-e.deltaY * (e.ctrlKey && !e.metaKey ? 0.01 : 0.002));
+        pz.zoomAtPointBy(factor, { x: e.clientX - r.left, y: e.clientY - r.top });
+      }, { passive: false });
+
+      box.addEventListener("fullscreenchange", function () {
+        box.style.height = document.fullscreenElement === box ? "100vh" : tall + "px";
+        setTimeout(function () { pz.resize(); pz.fit(); pz.center(); }, 50);
+      });
+      window.addEventListener("resize", function () { pz.resize(); pz.fit(); pz.center(); });
     });
   })();
 </script>
