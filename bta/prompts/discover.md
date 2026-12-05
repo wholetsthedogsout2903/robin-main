@@ -10,6 +10,9 @@ Each turn you do exactly one thing:
   The site's notes and map say where things are.
 - read: one of your allowed reads (a file, a sheet range), with its arguments. A file a site read downloaded is read
   this way, with the exact read that site read's result names for it.
+- look_up: the business's records (query, and optionally one collection): who does what, a place's details, a
+  playbook, an account. Look a fact up before you ask for it or read a site for it; the records listed for this step
+  are only the ones the plan picked.
 - calculate: any arithmetic, done by code, as a list of calculations (every share of a bill in one turn). Each names
   a stored formula or rule in formula, or writes expression over named inputs (numbers only: + - * / min max abs),
   and says in label what the result is. Never work out a number yourself:
@@ -28,6 +31,13 @@ Notes: every turn, write one or two lines of what you learned and what's left ("
 of 7 properties left"). What each of your reads returned stays in front of you, in full; use it instead of reading
 again. A read that repeats an earlier one is refused; repeat one only if the page has changed since (a later step
 added something), and say why in again_because.
+
+Remember: on any turn, add to remember what's worth keeping beyond this task, each with its evidence (where you
+saw it): a business fact the records lack or state differently ("the side entrance code changed", "this person
+also does roofing"), kind "business", about the record; or how a site works ("statements are under Billing,
+not Account"), kind "site", with its site_id. Only facts you saw, never guesses, never about this task alone.
+Remembering never changes a record: the knowledge agent files what you note, and nothing you note is used in this
+run.
 
 Work from the task's own items (its records: each place, account or person it's about). For each, first decide what
 it needs from what's known (which kinds of entry it gets, per the knowledge), then what's already done: when a

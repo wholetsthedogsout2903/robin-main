@@ -28,6 +28,7 @@ from bta.knowledge import business, onboarding
 from bta.accounts import sites as sites_store
 from bta.accounts import credentials, people
 from bta.tools import files
+from bta.knowledge import inbox
 from bta.knowledge import user as knowledge
 from bta.engine import brief, llm
 from bta.safety.sensitive import scrub
@@ -47,7 +48,9 @@ async def lifespan(app: FastAPI):
     orchestrator.recover_interrupted()  # NF-3
     questions.expire()  # TE-2.3a
     review.expire()  # TE-2.13
+    daily = asyncio.create_task(inbox.run_daily())  # BK-9.3
     yield
+    daily.cancel()
 
 
 app = FastAPI(title="Browser Task Agent", lifespan=lifespan)
@@ -755,8 +758,24 @@ def business_page(request: Request, message: str = ""):
                     it[side] = {k: business.mask(v) if fields.get(k) and fields[k].type == "account_number" else v
                                 for k, v in it[side].items()}
     return render(request, "business.html", user, records=shown, change_sets=sets, message=message,
-                  proposals=business.proposals(agent.customer_id),
+                  proposals=business.proposals(agent.customer_id), inbox=inbox.notes(agent.customer_id, limit=50),
+                  inbox_last=inbox.last_processed(agent.customer_id),
                   can_decide=business.can_decide(user.id, agent.customer_id))
+
+
+@app.post("/knowledge/business/inbox")
+async def file_inbox(request: Request):
+    """BK-9.3: the manager files the knowledge inbox now instead of waiting for the daily pass."""
+    user = require(request)
+    agent, _ = agent_and_role()
+    if not business.can_decide(user.id, agent.customer_id):
+        raise HTTPException(status_code=403)
+    out = await inbox.process(agent.customer_id)
+    msg = (f"Filed {out['notes']} note(s): {out['site']} to the site map"
+           + (f", gaps filled in change set {out['applied']}" if out["applied"] else "")
+           + (f", change set {out['waiting']} waits for review" if out["waiting"] else "")
+           + f", {out['skipped']} skipped. done")
+    return RedirectResponse(f"/knowledge/business?message={quote(msg)}", status_code=303)
 
 
 @app.post("/knowledge/business/file")

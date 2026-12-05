@@ -25,6 +25,17 @@ change sets; the knowledge agent drafts them and runs propose corrections. Accou
 {% elif can_decide and cs.status == 'applied' %}<form method="post" action="/knowledge/changes/{{ cs.id }}/undo"><button>Undo</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</table>
 
+<h2>Knowledge inbox</h2>
+<p class="muted">What agents noted while they worked. The knowledge agent files it once a day{% if inbox_last %} (last
+{{ inbox_last|dt }}){% endif %}: what only fills a gap (a new record, an empty field) is applied and can be undone above;
+anything that would change or retire what a record says waits for your review. Site notes go to the site map.</p>
+{% if can_decide %}<form method="post" action="/knowledge/business/inbox"><button>File the inbox now</button></form>{% endif %}
+<table><tr><th>Noted</th><th>About</th><th>What was learned</th><th>Evidence</th><th>Status</th></tr>
+{% for n in inbox %}<tr><td>{{ n.created_at|dt }}<br><span class="muted">{{ n.agent_id }}{% if n.run_id %} · <a href="/runs/{{ n.run_id }}">run</a>{% endif %}</span></td>
+<td>{{ n.kind }}{% if n.site_id %} ({{ n.site_id }}){% endif %}<br>{{ n.about }}</td><td>{{ n.fact }}</td><td class="muted">{{ n.evidence }}</td>
+<td>{{ n.status }}{% if n.result %}<br><span class="muted">{{ n.result }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing noted yet.</td></tr>{% endfor %}</table>
+
 <h2>Open proposals from runs</h2>
 <table><tr><th>Collection</th><th>What was seen</th><th>Where</th><th>Run</th></tr>
 {% for p in proposals %}<tr><td>{{ p.collection }}</td><td>{{ p.field }}: {{ p.observed_value }}</td><td>{{ p.seen_at }}</td>

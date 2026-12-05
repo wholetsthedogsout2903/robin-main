@@ -11,7 +11,7 @@ from browser_use.agent.views import ActionResult
 from browser_use.tools.service import Tools
 from pydantic import BaseModel, create_model
 
-from bta.engine import llm
+from bta.engine import learning, llm
 from bta.accounts import verification
 from bta.config import SiteProfile, settings
 from bta import db
@@ -175,11 +175,45 @@ def _describe(name: str, params: dict, text: str) -> str:
     return name.replace("_", " ").capitalize()
 
 
+class LookUp(BaseModel):
+    query: str
+    collection: str = ""
+
+
+class Remember(BaseModel):
+    fact: str
+    evidence: str
+    about: str = ""
+    kind: str = "business"
+
+
+# BK-9: knowledge actions. They never touch the browser, so they aren't classified as page actions.
+KNOWLEDGE_ACTIONS = {"look_up", "remember"}
+
+
 class GuardedTools(Tools):
     def __init__(self, guard: Guard, **kwargs):
         notes = NOTE_ACTIONS if guard.read_only else []
         super().__init__(exclude_actions=[a for a in EXCLUDED_ACTIONS if a not in notes], **kwargs)
         self.guard = guard
+
+        @self.registry.action("Look up the business's records (who does what, a place's details, a playbook, an "
+                              "account) by a few words; optionally name one collection. Use it before asking for "
+                              "a fact or searching a site for it.", param_model=LookUp)
+        async def look_up(params: LookUp):  # BK-9.2
+            return ActionResult(extracted_content=learning.look_up(guard.ctx, guard.idx, params.query,
+                                                                   params.collection))
+
+        @self.registry.action("Remember something worth keeping beyond this task, with its evidence (where you saw "
+                              "it): kind 'business' for a fact about a record the records lack or state "
+                              "differently, kind 'site' for how this site works. Never a guess, never a secret. It "
+                              "doesn't change any record or this task.", param_model=Remember)
+        async def remember(params: Remember):  # BK-9.1
+            url = await guard.ctx.runtime.url() if guard.ctx.runtime else ""
+            kind = params.kind if params.kind in ("business", "site") else "business"
+            return ActionResult(extracted_content=learning.note(
+                guard.ctx, guard.idx, kind, params.fact, params.about, params.evidence,
+                guard.site.id if kind == "site" else "", url))
 
     async def act(self, action, browser_session, *args, **kwargs) -> ActionResult:
         g = self.guard
@@ -189,6 +223,8 @@ class GuardedTools(Tools):
         name, params = items[0]
         if await g.should_stop():
             return ActionResult(error="The run is stopping.")
+        if name in KNOWLEDGE_ACTIONS:  # BK-9: records and the inbox, not the browser; code checks both
+            return await super().act(action, browser_session, *args, **kwargs)
         if name in NOTE_ACTIONS and g.read_only:  # GA-3.5a: scratch notes, not the browser
             result = await super().act(action, browser_session, *args, **kwargs)
             g.ctx.emit(g.idx, "action", scrub(_describe(name, params, "")))

@@ -115,3 +115,89 @@ def test_BK_9_4_only_the_inbox_applies_automatically():
         business.apply(cs_id, "knowledge-1", automatic=True)
     with pytest.raises(business.BusinessError, match="manager"):
         business.apply(cs_id, "knowledge-1")
+
+
+# --- agents use both verbs while they work (BK-9.1, BK-9.2) --------------------------------------------------------
+
+def _discover_ctx():
+    from tests.test_discover import _ctx, _new_run
+    run_id = _new_run()
+    return run_id, _ctx(run_id)
+
+
+async def test_BK_9_2_BK_9_1_a_discover_step_looks_records_up_and_notes_what_it_learns(fake_llm):
+    from bta.engine.orchestrator import Turn, _discover
+    from tests.test_discover import _step
+    seed(change("add", "place", name="Alpha", address="1 Opaque Rd"))
+    run_id, ctx = _discover_ctx()
+    fake_llm.responses["Turn"] = [
+        Turn(action="look_up", query="alpha", notes="checking the records first",
+             remember=[{"fact": "Alpha has a side gate", "about": "Alpha", "evidence": "file row 3"},
+                       {"fact": "no evidence given", "about": "Alpha", "evidence": ""}]),
+        Turn(action="look_up", query=""),
+        Turn(action="finish", answer="done")]
+    await _discover(ctx, None, 0, _step(output_fields=[{"name": "finding", "type": "string"},
+                                                       {"name": "source", "type": "string", "optional": True}]),
+                    [], [], {"rows": {}})
+    sent = [t for k, t in fake_llm.calls if k == "Turn"]
+    assert "1 Opaque Rd" in sent[1] and "you noted 2 thing(s)" in sent[1] and "Not noted: say where" in sent[1]
+    assert "say what to look up" in sent[2]
+    assert ctx.flags["lookups"][0]["name"] == "Alpha" and ctx.flags["lookups"][0]["version"] == 1
+    [n] = inbox.run_notes(run_id)
+    assert n["fact"] == "Alpha has a side gate" and n["status"] == "new" and ctx.flags["notes"] == [n["id"]]
+    assert [r["fields"].get("facts") for r in business.latest(CUSTOMER, ["place"])] == [None]  # nothing changed
+
+
+def test_BK_9_2_BK_9_1_the_browser_agent_has_look_up_and_remember_and_neither_touches_the_page():
+    from types import SimpleNamespace
+
+    from bta.browser.executor import KNOWLEDGE_ACTIONS, GuardedTools, LookUp, Remember
+    seed(change("add", "place", name="Alpha", address="1 Opaque Rd"))
+    run_id, ctx = _discover_ctx()
+    ctx.runtime = None
+    guard = SimpleNamespace(ctx=ctx, idx=0, site=SimpleNamespace(id="ledger"), read_only=False)
+    tools = GuardedTools(guard)
+    actions = tools.registry.registry.actions
+    assert KNOWLEDGE_ACTIONS <= set(actions)
+    found = asyncio.run(actions["look_up"].function(params=LookUp(query="alpha")))
+    assert "1 Opaque Rd" in found.extracted_content
+    noted = asyncio.run(actions["remember"].function(params=Remember(
+        fact="lists open from the second tab", evidence="the items page", kind="site")))
+    assert "Noted" in noted.extracted_content
+    [n] = inbox.run_notes(run_id)
+    assert n["kind"] == "site" and n["site_id"] == "ledger"
+
+
+def test_BK_9_the_report_names_records_looked_up_and_notes_made():
+    from bta.engine import report
+    run_id, ctx = _discover_ctx()
+    db.update("runs", {"id": run_id}, status="completed",
+              flags={"lookups": [{"id": "x", "version": 2, "name": "Alpha", "collection": "place"}]})
+    inbox.push(CUSTOMER, "agent-1", run_id, 0, "business", "Alpha has a side gate", "Alpha", "page")
+    text = report.as_text(report.build(run_id))
+    assert "Records looked up: Alpha v2" in text and "Noted for the knowledge inbox (business): Alpha" in text
+
+
+def test_BK_9_3_the_manager_files_the_inbox_from_the_page(fake_llm):
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    from tests.test_security import login
+    note("there's a place called Delta", "Delta")
+    fake_llm.responses["InboxMapping"] = inbox.InboxMapping(changes=[inbox.NoteChange(
+        notes=[1], op="add", collection="place", fields=[inbox.FieldValue(name="name", value="Delta")])])
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        assert c.post("/knowledge/business/inbox").status_code == 403
+        login(c, "mgr", "dev-mgr")
+        assert "there&#39;s a place called Delta" in c.get("/knowledge/business").text
+        r = c.post("/knowledge/business/inbox", follow_redirects=False)
+        assert r.status_code == 303 and "gaps+filled" in r.headers["location"].replace("%20", "+")
+    assert [r["fields"]["name"] for r in business.latest(CUSTOMER, ["place"])] == ["Delta"]
+
+
+def test_BK_9_3_the_kill_switch_stops_filing_business_notes(fake_llm):
+    note("there's a place called Delta", "Delta")
+    db.set_killed("knowledge-1", True, "mgr")
+    out = asyncio.run(inbox.process(CUSTOMER))
+    assert out["applied"] is None and inbox.notes(CUSTOMER)[0]["status"] == "new"

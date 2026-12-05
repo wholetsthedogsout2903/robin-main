@@ -2,6 +2,7 @@
 irreversible actions were taken."""
 
 from bta import db
+from bta.knowledge import inbox
 
 REASON_TEXT = {
     "review_rejected": "The review was rejected",
@@ -80,6 +81,9 @@ def build(run_id: str) -> dict:
         "questions": [{"question": q["text"], "answer": a} for row in db.query(
             "SELECT * FROM questions WHERE run_id = ? ORDER BY round", run_id)
             for q, a in zip(row["items"], row["answers"] or [None] * len(row["items"]))],  # TE-2.3b
+        "records_looked_up": flags.get("lookups", []),  # BK-9.2 / BK-2.6
+        "notes": [{"kind": n["kind"], "about": n["about"], "fact": n["fact"]}
+                  for n in inbox.run_notes(run_id)],  # BK-9.1
         "change_sets": flags.get("change_sets", []),
         "proposals": flags.get("proposals", []),
         "texts": flags.get("texts", []),  # SM-1.6
@@ -121,6 +125,10 @@ def as_text(rep: dict) -> str:
     if rep.get("records_used"):
         lines.append("Records used: " + ", ".join(f"{r['name']} v{r['version']} (subtask {r['subtask']})"
                                                   for r in rep["records_used"]))
+    if rep.get("records_looked_up"):
+        lines.append("Records looked up: " + ", ".join(f"{r['name']} v{r['version']}" for r in rep["records_looked_up"]))
+    for n in rep.get("notes", []):
+        lines.append(f"Noted for the knowledge inbox ({n['kind']}): {n['about']}: {n['fact']}")
     for q in rep.get("questions", []):
         lines.append(f"Asked: {q['question']} — answer: {q['answer'] if q['answer'] is not None else '(none yet)'}")
     for cs in rep.get("change_sets", []):

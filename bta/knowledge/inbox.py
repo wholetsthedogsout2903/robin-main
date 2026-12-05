@@ -259,6 +259,20 @@ def _draft_group(customer_id: str, pairs: list[tuple[business.Change, list[str]]
     return cs_id, left_out
 
 
+async def run_daily(sleep_seconds: int = 3600) -> None:
+    """BK-9.3: inside the one server process (no worker), checks every hour whether a customer's inbox is due."""
+    import asyncio
+    while True:
+        await asyncio.sleep(min(sleep_seconds, 300))  # not during start-up
+        for customer_id in sorted({a.customer_id for a, _ in agents().values()}):
+            try:
+                if due(customer_id):
+                    await process(customer_id)
+            except Exception as e:  # processing never takes the server down; the notes stay open for next time
+                print(f"knowledge inbox: {type(e).__name__}: {scrub(str(e))[:300]}")
+        await asyncio.sleep(max(0, sleep_seconds - 300))
+
+
 async def process(customer_id: str) -> dict:
     """BK-9.3: works through the open notes once. Site notes go to the site map (SP-1.8). Business notes are
     mapped to changes by a model; code checks them; gap-filling changes are applied automatically as the knowledge
@@ -275,6 +289,8 @@ async def process(customer_id: str) -> dict:
     business_notes = [n for n in open_notes if n["kind"] == "business"]
     agent, role = keeper()
     if not business_notes:
+        return out
+    if agent is not None and db.is_killed(agent.id):  # GA-4: the kill switch stops the knowledge agent here too
         return out
     if agent is None:
         _mark([n["id"] for n in business_notes], "skipped", "no agent keeps the business records")
