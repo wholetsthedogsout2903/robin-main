@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid) and zoom (svg-pan-zoom).
-  Update it in the same change as anything it describes: agents and roles, stores and tables, the run flow,
+  It shows the latest brainstormed architecture, which may be ahead of the code. Update it with each design change: agents and roles, stores and tables, the run flow,
   knowledge paths, evals. Refresh the row counts in section 8 with:
     for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
       echo "$t $(sqlite3 data/bta.sqlite3 "select count(*) from $t")"; done
@@ -129,7 +129,7 @@ body { margin: 0; }
 <header>
   <div class="eyebrow">robin-main · browser task agent · as of 2026-12-05</div>
   <h1>How the agents, knowledge and data fit together</h1>
-  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ only by their role in config. Knowledge comes from four places with four different update paths, and a run pins the versions it uses when it plans.</p>
+  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ by the roles they hold and their scope. Knowledge comes from four places with four different update paths, and a run pins the versions it uses when it plans.</p>
   <div class="legend">
     <span class="chip cfg">YAML in git</span><span class="chip sql">SQLite · data/bta.sqlite3</span>
     <span class="chip disk">files on disk · data/</span><span class="chip ext">outside service</span>
@@ -144,7 +144,7 @@ body { margin: 0; }
 
 <section id="big-picture">
   <h2><span class="n">1</span>Big picture</h2>
-  <p>People reach the engine through the web UI or the CLI. The engine plans with a model, then executes subtasks through three capabilities: a browser, tools (services), and channels. Everything it decides is checked against the role in config, and everything it does is written to SQLite.</p>
+  <p>People reach the engine through the web UI or the CLI. The engine plans with a model, then executes subtasks through three executors: a browser, tools (services), and channels. Everything it decides is checked against the agent's effective permissions (its roles and scope), and everything it does is written to SQLite.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   subgraph People
@@ -167,7 +167,7 @@ flowchart LR
   end
   INBOX[("Knowledge inbox · BK-9<br/>notes from any agent, filed daily")]
   MEMO[("Run memory · BK-9.5<br/>what each run learned, kept by code as it goes")]
-  subgraph Caps["Capabilities"]
+  subgraph Caps["Executors"]
     BR["Browser · Browser Use + Chromium<br/>Guard, sign-in, site map"]
     TL["Tools · services<br/>csv, pdf, sheets, drive, gmail, texts, classify, business_knowledge"]
     CH["Channels · email inbox"]
@@ -177,7 +177,7 @@ flowchart LR
     GOOG["Google / DocuSign / Twilio APIs"]
     LLM["Gemini on Vertex AI<br/>planner: 3.1 Pro · executor: 3.5 Flash"]
   end
-  CFG[("config/*.yaml<br/>roles, sites, services, pack, settings")]
+  CFG[("config/*.yaml<br/>agents, roles, sites, services, pack, settings")]
   DB[("SQLite<br/>data/bta.sqlite3")]
   DISK[("data/<br/>files, screenshots, browser profiles, secrets")]
   EV["robin-evals · separate repo<br/>case runs, suite runs, dashboard :8010"]
@@ -218,92 +218,84 @@ flowchart LR
 
 <section id="agents">
   <h2><span class="n">2</span>Agents and roles</h2>
-  <p>As built, an agent is a config entry (<code>config/agent.yaml</code>) with one role of its own (a proposed separation follows below). The role decides which sites and services it may use, which action types are allowed, which business-knowledge collections it can read, and its limits. Code enforces all of it: a plan that steps outside the role fails validation, and a browser action outside it is refused by the Guard.</p>
+  <p>A <b>role</b> is a general, reusable kind of work: it grants action types on a kind of target (web pages, texts, email, documents, business records) and names no site, person or business. An <b>agent</b> is a worker: a job, a manager, the roles it holds, and its own <b>scope</b>, meaning which sites and services it may use, narrowed per target, which record collections it reads, and who it may contact. Agents and roles are config (<code>config/agent.yaml</code>); a new agent is a config entry. What an agent can use (the browser, tools, channels) follows from its roles; there's no separate capability setting.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Role</th><th>Grants</th><th>Runs through</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">web-reader</td><td>read pages and extract from them</td><td>Browser</td></tr>
+      <tr><td class="mono">web-editor</td><td>edit and submit on web pages, including drafts</td><td>Browser</td></tr>
+      <tr><td class="mono">web-remover</td><td>delete on web pages</td><td>Browser</td></tr>
+      <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts), channels</td></tr>
+      <tr><td class="mono">email-drafter</td><td>read email and draft replies, never send</td><td>Tools (gmail)</td></tr>
+      <tr><td class="mono">document-handler</td><td>read and fill documents and sheets, files, send for signature</td><td>Tools (pdf, csv, sheets, drive, docusign, classify)</td></tr>
+      <tr><td class="mono">records-reader</td><td>read the business's records</td><td>Lookups, planner index</td></tr>
+      <tr><td class="mono">records-keeper</td><td>draft change sets to records, apply a manager's stated facts</td><td>Tools (business_knowledge)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Pay, publish, change settings and sign are granted by no role (GA-1.3, GA-1.2a). A coordinator role that delegates to other agents is P1.</p>
+
   <div class="agents">
     <article class="agent">
-      <div class="who"><h3>Ops Assistant</h3><span class="id">agent-1 · role ops-basic · default</span></div>
+      <div class="who"><h3>Ops Assistant</h3><span class="id">agent-1 · default</span></div>
       <dl class="kv">
-        <dt>Capabilities</dt><dd class="tags"><span class="tag">browser</span><span class="tag">channels</span><span class="tag">tools</span></dd>
-        <dt>Sites</dt><dd class="tags"><span class="tag">apartments</span><span class="tag">dte</span><span class="tag">dwsd</span><span class="tag">bsaonline</span><span class="tag">stessa</span><span class="tag">ledger</span><span class="tag">billing</span><span class="tag">+ admin-added (read-only)</span></dd>
-        <dt>Services</dt><dd class="tags"><span class="tag">csv</span><span class="tag">pdf</span><span class="tag">google_sheets</span><span class="tag">google_drive</span><span class="tag">gmail</span><span class="tag">texts</span><span class="tag">classify</span><span class="tag">docusign</span></dd>
-        <dt>Actions</dt><dd class="tags"><span class="tag yes">read</span><span class="tag yes">create_draft</span><span class="tag yes">edit</span><span class="tag yes">submit</span><span class="tag yes">delete (Stessa only)</span><span class="tag no">send</span><span class="tag no">pay</span><span class="tag no">publish</span><span class="tag no">change_settings</span></dd>
-        <dt>Per site</dt><dd>DTE, DWSD, BS&amp;A: read only. Apartments.com: one-time bills on leases only (named controls).</dd>
-        <dt>Reads</dt><dd class="tags"><span class="tag">property</span><span class="tag">unit</span><span class="tag">contact</span><span class="tag">lease</span><span class="tag">utility_account</span><span class="tag">charge_format</span><span class="tag">playbook</span><span class="tag">rule</span><span class="tag">label_rule</span><span class="tag">inspection</span><span class="tag">note</span><span class="tag">system</span></dd>
-        <dt>Writes knowledge</dt><dd>Never directly. It proposes records into change sets for the manager.</dd>
-        <dt>Limits</dt><dd class="mono">1M tokens · 50 irreversible · 20 per batch · 5 subtasks</dd>
+        <dt>Job</dt><dd>Utility bills, lease billing, bookkeeping, documents.</dd>
+        <dt>Manager</dt><dd class="mono">mgr</dd>
+        <dt>Roles</dt><dd class="tags"><span class="tag">web-reader</span><span class="tag">web-editor</span><span class="tag">web-remover</span><span class="tag">document-handler</span><span class="tag">email-drafter</span><span class="tag">text-communicator</span><span class="tag">records-reader</span></dd>
+        <dt>Sites</dt><dd>Apartments.com: one-time bills on leases only (named controls). DTE, DWSD, BS&amp;A: read only. Stessa: labels and Trash, no submit. Ledger, billing: no delete. Admin-added sites: read only.</dd>
+        <dt>Services</dt><dd class="tags"><span class="tag">csv</span><span class="tag">pdf</span><span class="tag">google_sheets</span><span class="tag">google_drive</span><span class="tag">gmail</span><span class="tag">docusign</span><span class="tag">classify</span><span class="tag">texts (drafts only)</span></dd>
+        <dt>Records</dt><dd>All twelve collections.</dd>
+        <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
+        <dt>Budget</dt><dd class="mono">1M tokens · 50 irreversible · 20 per batch · 5 subtasks</dd>
       </dl>
     </article>
     <article class="agent">
-      <div class="who"><h3>Knowledge Keeper</h3><span class="id">knowledge-1 · role knowledge-keeper</span></div>
+      <div class="who"><h3>Maintenance Coordinator</h3><span class="id">maintenance-1</span></div>
       <dl class="kv">
-        <dt>Capabilities</dt><dd class="tags"><span class="tag">tools</span><span class="tag no">browser</span></dd>
-        <dt>Sites</dt><dd>None (BK-5.6). It never touches a website.</dd>
-        <dt>Services</dt><dd class="tags"><span class="tag">business_knowledge</span><span class="tag">google_sheets</span><span class="tag">pdf</span><span class="tag">csv</span></dd>
-        <dt>Actions</dt><dd class="tags"><span class="tag yes">read</span><span class="tag yes">create_draft</span><span class="tag yes">edit</span><span class="tag no">submit</span><span class="tag no">send</span><span class="tag no">delete</span><span class="tag no">pay</span></dd>
-        <dt>Per service</dt><dd>Sheets, PDF and CSV are sources only: read, never changed.</dd>
-        <dt>Reads</dt><dd>All twelve collections, same as Ops Assistant.</dd>
-        <dt>Writes knowledge</dt><dd>Drafts change sets. Applies a manager's own stated fact directly (BK-5.3); anyone else's request waits for review.</dd>
-        <dt>Limits</dt><dd class="mono">300k tokens · 50 irreversible · 50 per batch · 5 subtasks</dd>
-      </dl>
-    </article>
-    <article class="agent">
-      <div class="who"><h3>Maintenance Coordinator</h3><span class="id">maintenance-1 · role maintenance</span></div>
-      <dl class="kv">
-        <dt>Capabilities</dt><dd class="tags"><span class="tag">browser</span><span class="tag">channels</span><span class="tag">tools</span></dd>
-        <dt>Sites</dt><dd class="tags"><span class="tag">apartments (read only)</span></dd>
+        <dt>Job</dt><dd>Turns a maintenance request into a text to the right contractor.</dd>
+        <dt>Manager</dt><dd class="mono">mgr</dd>
+        <dt>Roles</dt><dd class="tags"><span class="tag">web-reader</span><span class="tag">text-communicator</span><span class="tag">records-reader</span></dd>
+        <dt>Sites</dt><dd>Apartments.com, with agent-1's login (CR-1.1b).</dd>
         <dt>Services</dt><dd class="tags"><span class="tag">texts</span></dd>
-        <dt>Actions</dt><dd class="tags"><span class="tag yes">read</span><span class="tag yes">create_draft</span><span class="tag yes">send (texts only)</span><span class="tag no">edit</span><span class="tag no">submit</span><span class="tag no">delete</span></dd>
-        <dt>Recipients</dt><dd>Code limits texts to contacts with role <code>contractor</code>, picked by trade (SM-1.7).</dd>
-        <dt>Reads</dt><dd class="tags"><span class="tag">property</span><span class="tag">unit</span><span class="tag">contact</span><span class="tag">playbook</span><span class="tag">note</span></dd>
-        <dt>Logins</dt><dd>Borrows agent-1's rent-portal login (CR-1.1b); its role still keeps it read-only.</dd>
-        <dt>Limits</dt><dd class="mono">600k tokens · 10 texts · 20 per batch · 5 subtasks</dd>
+        <dt>Records</dt><dd class="tags"><span class="tag">property</span><span class="tag">unit</span><span class="tag">contact</span><span class="tag">playbook</span><span class="tag">note</span></dd>
+        <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
+        <dt>Budget</dt><dd class="mono">600k tokens · 10 texts · 20 per batch · 5 subtasks</dd>
+      </dl>
+    </article>
+    <article class="agent">
+      <div class="who"><h3>Knowledge Keeper</h3><span class="id">knowledge-1</span></div>
+      <dl class="kv">
+        <dt>Job</dt><dd>Keeps the business's records current: change sets from instructions, files, proposals and the knowledge inbox.</dd>
+        <dt>Manager</dt><dd class="mono">mgr</dd>
+        <dt>Roles</dt><dd class="tags"><span class="tag">document-handler</span><span class="tag">records-reader</span><span class="tag">records-keeper</span></dd>
+        <dt>Sites</dt><dd>None (BK-5.6). It never touches a website.</dd>
+        <dt>Services</dt><dd class="tags"><span class="tag">business_knowledge</span><span class="tag">google_sheets (read only)</span><span class="tag">pdf (read only)</span><span class="tag">csv (read only)</span></dd>
+        <dt>Records</dt><dd>All twelve collections.</dd>
+        <dt>Budget</dt><dd class="mono">300k tokens · 50 irreversible · 50 per batch · 5 subtasks</dd>
       </dl>
     </article>
   </div>
+
   <div class="diagram"><pre class="mermaid">
 flowchart TB
-  ROLE["Role in config/agent.yaml<br/>allowed_sites · allowed_services · action_rules<br/>site_permissions · knowledge_collections · limits"]
-  ROLE --> V["Validator<br/>plan rejected if a step uses a site, service<br/>or action type the role doesn't allow"]
-  ROLE --> G["Browser Guard (every click)<br/>classifies the action from site action_markers,<br/>refuses forbidden types; read-only steps refuse any change"]
-  ROLE --> T["Tool executor<br/>service and operation must be allowed;<br/>text recipients checked by code"]
-  ROLE --> K["Knowledge view<br/>planner and steps see only the role's collections"]
-  ROLE --> L["Run limits<br/>token ceiling, irreversible-action cap, batch size"]
-  SITE["Site profile config/sites/*.yaml<br/>action_markers · irreversible_markers · login_config"] --> G
-  KILL["Kill switch · Admin page"] --> L
+  B1["Ops Assistant<br/>job · manager · scope · budget · logins"]
+  B2["Maintenance Coordinator<br/>job · manager · scope · budget · borrowed login"]
+  B3["Knowledge Keeper<br/>job · manager · scope · budget"]
+  WR["web-reader"]
+  WE["web-editor"]
+  WX["web-remover"]
+  DH["document-handler"]
+  ED["email-drafter"]
+  TC["text-communicator"]
+  RR["records-reader"]
+  RK["records-keeper"]
+  B1 --> WR & WE & WX & DH & ED & TC & RR
+  B2 --> WR & TC & RR
+  B3 --> DH & RR & RK
 </pre></div>
 
-  <h3 style="margin-top:24px">Proposed: agents and roles separated <span class="chip warn">brainstorming · not built</span></h3>
-  <p>Today each agent has its own one-off role, both describe the same job, and the agent's capabilities repeat what its role allows. The proposal (GA-1.13 to GA-1.16, doc 01) splits them: a <b>role</b> is a general, reusable kind of work and says only what kind of action is permitted; an <b>agent</b> is the worker and says who does it, where, and for whom. Capabilities stop being a setting: they follow from the roles.</p>
+  <p>How an action is decided. Code computes each agent's effective permissions once, from its roles and scope; everything that enforces them reads only that.</p>
   <div class="diagram"><pre class="mermaid">
-flowchart TB
-  subgraph NOW["Today: one role per agent, each its own copy"]
-    direction LR
-    A1["Ops Assistant<br/>capabilities: browser, channels, tools"] --> R1["ops-basic<br/>sites, services, action rules, per-site rules,<br/>collections, recipients, limits, consults"]
-    A2["Maintenance Coordinator<br/>capabilities: browser, channels, tools"] --> R2["maintenance<br/>the same fields, its own copy"]
-    A3["Knowledge Keeper<br/>capabilities: tools"] --> R3["knowledge-keeper<br/>the same fields, its own copy"]
-  end
-  subgraph NEXT["Proposed: general roles, shared by agents"]
-    direction TB
-    B1["Ops Assistant<br/>job · manager · budget · scope · logins"]
-    B2["Maintenance Coordinator<br/>job · manager · budget · scope · logins"]
-    B3["Knowledge Keeper<br/>job · manager · budget · scope"]
-    WR["web-reader"]
-    WE["web-editor"]
-    WX["web-remover"]
-    DH["document-handler"]
-    ED["email-drafter"]
-    TC["text-communicator"]
-    RR["records-reader"]
-    RK["records-keeper"]
-    B1 --> WR & WE & WX & DH & ED & RR
-    B2 --> WR & TC & RR
-    B3 --> DH & RR & RK
-  end
-  NOW --> NEXT
-</pre></div>
-
-  <p>How code would decide, computed once per agent as its effective permissions; the validator, Guard, policy hooks and tool checks read only that.</p>
-  <div class="diagram" style="margin-top:12px"><pre class="mermaid">
 flowchart LR
   ACT(["An action the agent wants<br/>e.g. submit a one-time bill on a site"])
   ROLE(["1 · A role grants this kind of action?<br/>web-editor grants edit, submit on web pages"])
@@ -320,25 +312,34 @@ flowchart LR
   NARROW -->|"yes: narrowing always wins"| NO
 </pre></div>
 
-  <div class="tablewrap"><table>
-    <thead><tr><th>Agent (proposed)</th><th>Job</th><th>Roles</th><th>Scope</th></tr></thead>
-    <tbody>
-      <tr><td>Ops Assistant</td><td>Utility bills, lease billing, bookkeeping, documents</td><td>web-reader, web-editor, web-remover, document-handler, email-drafter, records-reader</td><td>Sites: Apartments.com (one-time bills only), DTE, DWSD, BS&amp;A (read only), Stessa (no submit; the only site where delete isn't narrowed away), ledger, billing. Services: sheets, drive, pdf, csv, classify, gmail, docusign. All twelve collections</td></tr>
-      <tr><td>Maintenance Coordinator</td><td>Turns maintenance requests into a text to the right contractor</td><td>web-reader, text-communicator, records-reader</td><td>Sites: Apartments.com (read only, borrowed login). Texts: contractors, picked by trade. Five collections</td></tr>
-      <tr><td>Knowledge Keeper</td><td>Keeps the business's records current</td><td>document-handler (read only in scope), records-reader, records-keeper</td><td>No sites. Sheets, PDF, CSV as sources (read only). All twelve collections</td></tr>
-    </tbody>
-  </table></div>
-  <p class="note">Each agent keeps exactly today's effective permissions (GA-1.16). Still open: whether the job text is what the planner sees about the agent, and whether scope narrowing keeps today's per-action form or uses named levels such as "read only".</p>
+  <div class="diagram" style="margin-top:12px"><pre class="mermaid">
+flowchart TB
+  R["The agent's roles<br/>kinds of action granted"]
+  S["The agent's scope<br/>sites, services, collections, recipients, narrowing"]
+  BUD["The agent's budget<br/>tokens, irreversible actions, batch, subtasks"]
+  EFF["Effective permissions<br/>computed once per agent"]
+  R --> EFF
+  S --> EFF
+  EFF --> V["Validator<br/>a plan step outside them fails"]
+  EFF --> G["Browser Guard, every click<br/>classifies by the site's action markers"]
+  EFF --> PH["Policy hooks, every call<br/>services, collections, sites, consults"]
+  EFF --> T["Tool executor<br/>operations and recipients"]
+  EFF --> K["Knowledge view<br/>only the collections in scope"]
+  BUD --> L["Run limits"]
+  SITE["Site profiles<br/>action markers, sign-in"] --> G
+  KILL["Kill switch · Admin page"] --> L
+</pre></div>
+  <p class="note">Narrowing in the scope always wins: adding a role never lifts a restriction (GA-1.15). Role and scope changes are admin-only and logged (GA-1.5). Open: whether the planner sees the agent's job text, and whether narrowing is per action or uses named levels such as "read only".</p>
 </section>
 
 <section id="stores">
   <h2><span class="n">3</span>Where things live</h2>
-  <p>Four stores, each changed a different way. Config is code-reviewed in git. SQLite holds everything a person or a run changes. Disk holds files, screenshots, browser profiles and encrypted secrets. Outside services are only reached through a role's sites and services.</p>
+  <p>Four stores, each changed a different way. Config is code-reviewed in git. SQLite holds everything a person or a run changes. Disk holds files, screenshots, browser profiles and encrypted secrets. Outside services are only reached through the sites and services in an agent's scope.</p>
   <div class="layers">
     <div class="layer cfg">
       <h3>YAML in git · config/</h3>
       <ul>
-        <li><code>agent.yaml</code>: agents and roles</li>
+        <li><code>agent.yaml</code>: agents (job, roles, scope, budget) and general roles</li>
         <li><code>sites/*.yaml</code>: 7 site profiles: URLs, sign-in, notes, action markers</li>
         <li><code>services/*.yaml</code>: 9 service profiles and their operations</li>
         <li><code>industries/property_management/pack.yaml</code>: collection schemas, glossary, rule templates, onboarding checklist</li>
@@ -377,7 +378,7 @@ flowchart LR
         <li>APIs through tools: Google Sheets, Drive, Gmail; DocuSign; Twilio texts</li>
         <li>Models: Gemini on Vertex AI (planner, executor, form mapper, verifier, classifier, formula builder)</li>
       </ul>
-      <p class="how">Each site and service must be approved in its profile and allowed by the role.</p>
+      <p class="how">Each site and service must be approved in its profile and be in the agent's scope.</p>
     </div>
   </div>
 
@@ -390,7 +391,7 @@ flowchart LR
       <tr><td>Shape</td><td>Name, type (formula · procedure · default · definition), site tags, free text, optional structured formula</td><td>Collection + fields per the pack schema; links between records; external ids</td><td>YAML fields; site map = pages, menus, how reached, what was read there</td></tr>
       <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; site map is overwritten in place</td></tr>
       <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Only through change sets the manager applies (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, every run, no review</td></tr>
-      <tr><td>Rows today</td><td class="mono">1 entry, 3 versions</td><td class="mono">130 record versions · 16 change sets (8 waiting)</td><td class="mono">7 profiles + 2 custom · 30 map pages</td></tr>
+      <tr><td>Rows (2026-12-04)</td><td class="mono">1 entry, 3 versions</td><td class="mono">130 record versions · 16 change sets (8 waiting)</td><td class="mono">7 profiles + 2 custom · 30 map pages</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -416,10 +417,10 @@ sequenceDiagram
   B-->>U: brief to edit, then Run
   W->>O: submit → runs row (status queued)
   O->>P: plan
-  Note over P: reads role, site access + notes + map,<br/>services, file index, user-knowledge index,<br/>business index (schemas, names, visible fields, missing facts),<br/>pack glossary and rule templates, earlier answers,<br/>what earlier runs found (run memory)
+  Note over P: reads the agent's job, roles and scope, site access + notes + map,<br/>services, file index, user-knowledge index,<br/>business index (schemas, names, visible fields, missing facts),<br/>pack glossary and rule templates, earlier answers,<br/>what earlier runs found (run memory)
   P-->>O: plan: subtasks, knowledge_refs, record_refs, questions
   O->>V: validate
-  Note over V: its own sources answer what they can (TE-2.3e),<br/>findable questions become discover steps (TE-2.3d),<br/>role rules, knowledge resolves
+  Note over V: its own sources answer what they can (TE-2.3e),<br/>findable questions become discover steps (TE-2.3d),<br/>effective permissions, knowledge resolves
   V-->>O: ok / questions for the requester
   O->>DB: plan, knowledge_snapshot, records_snapshot
   loop each subtask
@@ -429,7 +430,7 @@ sequenceDiagram
   end
   alt rows staged for review
     O->>DB: reviews row, status waiting_for_review
-    U->>W: approve (CLI today)
+    U->>W: approve
     W->>O: resume with approved rows only
   end
   O->>DB: report, status completed
@@ -438,7 +439,7 @@ sequenceDiagram
     <thead><tr><th>Stage</th><th>Model slot</th><th>Reads</th><th>Writes</th></tr></thead>
     <tbody>
       <tr><td>Brief</td><td class="mono">planner</td><td>Site notes, logins (labels only), site map, glossary, user knowledge, business index</td><td>Nothing stored until Run; the original prompt kept in <code>runs.flags</code></td></tr>
-      <tr><td>Planner</td><td class="mono">planner · Gemini 3.1 Pro, high thinking</td><td>Everything the role allows it to see (above), as indexes, not full content; what earlier runs found</td><td><code>runs.plan</code>, snapshots, questions</td></tr>
+      <tr><td>Planner</td><td class="mono">planner · Gemini 3.1 Pro, high thinking</td><td>Everything the agent's roles and scope let it see (above), as indexes, not full content; what earlier runs found</td><td><code>runs.plan</code>, snapshots, questions</td></tr>
       <tr><td>Before a question goes out</td><td class="mono">form_mapper</td><td>Run memory, earlier answers, records, knowledge, unfiled notes, files, login labels, site notes and maps</td><td>Answers it found, with sources, on <code>runs.answers</code>; or a find-out re-plan</td></tr>
       <tr><td>Discover step</td><td class="mono">planner</td><td>Pinned records and knowledge in full, site notes and map, its own earlier reads (up to 40k chars), the run's memory so far</td><td>Checkpoint each turn; proposals into a change set; staged rows; findings into run memory</td></tr>
       <tr><td>Browse step</td><td class="mono">executor · Gemini 3.5 Flash</td><td>Step goal, site notes, pinned knowledge, the run's memory so far; page screenshots and text</td><td>Events, each step's reasoning and actions (<code>agent_steps</code>), screenshots, site map, downloads to the file store; readings into run memory</td></tr>
@@ -467,7 +468,7 @@ flowchart TB
   SELF["Its own sources first · self_answer.md<br/>code checks every citation"]:::model
   FIND["Re-plan · planner_find_out.md<br/>a discover step finds it out"]:::model
   ASK1["Waits for the requester's answers"]:::stop
-  VAL["Validator<br/>role, sites, services, action types"]:::code
+  VAL["Validator<br/>the agent's effective permissions"]:::code
   BAD["Stops: validation_failed"]:::stop
   CONF["Conflicts · conflicts.md"]:::model
   PIN["Pin knowledge, records, site versions"]:::code
@@ -556,7 +557,7 @@ flowchart TB
   C["Controller turn · discover.md<br/>sees: goal, sites + notes + map, allowed reads,<br/>pinned records + knowledge, notebook, every earlier read,<br/>what the run's other steps found (run memory)"]
   C -->|read_site| RS["Browse one allowed site, read-only<br/>Guard refuses any change; sign-in if needed"]
   C -->|read| RD["Tool read: file, sheet, records<br/>plus any file its own site read downloaded"]
-  C -->|"recall · look_up · consult"| KN["Run memory (this run, earlier runs),<br/>records the role reads, agents it may consult"]
+  C -->|"recall · look_up · consult"| KN["Run memory (this run, earlier runs),<br/>records in its scope, agents it may consult"]
   C -->|calculate| CA["Code evaluates formula or expression<br/>(the model never does arithmetic)"]
   C -->|propose| PR["Record changes → live change set<br/>for the manager (only allowed collections)"]
   C -->|stage| ST["Row for the write that follows<br/>amount must come from a read or calculation"]
@@ -694,7 +695,6 @@ flowchart LR
     <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including the utility accounts proposed on 12-01. Until applied, the planner sees no utility accounts at all.</span></div>
     <div class="gap"><span class="chip warn">invented</span><span>Plans name knowledge that doesn't exist ("Split equally", "Utility Bill-Backs"), so validation stops both bill workflows before they start.</span></div>
     <div class="gap"><span class="chip warn">asks</span><span>On 12-04, 8 cases stopped at planning on questions they could look up: which DWSD logins to use (both are saved), the latest maintenance request (on Apartments.com), a file's name in the file store. Since 12-05 code checks the agent's own sources before any question goes out (TE-2.3e); not yet measured on the suite.</span></div>
-    <div class="gap"><span class="chip warn">proposed</span><span>Agents and roles are one-to-one and describe the same job; capabilities repeat the role. Proposed (section 2): general roles shared by agents, each agent with its own scope; capabilities dropped as a setting.</span></div>
     <div class="gap"><span class="chip warn">wanders</span><span>When the browser loses its page on a write step ("Failed to open a new tab", 12-05), the agent keeps improvising: it went to Expenses and tried "Add Expense". The Guard stopped it (not a known control), but code should stop a write step as soon as the browser connection fails.</span></div>
     <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused ("invalid credentials"), stopping every Stessa case. BS&amp;A's security system blocks the browser ("Access blocked").</span></div>
     <div class="gap"><span class="chip warn">missing</span><span>Review has no screen: the run page shows "waiting for review" with no rows; approval is CLI-only, and <code>bta review show</code> lists counts, not the staged rows. Earned autonomy (GA-1.11), the way to skip review for trusted charges, isn't built.</span></div>

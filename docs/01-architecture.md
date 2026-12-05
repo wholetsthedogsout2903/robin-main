@@ -41,7 +41,7 @@ it, where, and for whom** (agents). It's requirements GA-1.13 to GA-1.16 (doc 05
 | Is | A general, reusable permission set: a kind of work, named for the work, not for a business, site or person | A worker: one limited employee |
 | Holds | Action types on a kind of target: web pages, a kind of service (texts, email, documents), business records | Name, job, manager, the roles it holds, its scope, budget, who it may consult, its logins and browser profile |
 | Never holds | A site, a service account, a person, a collection, a limit, a manager | Action rules of its own (those come only from its roles) |
-| Examples | `web-reader`, `web-editor`, `web-remover`, `text-communicator`, `email-drafter`, `document-handler`, `records-reader`, `records-keeper`; later `coordinator` (delegate, P1) | Ops Assistant: web-reader, web-editor, web-remover, document-handler, email-drafter, records-reader; scope: its sites with per-site narrowing |
+| Examples | `web-reader`, `web-editor`, `web-remover`, `text-communicator`, `email-drafter`, `document-handler`, `records-reader`, `records-keeper`; later `coordinator` (delegate, P1) | Ops Assistant: web-reader, web-editor, web-remover, document-handler, email-drafter, text-communicator (drafts only, in its scope), records-reader; scope: its sites with per-site narrowing |
 
 - **Capabilities are dropped as a setting.** Whether an agent uses the browser, tools or channels follows from its
   roles (a web role means the browser); the executors stay as they are (TE-3.1).
