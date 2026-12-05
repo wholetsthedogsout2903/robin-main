@@ -2,7 +2,7 @@
 <!--
   Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid) and zoom (svg-pan-zoom).
   It shows the latest brainstormed architecture, which may be ahead of the code. Update it with each design change: agents and roles, stores and tables, the run flow,
-  knowledge paths, evals. Refresh the row counts in section 8 with:
+  knowledge paths, evals. Refresh the row counts in section 9 with:
     for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
       echo "$t $(sqlite3 data/bta.sqlite3 "select count(*) from $t")"; done
   and change the "as of" date in the header.
@@ -136,9 +136,9 @@ body { margin: 0; }
   </div>
   <nav class="toc" aria-label="Sections">
     <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Agents and roles</a><a href="#stores">3 · Where things live</a>
-    <a href="#run">4 · One run</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#discover">6 · Inside discover</a>
-    <a href="#updates">7 · How knowledge changes</a><a href="#tables">8 · Database tables</a><a href="#evals">9 · Evals</a>
-    <a href="#gaps">10 · What doesn't connect yet</a>
+    <a href="#run">4 · One run</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#sessions">6 · Browser sessions</a>
+    <a href="#discover">7 · Inside discover</a><a href="#updates">8 · How knowledge changes</a><a href="#tables">9 · Database tables</a>
+    <a href="#evals">10 · Evals</a><a href="#gaps">11 · What doesn't connect yet</a>
   </nav>
 </header>
 
@@ -213,7 +213,7 @@ flowchart LR
   EV -- "starts runs: bta run" --> CLI
   EV -. "reads logs, read-only" .-> DB
 </pre></div>
-  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. The knowledge inbox is a table, filed by an hourly check inside <code>bta serve</code> once a day has passed. The run memory is a table too: code writes to it at every step, so knowledge moves within a run immediately and to the agent's later runs, without waiting for the inbox. The orchestrator is code with no prompt; every model call and its prompt file is in section 5. Evals live in their own repo and only start runs and read their logs (section 9).</p>
+  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. The knowledge inbox is a table, filed by an hourly check inside <code>bta serve</code> once a day has passed. The run memory is a table too: code writes to it at every step, so knowledge moves within a run immediately and to the agent's later runs, without waiting for the inbox. The orchestrator is code with no prompt; every model call and its prompt file is in section 5. Evals live in their own repo and only start runs and read their logs (section 10).</p>
 </section>
 
 <section id="agents">
@@ -358,7 +358,7 @@ flowchart TB
         <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
         <li>Files index, channels, notifications</li>
       </ul>
-      <p class="how">Changed by the UI, the CLI and runs. Section 8 lists every table.</p>
+      <p class="how">Changed by the UI, the CLI and runs. Section 9 lists every table.</p>
     </div>
     <div class="layer disk">
       <h3>Files on disk · data/</h3>
@@ -549,8 +549,71 @@ flowchart TB
   <p class="note">Code, never a model: the orchestrator loop, validation, policy hooks, the Guard, sign-in config, input rows, calculations, tool operations, the run memory, citation checks, review and the report.</p>
 </section>
 
+<section id="sessions">
+  <h2><span class="n">6</span>Browser sessions and sign-in</h2>
+  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. Before each step on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  classDef code stroke-dasharray:5 4
+  classDef model stroke-width:3px
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  PROF[("Agent's Chrome profile<br/>data/browser/agent id/<br/>cookies and sessions; password manager off")]:::store
+  START["Run starts: Chromium on the agent's profile<br/>allowed domains only"]:::code
+  STEP["A step on a site with sign-in<br/>(browse, form, or a discover read)"]:::code
+  CHECK(["Open the site's check page:<br/>signed-in marker there?"]):::code
+  SAME(["Signed in with the step's login?"]):::code
+  OUT["Sign out, clear only that site's cookies<br/>(switching logins)"]:::code
+  WHICH["The step's login: one of the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
+  SECRET[("secrets.enc<br/>never in prompts, logs or screenshots")]:::store
+  MODE(["Site's sign-in mode"]):::code
+  CODE["Code fills the form by selectors"]:::code
+  AGENT["Browser Use fills it · agent_login.md<br/>sees placeholders, never the values"]:::model
+  RESULT(["Result"]):::code
+  CODEIN["Verification code<br/>read from the agent's channel (doc 09)"]:::code
+  WORK["Step works, signed in"]:::code
+  FAIL["Stops: login_failed<br/>(wrong password, after 2 tries)"]:::stop
+  BLOCK["Stops: login_blocked<br/>(captcha, unknown challenge)"]:::stop
+  END["Run ends or waits: Chrome closes gracefully,<br/>cookies written back to the profile"]:::code
+  LOST(["Browser connection lost?"]):::code
+  READ["Read step: restart the browser once,<br/>go on from the checkpoint"]:::code
+  WRITE["Write step: stop the step at once,<br/>nothing improvised (resumable)"]:::stop
+
+  PROF --> START --> STEP --> CHECK
+  CHECK -->|yes| SAME
+  SAME -->|yes| WORK
+  SAME -->|no| OUT --> WHICH
+  CHECK -->|no| WHICH
+  SECRET --> WHICH
+  WHICH --> MODE
+  MODE -->|code| CODE --> RESULT
+  MODE -->|agent| AGENT --> RESULT
+  RESULT -->|signed in| WORK
+  RESULT -->|code asked| CODEIN --> RESULT
+  RESULT -->|invalid| FAIL
+  RESULT -->|challenge| BLOCK
+  WORK --> LOST
+  LOST -->|"no, step done"| END
+  LOST -->|"yes, reading"| READ --> STEP
+  LOST -->|"yes, writing"| WRITE
+  END --> PROF
+</pre></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Piece</th><th>Where</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every step on a site (LG-1.2)</td></tr>
+      <tr><td>Logins</td><td>The agent's scope: its own, or another agent's (<code>logins_from</code>)</td><td>A borrowed login still gets the borrowing agent's own roles and scope (CR-1.1b); one login per step (CR-1.1a)</td></tr>
+      <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
+      <tr><td>Verification codes</td><td>The agent's channels</td><td>Read by code from the expected sender only (VF-2.1, CH-2.1)</td></tr>
+      <tr><td>Browser Use's own cookie backup</td><td><code>storage_state.json</code> watchdog</td><td>Not used: the profile keeps sessions. When the browser connection is lost, its backup errors too; that error is a symptom, not a cause</td></tr>
+      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A read restarts once from its checkpoint (NF-3); a write step stops at once, so the agent never improvises on a site it can't see</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
 <section id="discover">
-  <h2><span class="n">6</span>Inside a discover step</h2>
+  <h2><span class="n">7</span>Inside a discover step</h2>
   <p>A discover step finds out what a write needs before anything is written. A controller model takes one action per turn; code runs every action and decides what's allowed. It has no write tool.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
@@ -579,7 +642,7 @@ flowchart TB
 </section>
 
 <section id="updates">
-  <h2><span class="n">7</span>How knowledge changes</h2>
+  <h2><span class="n">8</span>How knowledge changes</h2>
   <p>Business knowledge has one door: a change set. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it, except inbox changes that only add (a new record, an empty field, a new named fact), which the Knowledge Keeper applies and the manager can undo (BK-9.4). User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
@@ -622,7 +685,7 @@ flowchart LR
 </section>
 
 <section id="tables">
-  <h2><span class="n">8</span>Database tables</h2>
+  <h2><span class="n">9</span>Database tables</h2>
   <p>All 28 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th><th style="text-align:right">Rows</th></tr></thead>
@@ -658,7 +721,7 @@ flowchart LR
 </section>
 
 <section id="evals">
-  <h2><span class="n">9</span>Evals (a separate repo)</h2>
+  <h2><span class="n">10</span>Evals (a separate repo)</h2>
   <p><code>~/Development/robin-evals</code> tests the agents' skills on the real sites. Every case is written once in a master, and suites pick from it. Each case runs as its own <b>case run</b>: an ordinary robin-main run, started through the CLI, with an id. Starting a suite makes a <b>suite run</b>, with an id, grouping its case runs. Scoring reads only the run's own log, from robin-main's database opened read-only; nothing else touches a site. Results go to robin-evals' own database.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
@@ -688,7 +751,7 @@ flowchart LR
 </section>
 
 <section id="gaps">
-  <h2><span class="n">10</span>What doesn't connect yet</h2>
+  <h2><span class="n">11</span>What doesn't connect yet</h2>
   <p>Seen in the live runs of 12-02, the eval baseline of 12-03 (2 pass, 24 fail, 4 can't tell of 30), the suite run of 12-04 (2a0f42ba: 2 pass of 36) and the runs of 12-05. Each is a place where the map above has a door that isn't used, or a path that's missing.</p>
   <div class="gaps">
     <div class="gap"><span class="chip warn">new</span><span>Since 12-05 every run keeps what it learns as it goes (run memory) and every step sees it: the McDougall water run's discover step used the bill the step before it read, where on 12-04 it stopped to ask for it. Whether the rest of the suite moves isn't measured yet.</span></div>
