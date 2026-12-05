@@ -108,8 +108,8 @@ The build chat only drives the real agent. The agent must build its knowledge an
   line. Still confirm consequential things: an outward-facing action going live the first time, permission or role
   changes, unsettled money amounts.
 - Ask before committing, and before restarting the user's running `bta serve`.
-- When a change could belong to either repo, ask: `~/Development/browser-task-agent` is the general platform
-  without this customer's pack, sites or data; this repo keeps the customer's work. Platform fixes may need porting.
+- One repo (2026-12-04): this repo is the platform. `~/Development/browser-task-agent` is no longer kept in step.
+  The platform rules above still hold: customer, site and industry specifics live only in config.
 
 ## Dev gotchas
 - `uv run pytest` drives real Chrome against the sandbox and takes about 20 minutes: run it in the background.

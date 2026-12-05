@@ -123,7 +123,7 @@ code, not by a model's guess.
 ### Keeping it true
 | ID | Requirement | Priority |
 |---|---|---|
-| BK-3.1 | A task agent's run never edits business knowledge. Only the knowledge agent changes records, through change sets (BK-5) | P0 |
+| BK-3.1 | A task agent's run never edits business knowledge. Only the knowledge agent changes records, through change sets (BK-5); what a task agent learns reaches it as notes (BK-9.1) | P0 |
 | BK-3.2 | When a run sees something that disagrees with a record (a unit on Apartments.com that isn't in the binder, a DTE account that isn't listed, a property shown as sold), it records a **proposal**: the record, the field, the observed value, and where it was seen. Proposals go to the manager, who accepts or rejects them outside the run | P0 |
 | BK-3.3 | If the disagreement affects the task's result (e.g. a bill for an account with no record, units that don't match the split rule), the step stops with a report instead of continuing on stale facts | P0 |
 | BK-3.4 | A run whose whole job is to gather facts (e.g. "list all the properties under management") may propose new records in bulk from its output; the manager reviews them as one import (BK-1.3). A run's proposals are drafted when it ends, however it ends (completed or stopped), so a stop after the step that proposed them loses nothing | P0 |
@@ -181,6 +181,17 @@ don't stop to ask for facts that never change.
 |---|---|---|
 | BK-8.1 | An admin can download everything the agents know as one zip: users' knowledge entries (doc 08), business records with every version, proposals and change sets, and every stored file (doc 10 FS) with its checksum. Logins, secrets, connected accounts, channels and runs are never included (CR-1.4). A file changed on disk after it was stored is exported as it is now and named in the export | P0 |
 | BK-8.2 | An admin can import an export into an install with no knowledge or files yet, to restore one or move a customer to another install. It's all or nothing: the format, the industry pack (same pack, same or older version), the collections and every file's checksum are checked before anything is written. Ids, versions and history are kept, so undo still works; records take the importing install's customer. Merging into existing knowledge isn't supported | P0 |
+
+### Knowledge while agents work
+Agents don't only see knowledge at plan time: any agent can look records up while it works, and note what it learns
+for the knowledge agent to file (added 2026-12-04).
+
+| ID | Requirement | Priority |
+|---|---|---|
+| BK-9.1 | **Notes.** Any agent can note what it learned while working: a business fact (about a record), or how a site works. Each note has the fact, what it's about, its evidence (where it was seen), the agent, run and step. Notes go into the knowledge inbox and never change a record by themselves. A note holding a secret is refused (BK-1.5); the same fact noted again isn't kept twice; a run can make only so many notes | P0 |
+| BK-9.2 | **Lookups.** Any agent can look up records mid-step, in the collections its role may read (BK-2.7), shown like every prompt shows them (links by name, account numbers masked). Each record looked up is kept on the run with its version and listed in the report (BK-2.6). Records pinned at plan time (BK-2.3) don't change | P0 |
+| BK-9.3 | **Filing the inbox.** The knowledge agent files the inbox once a day (or when the manager asks): site notes go into the site map (SP-1.8), and business notes are mapped to changes that code checks (BK-5.2). Every note ends applied, waiting for review, or skipped with a reason, shown on the Business knowledge page. The kill switch (GA-3.7) stops it | P0 |
+| BK-9.4 | **What applies without review.** A change from the inbox that only adds (a new record, a value for an empty field, a named fact not there yet) is applied by the knowledge agent and can be undone by the manager (BK-5.4), who is notified. A change that would replace or retire what a record says, or touches a formula or an account number, waits for the manager. This is the one exception to BK-5.3 | P0 |
 
 ## Example: the monthly utility split
 Prompt: *"Split this month's DTE bills across the units and record each unit's share."*

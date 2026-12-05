@@ -21,6 +21,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-1.9 | Tool operations follow the action rules: each operation in a service profile has an action type (reading a range is `read`, writing cells is `edit`), and the role's allowed services and per-service permissions apply like sites | P0 |
 | GA-1.10 | The role lists the business knowledge collections the agent may read (doc 11). Reading them is `read`. A task agent never edits business knowledge; it only proposes changes (BK-3.1). Only a role with the `business_knowledge` service can draft change sets (`create_draft`) and apply them (`edit`), and applying is limited by BK-5.3 | P0 |
 | GA-1.11 | **Earned autonomy, per rule.** A role can let a review subtask's rows (TE-2.13) through without review when their value came from a rule record that the manager has approved without correction at least N times in a row in earlier reviews (N set in the role; off by default). A correction resets the count. Values from history or a model are always reviewed. Every row let through is listed in the run report, and the manager can turn it off for one rule or all. The counts are kept from review history, not in the rule record (BK-3.1) | P0 (8h) |
+| GA-1.12 | **Consulting another agent.** A role can list agents it may consult mid-step. The consulted agent answers from the records its own role reads, in its own context, and only its answer comes back; it has no tools and can't consult anyone in turn. The records it read are listed in the asker's report | P0 |
 | GA-1.8 | Channel actions follow the action rules: reading inbound messages is `read`, sending a message is `send` (forbidden by default) | P0 |
 
 ## Limits
@@ -47,6 +48,7 @@ With no human approvals during a run, these rules are the main safety mechanism.
 | GA-3.6 | **Sensitive-field redaction:** password, payment-card, and government-ID fields are never sent to an LLM | P0 |
 | GA-3.7 | **Kill switch:** an admin can stop all runs for an agent immediately | P0 |
 | GA-3.8 | **Stop button:** the user who started a run can stop it at any time. This is the only control over a run while it acts; answers (TE-2.3a, TE-2.16c) and review approvals (TE-2.13) are given while it waits, before anything is written | P0 |
+| GA-3.9 | **Policy hooks.** The checks that apply to every agent run around each of its calls (page actions, service operations, lookups, notes, consults, site reads) from one registry, at call time: the role's services and collections, allowed sites, no secrets in what is kept, and the run's controls (GA-3.7, GA-3.8, GA-2.3); what a read returns is scanned for instructions (GA-3.4). A guarantee is a hook, so a new kind of step gets it without remembering to check | P0 |
 
 ## Stop conditions
 The run stops safely, saves a checkpoint, and reports when any of these happen:

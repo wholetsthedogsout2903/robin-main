@@ -148,9 +148,12 @@ flowchart LR
     BRIEF["Brief · TE-1.5"]
     PLAN["Planner · TE-2"]
     VAL["Validator + question check"]
-    ORCH["Orchestrator<br/>checkpoints, guardrails, recovery"]
+    ORCH["Orchestrator · coordinator<br/>plan, pin, checkpoints, questions, recovery"]
+    STEPS["Step agents · bta/engine/steps<br/>browse, form, tool, discover, calculate"]
+    POL["Policy hooks · GA-3.9<br/>around every agent call"]
     REV["Review · TE-2.13"]
   end
+  INBOX[("Knowledge inbox · BK-9<br/>notes from any agent, filed daily")]
   subgraph Caps["Capabilities"]
     BR["Browser · Browser Use + Chromium<br/>Guard, sign-in, site map"]
     TL["Tools · services<br/>csv, pdf, sheets, drive, gmail, texts, classify, business_knowledge"]
@@ -173,9 +176,14 @@ flowchart LR
   WEB --> BRIEF --> PLAN --> VAL --> ORCH
   CLI --> ORCH
   ORCH --> REV
-  ORCH --> BR --> SITES
-  ORCH --> TL --> GOOG
+  ORCH --> STEPS
+  STEPS --> POL
+  POL --> BR --> SITES
+  POL --> TL --> GOOG
   ORCH --> CH
+  STEPS -- "remember" --> INBOX
+  DB -- "look_up mid-step" --> STEPS
+  INBOX -- "Knowledge Keeper, daily" --> DB
   BRIEF -. model calls .-> LLM
   PLAN -. model calls .-> LLM
   BR -. model calls .-> LLM
@@ -188,7 +196,7 @@ flowchart LR
   EV -- "starts runs: bta run" --> CLI
   EV -. "reads logs, read-only" .-> DB
 </pre></div>
-  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. Evals live in their own repo and only start runs and read their logs (section 8).</p>
+  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. The knowledge inbox is a table, filed by an hourly check inside <code>bta serve</code> once a day has passed. Evals live in their own repo and only start runs and read their logs (section 8).</p>
 </section>
 
 <section id="agents">
@@ -393,7 +401,7 @@ flowchart TB
 
 <section id="updates">
   <h2><span class="n">6</span>How knowledge changes</h2>
-  <p>Business knowledge has one door: a change set. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it. User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
+  <p>Business knowledge has one door: a change set. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it, except inbox changes that only add (a new record, an empty field, a new named fact), which the Knowledge Keeper applies and the manager can undo (BK-9.4). User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   subgraph Sources["Where changes come from"]
@@ -403,6 +411,7 @@ flowchart LR
     S4["Knowledge Keeper runs"]
     S5["CSV / YAML import · bta records import"]
     S6["Observed values that differ<br/>(knowledge_proposals)"]
+    S7["Any agent's notes<br/>(knowledge_inbox, filed daily)"]
   end
   CS[("change_sets<br/>status: waiting_for_review")]
   S1 --> CS
@@ -411,6 +420,9 @@ flowchart LR
   S4 --> CS
   S5 --> CS
   S6 --> CS
+  S7 -->|"only adds: applied, undoable"| BR
+  S7 -->|"site notes"| SM
+  S7 --> CS
   M{"Manager reviews<br/>CLI: bta changes · web: change set page<br/>untick items, edit values"}
   CS --> M
   M -->|apply| BR[("business_records<br/>new version per change")]
@@ -429,7 +441,7 @@ flowchart LR
 
 <section id="tables">
   <h2><span class="n">7</span>Database tables</h2>
-  <p>All 26 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
+  <p>All 27 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th><th style="text-align:right">Rows</th></tr></thead>
     <tbody>
@@ -438,6 +450,7 @@ flowchart LR
       <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, planner, steps, onboarding checklist</td><td class="num">130</td></tr>
       <tr><td class="mono">change_sets</td><td>Proposed record changes as items, status, origin run</td><td>Runs, answers, imports, onboarding, Knowledge Keeper</td><td>Manager (CLI, web)</td><td class="num">16</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Steps that read records' facts</td><td>Change set drafting</td><td class="num">1</td></tr>
+      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Any agent (remember)</td><td>Knowledge Keeper (daily), Business knowledge page</td><td class="num">0 (new)</td></tr>
       <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, planner, discover</td><td class="num">30</td></tr>
       <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4 (2 active)</td></tr>
       <tr class="group"><td colspan="5">Runs</td></tr>
@@ -495,7 +508,7 @@ flowchart LR
   <h2><span class="n">9</span>What doesn't connect yet</h2>
   <p>Seen in the live runs of 12-02 and the first eval baseline of 12-03 (2 pass, 24 fail, 4 can't tell of 30). Each is a place where the map above has a door that isn't used, or a path that's missing.</p>
   <div class="gaps">
-    <div class="gap"><span class="chip warn">unused</span><span>Discover steps can propose records but didn't: what a run learns (which provider bills a property, which sites have no account) isn't saved, so the next run reads every site again.</span></div>
+    <div class="gap"><span class="chip warn">new</span><span>Since 12-04 any agent can note what it learns (the knowledge inbox) and look records up mid-step; whether runs use it is measured by the knowledge-flow suite. Before, discover steps could propose records but didn't, so the next run read every site again.</span></div>
     <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including the utility accounts proposed on 12-01. Until applied, the planner sees no utility accounts at all.</span></div>
     <div class="gap"><span class="chip warn">invented</span><span>Plans name knowledge that doesn't exist ("Split equally", "Utility Bill-Backs"), so validation stops both bill workflows before they start.</span></div>
     <div class="gap"><span class="chip warn">asks</span><span>Runs ask for what they could look up: which DWSD logins to use (both are saved), the latest maintenance request's details (on Apartments.com), a file's name in the file store, a city office's email.</span></div>

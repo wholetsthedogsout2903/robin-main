@@ -35,7 +35,10 @@ limits.
 | Component | Responsibility |
 |---|---|
 | **Web UI** | Prompt entry, credential setup, run monitoring, history, admin (people and invitations, the kill switch, export and import) |
-| **Orchestrator** | Runs subtasks in sequence, carries state between them, saves checkpoints, enforces guardrails. A discover subtask is one subtask that runs many turns |
+| **Orchestrator** | The run's coordinator: plans, validates, pins knowledge, then hands each step to its step agent in order with only that step's context; carries state between steps, saves checkpoints, asks questions, waits for reviews, recovers, reports |
+| **Step agents** | One per kind of step behind one interface (`bta/engine/steps`): browse, form, tool, discover (many turns in one subtask), calculate. A new kind of step is a new module and a registry entry |
+| **Policy hooks** | One registry of checks around every step agent's calls, at call time (GA-3.9) |
+| **Knowledge inbox** | What agents note while they work (BK-9.1); filed daily by the knowledge agent: gap-filling changes applied and undoable, the rest reviewed (BK-9.3, BK-9.4). Any agent also looks records up mid-step (BK-9.2) and may consult the agents its role lists (GA-1.12) |
 | **Task brief (LLM)** | Restates a prompt as a short brief the requester confirms before it runs: goal, sources, what comes back, whether anything changes, assumptions (TE-1.5). It sees what the planner sees about sites, knowledge and records (TE-1.5a) |
 | **Planner (LLM)** | Turns the confirmed prompt (and any answers to its questions) into a structured subtask plan, or into a short list of decisions it can't start without (TE-2.3a). It chooses the path (TE-2.16d): discover, then the write steps; or the steps directly when all inputs are known. Built as one call; planning in stages (TE-2.12: an outline step, then one detailer per subtask) is specified for milestone 8g and not built |
 | **Discover controller (LLM)** | The read-only loop of a `discover` subtask (TE-2.16): one turn at a time it reads (through the execution engine, with the same guardrails), calculates (by code), notes, proposes records, stages rows for a later write, or asks. It holds no write tool. It sees every read of the step in full (up to a cap), code refuses a repeat read, and it stages only what the write's target doesn't already have (TE-2.16a, TE-2.16e). Its notebook, staged rows and open questions are checkpointed every turn |
@@ -90,11 +93,12 @@ never relied on as fact: the site map (SP-1.8), observations with valid-until da
 ## Knowledge stores and who reads them
 | Store | Reviewed? | Written by | Read by |
 |---|---|---|---|
-| Business records (doc 11) | Yes: change sets the manager decides (BK-5) | The knowledge agent; runs' proposals and kept answers (BK-3.4, BK-6.5) | Brief, planner (index), discover and browse steps (the step's records), validator, conflicts check |
+| Business records (doc 11) | Yes: change sets the manager decides (BK-5); inbox changes that only add are applied and undoable (BK-9.4) | The knowledge agent; runs' proposals, kept answers and notes (BK-3.4, BK-6.5, BK-9.1) | Brief, planner (index), discover and browse steps (the step's records, and lookups mid-step, BK-9.2), consulted agents (GA-1.12), validator, conflicts check |
+| Knowledge inbox (BK-9) | Filed daily (BK-9.3) | Any agent, while it works | The knowledge agent |
 | User knowledge (doc 08) | By its owner | The user | Brief, planner (index), each step's relevant entries, calculations |
 | Site profiles (doc 04) | Yes: config, or an admin's edit (SP-1.9) | Builders and admins; notes cite the run that saw them | Brief, planner, discover, browse steps, login runner, guardrails |
 | Industry pack (doc 11) | Yes: config | Builders | Brief, planner, discover (glossary), record checks, onboarding |
-| Site map (SP-1.8) | No; never relied on as fact | Code, during every run | Brief, planner, discover |
+| Site map (SP-1.8) | No; never relied on as fact | Code, during every run; site notes from the inbox (BK-9.3) | Brief, planner, discover, browse steps (the notes) |
 | Observations (BK-7) | No | Not built | |
 | Run notebook (TE-2.16a) | No; lasts one run | The discover controller | The discover controller |
 | File store (doc 10) | Files never change | Uploads, downloads, tool outputs | Planner (file index), tool and discover reads |

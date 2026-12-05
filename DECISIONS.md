@@ -17,7 +17,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Code layout; Prompts as files; Models from a fresh clone; Deploying with Terraform | Built | 01 | In the spec. Terraform has never been applied |
 | People and the conversation layer | Built | 06, 09 | "Parked" is out of date: 8e-a was built on 2026-11-12 |
 | Onboarding, contacts and leases | Built, partly superseded | 11 BK-6 | "Gaps aren't questions; the planner asks" is superseded by BK-6.4 (2026-12-02) |
-| General platform copy | Live | none | Process |
+| General platform copy | Superseded 2026-12-04 | none | One repo: robin-main is the platform (see "Agents share knowledge both ways") |
 | Answers kept as knowledge; TE-4.9; CV-1.8; GM-1; TE-4.10; BK-5.3a; BK-8 | Built | 11, 02, 09, 10 | In the spec |
 | Planning in stages; evals in three layers | Specified, not built | 02 TE-2.12, 07 EV-7 | Milestone 8g, after 8i. `planner.md` has grown to about 190 lines since |
 | Labeling rows: bookkeeping categories | Built, partly superseded | 07 8h, 10 CL | Writing is by agent edits (TE-4.9), not the bulk edit; the same run waits for review rather than a follow-up run |
@@ -27,6 +27,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Review before writing: the same run waits | Built | 02 TE-2.13 | TE-2.13's text was corrected to match it (2026-12-02) |
 | Lists the manager has go in by upload | Built | 10 FS-1.1 | |
 | Inviting people, Google sign-in | Built | 06 | First-wins sign-up (cited as NF-1d in code) isn't in doc 06 yet |
+| Agents share knowledge both ways; policy hooks; step agents | Built (prototype) | 11 BK-9, 05 GA-3.9 and GA-1.12, 01 | 2026-12-04 |
 | Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
 | Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
 | A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
@@ -387,7 +388,7 @@ along with the GA-1.3 defaults. Change this per role.
   keeps "no approvals during a run". Questions are per row in the list, with the suggested value pre-filled.
 - A limited employee learns once and earns trust: the setup run turns history into proposed label rules (CL-1.4),
   corrections become rule drafts (BK-5.8), and a rule approved N times in a row without correction may write without
-  review (GA-1.11, off by default). The bar is lower than for payments because a category can be changed back, but
+  review (GA-1.12, off by default). The bar is lower than for payments because a category can be changed back, but
   it's the customer's tax data, so every such write is in the report and the manager can turn it off.
 - Mortgage payments are one category ("Mortgage & Payments"), not split into principal and interest: no calculate
   step in this workflow.
@@ -471,7 +472,7 @@ replaced by the approved rows, completed steps aren't repeated, and the review i
 `reviews`). One report covers suggesting and writing. The CLI is the review screen for now: `bta review export`
 writes a CSV with an `approve` column (ticked when every label has a source), the manager edits values or ticks in
 any spreadsheet, and `bta review approve <run> <file>` takes the ticked rows with their corrections. Rows can't be
-added or removed in the file. Corrections becoming label rule drafts (BK-5.8) and earned autonomy (GA-1.11) come
+added or removed in the file. Corrections becoming label rule drafts (BK-5.8) and earned autonomy (GA-1.12) come
 later.
 
 ## Moving transactions to Stessa's Trash (TE-4.10)
@@ -862,7 +863,7 @@ The repeat-read guard held: no run circled.
 | DTE reads stopped every run | Guardrail false positives: a `pay` marker in a menu tab's class, `/profile` on opening a page, a `<select>` filter as `edit` | **Todo**: judge the action, not a substring |
 | DWSD sign-in waited 10 s, then took 1.5–3 min; once it timed out and was reported as "unknown security challenge" | The signed-in marker missed a live session; agent-mode sign-in costs several model calls; a timeout maps to `unknown` | **Todo**: the marker, code-mode sign-in, an early end to the session check, a timeout reported as one |
 | A dropped model connection stopped a run | NF-3 retries a timeout, not a dropped connection | **Todo** |
-| A run can't skip review when asked to | By design: rows a discover step stages are always reviewed (TE-2.16b), and the run page has no review screen yet | Approved from the CLI for now; review on the run page and earned autonomy (GA-1.11) are **todo** |
+| A run can't skip review when asked to | By design: rows a discover step stages are always reviewed (TE-2.16b), and the run page has no review screen yet | Approved from the CLI for now; review on the run page and earned autonomy (GA-1.12) are **todo** |
 | Nothing a run found was kept for the next one, so DTE and DWSD were read again | The discover step never proposed records; matching proposals from 12-01 wait unapproved | **Todo**: propose from reads in code, treat pending proposals as known, plan from a property's accounts |
 
 **Rules learned**
@@ -880,3 +881,34 @@ has none), and the step's screenshot. A stop mid-step still keeps that step (sav
 subtasks' scratch notes are kept as a `notes` event before their folder is removed. Scrubbed like events; purged
 with the run (NF-2). Sign-in agent steps aren't kept (CR-2.3). Chosen over `save_conversation_path`, which would
 store every page sent to the model.
+
+## Agents share knowledge both ways; policy hooks; step agents (2026-12-04)
+From a review of how Google ADK, Strands, Claude Code and OpenCode split work between smaller agents. The user's
+decisions on the proposal: process the inbox daily; maximize what applies without review; one repo (robin-main is
+the platform; `~/Development/browser-task-agent` is no longer kept in step); prototype, then run the full evals.
+- **Pull (BK-9.2).** Every agent can look records up mid-step (`look_up` for the browser agent and the discover
+  controller), limited to its role's collections. Plan-time pinning (BK-2.3) stays; what a run looked up is kept on
+  the run with versions (`flags.lookups`) and listed in the report, so a run stays explainable.
+- **Push (BK-9.1).** Every agent can note what it learned (`remember`), with evidence, into `knowledge_inbox`. A
+  note never changes a record. One table, not a queue server: the build instructions want one process.
+- **Processing (BK-9.3, BK-9.4).** Daily, inside `bta serve` (an hourly check; a day after the last pass), or on
+  demand (`bta inbox process`, the Business knowledge page). Site notes go into the site map (not the profile YAML,
+  which stays builder- and admin-reviewed). A model maps business notes to changes; code checks them (BK-5.2).
+  "Maximize without review" is read as: a change that only adds (a new record, an empty field, a new named fact) is
+  applied as the knowledge agent and can be undone; anything that replaces or retires what a record says, or
+  touches a formula or an account number, waits for the manager, since a page could plant a "fact" (GA-3.4). This
+  changes BK-5.3 for inbox notes only.
+- **Policy hooks (GA-3.9).** One registry (`bta/safety/policy.py`) of checks every step agent's calls pass: service
+  permission at call time (a tool step was only checked at validation before), collections, no secrets in notes,
+  allowed sites, the sites a discover step reads, agents a role may consult, the run's controls; and the
+  suspicious-instruction scan after reads. Stateful, step-specific guards stay with their step (page classification,
+  the irreversible budget, loop detection, repeat-read refusal). Argument-shape checks stay in the validator.
+- **Step agents.** The orchestrator kept planning, validation, pinning, checkpoints, questions, reviews, recovery and
+  the report; each kind of step moved to `bta/engine/steps/` behind one interface (`run(StepTask)`, registry
+  `STEP_AGENTS`). Shared helpers in `steps/common.py`, record proposals in `steps/proposals.py`.
+- **Consulting (GA-1.12).** A role may list agents it consults (`consults` in `config/agent.yaml`, OpenCode's task
+  permission). The consulted agent answers in one model call from the records its own role reads (its context stays
+  its own; only the answer comes back) and has no tools, so it can't act or consult further. No role lists anyone
+  yet: turning it on (e.g. the Maintenance role consulting the Ops Assistant about leases) is a role change for the
+  user to decide.
+
