@@ -169,6 +169,22 @@ flowchart TB
   SUBS --> POL --> EXE --> OUT
   SK -->|"facts worth keeping"| INBOX --> BK
 </pre></div>
+  <h3>Around a run</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  CFG[("config/*.yaml<br/>agents, roles, sites,<br/>services, pack, settings")]
+  RUN["A run<br/>coordinator + subagents"]
+  LLM["Gemini on Vertex AI<br/>coordinator: planner slot<br/>subagents: executor slot"]
+  DB[("SQLite<br/>turns, briefs, steps, reports,<br/>session knowledge, records")]
+  DISK[("data/<br/>files, screenshots,<br/>browser profiles, secrets")]
+  EV["robin-evals<br/>starts runs, scores their logs"]
+  CFG --> RUN
+  RUN <-.->|model calls| LLM
+  RUN -->|logs everything| DB
+  RUN <--> DISK
+  EV -->|bta run| RUN
+  EV -.->|reads, read-only| DB
+</pre></div>
   <p class="note">One process, no queues: a run executes inside the process that started it, logs everything to SQLite (section 10), and reads config from <code>config/*.yaml</code>. Evals start runs and read their logs (section 11). Business knowledge never goes to a subagent wholesale; the coordinator hands it the specific facts its task needs. The working session knowledge belongs to one run; what's worth keeping goes to the knowledge inbox when the run ends.</p>
 </section>
 
@@ -478,39 +494,63 @@ flowchart TB
 <section id="example">
   <h2><span class="n">6</span>Example: "Get the water bills for Marywood"</h2>
   <p>The coordinator settles what its knowledge can, and launches a small subagent for each thing it can't. Two find-outs run at once; one becomes unnecessary when the other answers.</p>
+  <h3>1 · Which property is Marywood?</h3>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
-  autonumber
   actor U as Requester
+  participant C as Coordinator
+  participant BK as Business knowledge
+  participant SK as Session knowledge
+  participant X as Subagent<br/>(find out)
+  U->>C: Get the water bills for Marywood
+  C->>BK: properties on "Marywood"?
+  alt one property
+    BK-->>C: 932 Marywood Dr
+    C->>SK: property = 932 Marywood Dr<br/>(confirmed, from records)
+  else several, or none
+    BK-->>C: two, in different cities (or none)
+    C->>X: search for the address: which Marywood, which city?<br/>given: the street name, the cities the business works in
+    X->>SK: candidate addresses (reported)
+    X-->>C: done, or not sure: evidence
+    C->>U: only if still unclear: which one?
+  end
+</pre></div>
+  <h3>2 · Where is the bill?</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
   participant C as Coordinator
   participant BK as Business knowledge
   participant SK as Session knowledge
   participant A as Subagent A<br/>(find out)
   participant B as Subagent B<br/>(find out)
-  participant D as Subagent D<br/>(find out)
-
-  U->>C: Get the water bills for Marywood
-  C->>BK: properties on "Marywood"?
-  BK-->>C: one: 932 Marywood Dr
-  Note over C: settled from records: no subagent.<br/>(several, or none: launch a search for the address)
-  C->>SK: property = 932 Marywood Dr (confirmed, from records)
-  C->>BK: a utility account for it?
+  C->>BK: a utility account for 932 Marywood Dr?
   BK-->>C: none recorded
-  par where is the bill?
+  par both at once
     C->>A: is this address's water on BS&A Online?<br/>given: address, city
+  and
     C->>B: does the city have its own water portal?<br/>given: city
   end
-  A->>SK: account found on BS&A, public (reported)
-  A-->>C: done · evidence: BS&A page
+  A->>SK: account on BS&A, public, no sign-in (reported)
+  A-->>C: done · evidence: the BS&A page
   C->>SK: confirm the BS&A account
   C-->>B: stop: no longer needed
-  B-->>C: stopped · found: portal needs a login we don't have
+  B-->>C: stopped · found so far: a portal that needs a login we don't have
+</pre></div>
+  <h3>3 · Get the bills, and finish</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  actor U as Requester
+  participant C as Coordinator
+  participant SK as Session knowledge
+  participant D as Subagent D<br/>(find out)
+  participant BK as Business knowledge
   C->>D: read the latest bills for this account on BS&A<br/>given: address, account number
   D->>SK: bills: amount, period, due date (reported)
   D-->>C: done · evidence: bill page, screenshot
-  Note over C: objective met
+  C->>SK: confirm the bills
+  Note over C: objective met: the bills are in the session knowledge
   C-->>U: the bills, with sources
-  C->>SK: the BS&A account → knowledge inbox
+  C->>BK: the BS&A account, via the knowledge inbox
 </pre></div>
 </section>
 
@@ -549,6 +589,7 @@ flowchart LR
 <section id="sessions">
   <h2><span class="n">8</span>Browser sessions and sign-in</h2>
   <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <h3>Signing in</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef code stroke-dasharray:5 4
@@ -558,24 +599,20 @@ flowchart TB
 
   PROF[("Agent's Chrome profile<br/>data/browser/agent id/<br/>cookies and sessions; password manager off")]:::store
   START["Run starts: Chromium on the agent's profile<br/>allowed domains only"]:::code
-  STEP["A subagent on a site with sign-in<br/>(find out or act)"]:::code
+  STEP["A subagent on a site with sign-in"]:::code
   CHECK(["Open the site's check page:<br/>signed-in marker there?"]):::code
   SAME(["Signed in with the subagent's login?"]):::code
-  OUT["Sign out, clear only that site's cookies<br/>(switching logins)"]:::code
-  WHICH["The login in its brief: one of the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
+  OUT["Sign out, clear only that site's cookies"]:::code
+  WHICH["The login in its brief: the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
   SECRET[("secrets.enc<br/>never in prompts, logs or screenshots")]:::store
   MODE(["Site's sign-in mode"]):::code
   CODE["Code fills the form by selectors"]:::code
   AGENT["Browser Use fills it · agent_login.md<br/>sees placeholders, never the values"]:::model
   RESULT(["Result"]):::code
-  CODEIN["Verification code<br/>read from the agent's channel (doc 09)"]:::code
+  CODEIN["Verification code<br/>from the agent's channel (doc 09)"]:::code
   WORK["Subagent works, signed in"]:::code
   FAIL["Stops: login_failed<br/>(wrong password, after 2 tries)"]:::stop
   BLOCK["Stops: login_blocked<br/>(captcha, unknown challenge)"]:::stop
-  END["Run ends or waits: Chrome closes gracefully,<br/>cookies written back to the profile"]:::code
-  LOST(["Browser connection lost?"]):::code
-  READ["Find-out subagent: restart the browser once,<br/>go on from where it was"]:::code
-  WRITE["Act subagent: stops at once and reports;<br/>the coordinator checks before any retry"]:::stop
 
   PROF --> START --> STEP --> CHECK
   CHECK -->|yes| SAME
@@ -590,11 +627,26 @@ flowchart TB
   RESULT -->|code asked| CODEIN --> RESULT
   RESULT -->|invalid| FAIL
   RESULT -->|challenge| BLOCK
+</pre></div>
+  <h3>Losing the connection, and ending the run</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  WORK["Subagent works, signed in"]:::code
+  LOST(["Browser connection lost?<br/>e.g. a page opens in a tab<br/>that can't be reached"]):::code
+  READ["Find-out subagent:<br/>restart the browser once,<br/>go on from where it was"]:::code
+  WRITE["Act subagent: stops at once<br/>and reports, nothing improvised"]:::stop
+  CHECKW["Coordinator launches a find-out<br/>to see whether the write happened,<br/>before any retry"]:::code
+  END["Run ends or waits:<br/>Chrome closes gracefully"]:::code
+  PROF[("Agent's Chrome profile<br/>cookies written back")]:::store
+
   WORK --> LOST
-  LOST -->|"no, done"| END
-  LOST -->|"yes, reading"| READ --> STEP
-  LOST -->|"yes, writing"| WRITE
-  END --> PROF
+  LOST -->|"yes, reading"| READ --> WORK
+  LOST -->|"yes, writing"| WRITE --> CHECKW
+  LOST -->|"no, done"| END --> PROF
 </pre></div>
   <div class="tablewrap"><table>
     <thead><tr><th>Piece</th><th>Where</th><th>Rule</th></tr></thead>
