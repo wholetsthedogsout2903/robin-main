@@ -173,7 +173,9 @@ def cmd_inbox(args) -> None:
     """BK-9: the knowledge inbox: what agents noted while working, and processing it now instead of waiting a day."""
     import asyncio
 
+    from bta import db
     from bta.knowledge import inbox
+    db.init()
     agent, _ = agent_and_role()
     if args.action == "process":
         print(json.dumps(asyncio.run(inbox.process(agent.customer_id)), indent=1))

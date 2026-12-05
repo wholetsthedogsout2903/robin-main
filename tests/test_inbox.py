@@ -201,3 +201,23 @@ def test_BK_9_3_the_kill_switch_stops_filing_business_notes(fake_llm):
     db.set_killed("knowledge-1", True, "mgr")
     out = asyncio.run(inbox.process(CUSTOMER))
     assert out["applied"] is None and inbox.notes(CUSTOMER)[0]["status"] == "new"
+
+
+def test_BK_9_the_knowledge_actions_run_through_browser_uses_own_dispatch():
+    """Through GuardedTools.act and Browser Use's registry, as an agent step calls them, not the bare functions."""
+    from types import SimpleNamespace
+
+    from bta.browser.executor import GuardedTools
+    seed(change("add", "place", name="Alpha", address="1 Opaque Rd"))
+    run_id, ctx = _discover_ctx()
+    ctx.runtime = None
+    guard = SimpleNamespace(ctx=ctx, idx=0, site=SimpleNamespace(id="ledger"), read_only=True,
+                            should_stop=lambda: asyncio.sleep(0, result=False))
+    tools = GuardedTools(guard)
+    Action = tools.registry.create_action_model()
+    found = asyncio.run(tools.act(Action(look_up={"query": "alpha"}), None))
+    assert not found.error and "1 Opaque Rd" in found.extracted_content
+    noted = asyncio.run(tools.act(Action(remember={"fact": "Alpha has a side gate", "evidence": "the listing page",
+                                                   "about": "Alpha"}), None))
+    assert not noted.error and "Noted" in noted.extracted_content
+    assert [n["fact"] for n in inbox.run_notes(run_id)] == ["Alpha has a side gate"]
