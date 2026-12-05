@@ -332,7 +332,7 @@ async def test_TE_2_16_GA_3_4_instructions_in_what_was_read_stop_the_run(fake_ll
 
 async def test_TE_2_16_a_discover_step_at_its_turn_ceiling_keeps_what_it_has(fake_llm, google, monkeypatch):
     import bta.engine.orchestrator as orch
-    monkeypatch.setattr(orch, "settings", lambda: type("S", (), {"thresholds": {"discover_max_turns": 2}})())
+    monkeypatch.setattr("bta.engine.steps.discover.settings", lambda: type("S", (), {"thresholds": {"discover_max_turns": 2}})())
     ctx, s = _investigation(fake_llm, [_read("read_range", range=f"A{i}:A{i}") for i in range(1, 6)],
                             [{"range": "A1:A1", "values": [["x"]]}] * 5, google)
     rows, _ = await orch._discover(ctx, None, 0, s, [], [], {"rows": {}})

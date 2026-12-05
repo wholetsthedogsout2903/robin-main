@@ -188,8 +188,13 @@ class Remember(BaseModel):
     kind: str = "business"
 
 
-# BK-9: knowledge actions. They never touch the browser, so they aren't classified as page actions.
-KNOWLEDGE_ACTIONS = {"look_up", "remember"}
+class Consult(BaseModel):
+    agent: str
+    question: str
+
+
+# BK-9, GA-1.12: knowledge actions. They never touch the browser, so they aren't classified as page actions.
+KNOWLEDGE_ACTIONS = {"look_up", "remember", "consult"}
 
 
 class GuardedTools(Tools):
@@ -215,6 +220,16 @@ class GuardedTools(Tools):
             return ActionResult(extracted_content=learning.note(
                 guard.ctx, guard.idx, kind, params.fact, params.about, params.evidence,
                 guard.site.id if kind == "site" else "", url))
+
+        if guard.ctx.role.consults:
+            from bta.config import agents
+            names = ", ".join(f"{a} ({agents()[a][0].name})" for a in guard.ctx.role.consults if a in agents())
+
+            @self.registry.action(f"Ask another agent of the business a question about what it knows; it answers from "
+                                  f"its records. You may consult: {names}.", param_model=Consult)
+            async def consult(params: Consult):  # GA-1.12
+                return ActionResult(extracted_content=await learning.consult(guard.ctx, guard.idx, params.agent,
+                                                                             params.question))
 
     async def act(self, action, browser_session, *args, **kwargs) -> ActionResult:
         g = self.guard

@@ -78,7 +78,7 @@ def engine(fake_llm, sandbox, seeded_credentials, monkeypatch):
         await ctx.runtime.goto(LEDGER + "/invoices")
         return [dict(r) for r in state.browse_rows], "extracted"
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     return SimpleNamespace(llm=fake_llm, sandbox=sandbox, state=state)
 
 

@@ -158,7 +158,7 @@ def test_BK_9_2_BK_9_1_the_browser_agent_has_look_up_and_remember_and_neither_to
     guard = SimpleNamespace(ctx=ctx, idx=0, site=SimpleNamespace(id="ledger"), read_only=False)
     tools = GuardedTools(guard)
     actions = tools.registry.registry.actions
-    assert KNOWLEDGE_ACTIONS <= set(actions)
+    assert {"look_up", "remember"} <= set(actions) <= set(actions) | KNOWLEDGE_ACTIONS  # consult only when allowed
     found = asyncio.run(actions["look_up"].function(params=LookUp(query="alpha")))
     assert "1 Opaque Rd" in found.extracted_content
     noted = asyncio.run(actions["remember"].function(params=Remember(

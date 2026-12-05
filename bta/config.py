@@ -104,6 +104,9 @@ class Role(BaseModel):
     knowledge_collections: list[str] = []   # GA-1.10 / BK-2.7: business knowledge collections it may read
     text_recipients: TextRecipients | None = None   # SM-1.7: none means the texts service has no one to write to
     custom_sites: bool = False   # also allowed on every site an admin adds in the UI, read-only there (SP-1.9)
+    # GA-1.12: agents this role may consult mid-step. The consulted agent answers from the records its own role reads,
+    # in its own context, and returns a summary; it can't consult anyone in turn.
+    consults: list[str] = []
     action_rules: dict[str, Literal["allowed", "forbidden"]]
     limits: Limits
 

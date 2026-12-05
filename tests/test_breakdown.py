@@ -85,7 +85,7 @@ def notes(engine, monkeypatch):
         await ctx.runtime.goto(f"{BILLING}/charges/{state.open_for or ids['charge']}/note")
         return [], "form is open"
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Mapping"] = lambda text: Mapping(values=[{
         "selector": "#note", "value": json.loads(re.search(r"Input row: (\{.*?\})\n", text).group(1))["note"],
         "source": "input_row"}])
@@ -172,7 +172,7 @@ def labels(engine, monkeypatch):
         await ctx.runtime.goto(f"{BILLING}/labels{only}")
         return [], "open"
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Verdict"] = Verdict(passed=True, evidence="label shown")
     return engine
 
@@ -341,7 +341,7 @@ def removing(labels, monkeypatch):
         await ctx.runtime.goto(f"{BILLING}/labels")  # the whole list, like a site's
         return [], "open"
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     labels.llm.responses["Plan"] = remove_plan()
     return labels
 
@@ -451,7 +451,8 @@ def test_TE_5_6_a_located_record_is_a_milestone_a_retry_starts_from(notes):
     notes.llm.responses["Plan"] = note_plan(rows=[("C-1000", "only")])
     notes.state.fail_once = None
     calls = []
-    real = orchestrator.fill_and_submit
+    from bta.browser import formfill
+    real = formfill.fill_and_submit
 
     async def fail_first(*a, **kw):
         calls.append(1)
@@ -459,7 +460,7 @@ def test_TE_5_6_a_located_record_is_a_milestone_a_retry_starts_from(notes):
             raise StopRun("unexpected_page", "injected after the form was found")
         return await real(*a, **kw)
 
-    orchestrator.fill_and_submit = fail_first
+    formfill.fill_and_submit = fail_first
     try:
         r = run()
         assert r["stop_reason"] == "unexpected_page"
@@ -467,7 +468,7 @@ def test_TE_5_6_a_located_record_is_a_milestone_a_retry_starts_from(notes):
         orchestrator.request_retry(r["id"], "alice", 0)
         asyncio.run(orchestrator.execute(r["id"]))
     finally:
-        orchestrator.fill_and_submit = real
+        formfill.fill_and_submit = real
     assert db.get_run(r["id"])["status"] == "completed"
     assert len(notes.state.agent_calls) == 1  # the retry went straight to the located form
 
@@ -686,7 +687,7 @@ def test_TE_3_6c_TE_6_1a_a_search_passes_items_with_nothing_and_stops_at_the_fir
     def verdict(text):
         claims.append(text)
         return Verdict(passed=True, evidence="ok")
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Verdict"] = verdict
     engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
         {"name": "t", "columns": ["x"], "rows": [["a"], ["b"], ["c"]]}], subtasks=[sub(
@@ -703,7 +704,7 @@ def test_LG_1_2a_a_site_signs_in_when_its_step_comes_so_a_blocked_site_keeps_ear
     async def fake_agent(ctx, guard, task, model):
         await ctx.runtime.goto(LEDGER + "/invoices")
         return [{"v": "read"}], "read"
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.sandbox.STATE["scenario"] = {"captcha": "billing"}
     engine.llm.responses["Plan"] = Plan(status="ok", subtasks=[
         sub(output_fields=[{"name": "v", "type": "string"}]),
@@ -722,7 +723,7 @@ def test_TE_3_6d_a_per_item_step_is_told_to_finish_after_its_own_item(engine, mo
         tasks.append(task)
         await ctx.runtime.goto(LEDGER + "/invoices")
         return [{"v": "read"}], "read"
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
         {"name": "t", "columns": ["x"], "rows": [["a"], ["b"]]}], subtasks=[
         sub(input_source="prompt:t", approach="For each row, open it and read it.",

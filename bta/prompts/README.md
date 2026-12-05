@@ -28,6 +28,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `verifier.md` | verifier | `engine/verifier.py` | Checks a step's result independently (TE-6) |
 | `form_mapper.md` | form_mapper | `browser/formfill.py` | Maps input data to a web form's fields |
 | `inbox.md` | form_mapper | `knowledge/inbox.py` | Maps the knowledge inbox's notes to record changes; code checks them (BK-9.3) |
+| `consult.md` | form_mapper | `engine/learning.py` | A consulted agent answers another agent's question from the records its role reads (GA-1.12) |
 | `form_agent_edit.md` | executor | `engine/orchestrator.py` | The agent edits an existing record that has no form for the values (TE-4.9) |
 | `form_agent_remove.md` | executor | `engine/orchestrator.py` | The agent removes one existing record, between code checks (TE-4.10) |
 | `remember_answers.md` | form_mapper | `engine/orchestrator.py` | Keeps long-term facts from answers as a change set (BK-6.5, BK-1.2b) |

@@ -19,7 +19,7 @@ from bta.engine.run_context import RunContext, StopRun
 from bta.safety.guardrails import domain_allowed
 from bta.safety.sensitive import find_secrets
 
-Kind = Literal["page", "service", "lookup", "note", "site_read"]
+Kind = Literal["page", "service", "lookup", "note", "site_read", "consult"]
 
 
 @dataclass
@@ -132,6 +132,20 @@ def _step_sites(call: Call) -> str | None:
     """TE-2.16: a discover step reads only the sites it was given."""
     if call.kind == "site_read" and call.site_id not in (call.args.get("allowed") or []):
         return "it isn't one of the sites you may read"
+    return None
+
+
+@before("agents it may consult")
+def _consults(call: Call) -> str | None:
+    """GA-1.12: an agent consults only the agents its role lists, never itself, and a question holds no secret."""
+    if call.kind != "consult":
+        return None
+    from bta.config import agents
+    want = str(call.args.get("agent") or "")
+    if want not in call.ctx.role.consults or want == call.ctx.agent.id or want not in agents():
+        return f"you may consult only: {', '.join(call.ctx.role.consults) or 'no one'}"
+    if find_secrets(str(call.args.get("question") or "")):
+        return "the question holds a password, token, card or ID number"
     return None
 
 

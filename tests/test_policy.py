@@ -11,7 +11,7 @@ from bta.safety.policy import Call
 
 def test_GA_3_9_every_guarantee_is_one_registered_hook():
     assert [n for n, _ in policy.BEFORE] == ["service permission", "collections the role reads", "no secrets kept",
-                                             "allowed sites", "sites the step reads"]
+                                             "allowed sites", "sites the step reads", "agents it may consult"]
     assert [n for n, _ in policy.AFTER] == ["suspicious instructions"]
 
 
@@ -71,7 +71,58 @@ async def test_GA_3_9_a_tool_step_is_refused_at_call_time_when_its_role_no_longe
     db.execute("INSERT INTO subtasks (run_id, idx, kind, goal, status) VALUES (?, 0, 'tool', 'g', 'running')", ctx.run_id)
     ctx.role = ctx.role.model_copy(update={"allowed_services": []})
     called = []
-    monkeypatch.setattr(orchestrator.tools, "run", lambda *a, **k: called.append(a) or {})
+    monkeypatch.setattr("bta.tools.executor.run", lambda *a, **k: called.append(a) or {})
     with pytest.raises(StopRun, match="not allowed for this agent's role"):
         await orchestrator._tool(ctx, plan, 0, plan.subtasks[0], [], [], {"rows": {}})
     assert not called
+
+
+# --- consulting another agent (GA-1.12) ----------------------------------------------------------------------------
+
+def _seed_place():
+    from bta.knowledge import business
+    cs, _ = business.draft("default", [business.Change(op="add", collection="place",
+                                                       fields={"name": "Alpha", "address": "1 Opaque Rd"})],
+                           "mgr", None, {"source": "test"})
+    business.apply(cs, "mgr")
+
+
+async def test_GA_1_12_an_agent_consults_only_the_agents_its_role_lists(make_ctx, fake_llm):
+    from bta.engine.learning import Consulted
+    _seed_place()
+    ctx = make_ctx()
+    assert "may consult only: no one" in await learning.consult(ctx, 0, "knowledge-1", "where is Alpha?")
+    ctx.role = ctx.role.model_copy(update={"consults": ["knowledge-1", ctx.agent.id]})
+    assert "refused" in await learning.consult(ctx, 0, ctx.agent.id, "where is Alpha?")  # never itself
+    assert "refused" in await learning.consult(ctx, 0, "knowledge-1", "the password: hunter2XYZ")
+    fake_llm.responses["Consulted"] = Consulted(answer="Alpha is at 1 Opaque Rd.", records=["Alpha"])
+    out = await learning.consult(ctx, 0, "knowledge-1", "where is Alpha?")
+    assert "Knowledge Keeper answered" in out and "1 Opaque Rd" in out
+    [(_, sent)] = [c for c in fake_llm.calls if c[0] == "Consulted"]
+    assert "where is Alpha?" in sent and "1 Opaque Rd" in sent  # its own records, in its own call
+    assert ctx.flags["lookups"][0]["via"] == "knowledge-1"
+    assert ctx.flags["consults"][0]["agent"] == "knowledge-1"
+
+
+async def test_GA_1_12_a_discover_step_consults_and_the_browser_agent_gets_consult_only_when_allowed(make_ctx,
+                                                                                                    fake_llm):
+    from types import SimpleNamespace
+
+    from bta.browser.executor import GuardedTools
+    from bta.engine.learning import Consulted
+    from bta.engine.orchestrator import Turn, _discover
+    from tests.test_discover import _ctx, _new_run, _step
+    _seed_place()
+    run_id = _new_run()
+    ctx = _ctx(run_id)
+    ctx.role = ctx.role.model_copy(update={"consults": ["knowledge-1"]})
+    fake_llm.responses["Consulted"] = Consulted(answer="Alpha is at 1 Opaque Rd.", records=["Alpha"])
+    fake_llm.responses["Turn"] = [Turn(action="consult", agent="knowledge-1", question="where is Alpha?"),
+                                  Turn(action="finish", answer="done")]
+    await _discover(ctx, None, 0, _step(output_fields=[{"name": "finding", "type": "string"}]), [], [], {"rows": {}})
+    sent = [t for k, t in fake_llm.calls if k == "Turn"]
+    assert "Agents you may consult: knowledge-1 (Knowledge Keeper)" in sent[0] and "1 Opaque Rd" in sent[1]
+    guard = SimpleNamespace(ctx=ctx, idx=0, site=SimpleNamespace(id="ledger"), read_only=True)
+    assert "consult" in GuardedTools(guard).registry.registry.actions
+    ctx.role = ctx.role.model_copy(update={"consults": []})
+    assert "consult" not in GuardedTools(guard).registry.registry.actions

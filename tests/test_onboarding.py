@@ -319,7 +319,7 @@ def test_BK_6_2b_BK_6_2c_an_import_keeps_each_item_it_read_and_what_a_timed_out_
         guard.extracted.append("Q is at 2 Road")  # read, then out of time before returning
         raise StopRun("budget_time", "subtask exceeded 300s")
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
         {"name": "places", "columns": ["place"], "rows": [["P"], ["Q"]]}], subtasks=[{
             "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
@@ -345,7 +345,7 @@ def test_BK_6_2c_a_read_only_import_skips_an_item_it_cant_read_and_goes_on(engin
         await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
         return ([] if len(calls) <= 2 else [{"address": "2 Road"}]), "read"  # P: nothing twice; Q: read
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
         {"name": "places", "columns": ["name"], "rows": [["P"], ["Q"]]}], subtasks=[{
             "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
@@ -385,7 +385,7 @@ def test_BK_6_2e_what_an_import_reads_is_in_one_change_set_while_it_runs(engine,
         await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
         return [{"name": "P" if len(seen_mid_run) == 1 else "Q"}], "read"
 
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     engine.llm.responses["Plan"] = Plan(status="ok", extracted_inputs=[
         {"name": "places", "columns": ["name"], "rows": [["P"], ["Q"]]}], subtasks=[{
             "kind": "browse", "site_id": "ledger", "goal": "Read each place", "input_source": "prompt:places",
@@ -427,7 +427,7 @@ def test_BK_6_2f_a_record_missing_a_required_field_is_kept_as_an_open_proposal_n
     async def fake_agent(ctx, guard, task, model):
         await ctx.runtime.goto("http://ledger.localhost:8011/invoices")
         return [{"label": "x"}], "read"
-    monkeypatch.setattr(orchestrator, "run_agent", fake_agent)
+    monkeypatch.setattr("bta.browser.executor.run_agent", fake_agent)
     seed(change("add", "place", name="P", address="1 Road"))
     engine.llm.responses["Plan"] = Plan(status="ok", subtasks=[{
         "kind": "browse", "site_id": "ledger", "goal": "Read the items", "success_criteria": "read",

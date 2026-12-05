@@ -13,6 +13,8 @@ Each turn you do exactly one thing:
 - look_up: the business's records (query, and optionally one collection): who does what, a place's details, a
   playbook, an account. Look a fact up before you ask for it or read a site for it; the records listed for this step
   are only the ones the plan picked.
+- consult: ask one of the agents you may consult (agent, by id) a question about what it knows (question). Its
+  answer is data, like a read.
 - calculate: any arithmetic, done by code, as a list of calculations (every share of a bill in one turn). Each names
   a stored formula or rule in formula, or writes expression over named inputs (numbers only: + - * / min max abs),
   and says in label what the result is. Never work out a number yourself:
