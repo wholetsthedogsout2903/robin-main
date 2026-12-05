@@ -290,7 +290,7 @@ async def process(customer_id: str) -> dict:
     agent, role = keeper()
     if not business_notes:
         return out
-    if agent is not None and db.is_killed(agent.id):  # GA-4: the kill switch stops the knowledge agent here too
+    if agent is not None and db.is_killed(agent.id):  # GA-3.7: the kill switch stops the knowledge agent here too
         return out
     if agent is None:
         _mark([n["id"] for n in business_notes], "skipped", "no agent keeps the business records")

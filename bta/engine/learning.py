@@ -4,11 +4,16 @@ read, and each record read is kept on the run with its version; a note never cha
 
 from bta.engine.run_context import RunContext
 from bta.knowledge import inbox
+from bta.safety import policy
 from bta.safety.sensitive import scrub
 
 
 def look_up(ctx: RunContext, idx: int | None, query: str, collection: str = "") -> str:
     """BK-9.2: the matching records as text for the model, or why the lookup was refused."""
+    refused = policy.check(policy.Call(ctx, idx, "", "lookup", "look_up", {"query": query, "collection": collection}))
+    if refused:  # GA-3.9
+        ctx.emit(idx, "lookup", f"Lookup refused: {'; '.join(refused)}")
+        return f"Your lookup was refused: {'; '.join(refused)}"
     try:
         found = inbox.look_up(ctx.agent.customer_id, ctx.role, query, collection)
     except inbox.InboxError as e:
@@ -27,6 +32,10 @@ def look_up(ctx: RunContext, idx: int | None, query: str, collection: str = "") 
 def note(ctx: RunContext, idx: int | None, kind: str, fact: str, about: str = "", evidence: str = "",
          site_id: str = "", url: str = "") -> str:
     """BK-9.1: one note in the knowledge inbox, as text for the model."""
+    refused = policy.check(policy.Call(ctx, idx, "", "note", "remember",
+                                       {"fact": fact, "about": about, "evidence": evidence}, site_id=site_id))
+    if refused:  # GA-3.9
+        return f"Not noted: {'; '.join(refused)}"
     try:
         nid = inbox.push(ctx.agent.customer_id, ctx.agent.id, ctx.run_id, idx, kind, fact, about, evidence,
                          site_id, url)

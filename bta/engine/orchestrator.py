@@ -36,6 +36,7 @@ from bta.knowledge.user import FormulaError, FormulaSpec
 from bta.engine.llm import TokenMeter
 from bta.engine.planner import NamedValue, Plan, QuestionItem, SubtaskPlan
 from bta.engine.run_context import RunContext, StopRun
+from bta.safety import policy
 from bta.safety.sensitive import find_secrets, scrub
 from bta.engine.validator import effective_forbidden, resolve_knowledge, subtask_action_types, validate
 from bta.engine.verifier import scan_injections, verify
@@ -1456,6 +1457,9 @@ async def _tool(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, rows_in: 
             except Exception:
                 pass
         _record_instruction(ctx, idx, f"{s.service_id}.{s.operation}({json.dumps(shown)[:4000]})")
+        refused = policy.check(policy.Call(ctx, idx, "tool", "service", s.operation, call, service_id=s.service_id))
+        if refused:  # GA-3.9: checked again at call time, not only when the plan was validated
+            raise StopRun("forbidden_action", f"{s.service_id}.{s.operation}: {'; '.join(refused)}")
         if op.irreversible:
             ctx.reserve_irreversible(idx, f"{s.service_id}.{s.operation}")
             checkpoint["rows"][str(r_i)] = {"status": "submitting"}
@@ -1955,8 +1959,10 @@ async def _discover(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, entri
                                                                           else f"{len(out)} row(s) staged for review"))
             return out, {"passed": True, "method": f"discover, {t + 1} turn(s); staged rows are reviewed by a person"}
         if turn.action == "read_site":
-            if turn.site_id not in s.sites:  # code, not the prompt, decides where it may read
-                result = f"Your read on {turn.site_id} was refused: it isn't one of the sites you may read."
+            call = policy.Call(ctx, idx, "discover", "site_read", "read_site", {"allowed": s.sites}, site_id=turn.site_id,
+                               read_only=True)
+            if refused := policy.check(call):  # GA-3.9: code, not the prompt, decides where it may read
+                result = f"Your read on {turn.site_id} was refused: {'; '.join(refused)}."
             elif not turn.look_for.strip():
                 result = "Your read was refused: say what to read there (look_for)."
             elif (earlier := _repeats(turn.site_id, turn.look_for, state["reads"])) and not turn.again_because.strip():
@@ -1965,7 +1971,7 @@ async def _discover(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, entri
             else:
                 ctx.emit(idx, "action", f"Reading {ctx.profiles[turn.site_id].name}: {turn.look_for[:160]}")
                 text = await _discover_read_site(ctx, idx, s, turn, cap, state)
-                stop = scan_injections(ctx, idx, text)  # GA-3.4
+                stop = policy.after(call, text)  # GA-3.4
                 if stop:
                     raise stop
                 state["used"] += len(text)
@@ -1975,11 +1981,13 @@ async def _discover(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, entri
         elif turn.action == "read":
             op_id, args = f"{turn.service_id}.{turn.operation}", {a.name: a.value for a in turn.args}
             key = op_id + json.dumps(args, sort_keys=True)
+            call = policy.Call(ctx, idx, "discover", "service", turn.operation, args, service_id=turn.service_id,
+                               read_only=True)
             errors = (["it isn't one of the reads you may make"]
                       if op_id not in s.operations and not _reads_saved_file(turn.service_id, turn.operation, args, state)
                       else [f"it repeats an earlier read, whose result is above; use it"]
                       if key in state.setdefault("op_reads", []) and not turn.again_because.strip()
-                      else tools.check(ctx.role, turn.service_id, turn.operation, args))
+                      else policy.check(call) or tools.check(ctx.role, turn.service_id, turn.operation, args))
             if errors:
                 result = f"Your read {op_id} {json.dumps(args)} was refused: {'; '.join(errors)}"
             else:
@@ -1988,7 +1996,7 @@ async def _discover(ctx: RunContext, plan: Plan, idx: int, s: SubtaskPlan, entri
                     out = tools.run(ctx.agent, turn.service_id, turn.operation, args, ctx.run_id, ctx.user_id,
                                     {"source": "discover", "subtask": idx + 1})
                     text = _shown(turn.operation, out, cap)
-                    stop = scan_injections(ctx, idx, text)  # GA-3.4
+                    stop = policy.after(call, text)  # GA-3.4
                     if stop:
                         raise stop
                     ctx.emit(idx, "action", f"Read {op_id}")

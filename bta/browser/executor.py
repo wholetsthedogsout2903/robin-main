@@ -19,6 +19,7 @@ from bta.browser import site_map, steps
 from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, Classification,
                                   LoopDetector, classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
+from bta.safety import policy
 from bta.safety.sensitive import SENSITIVE_FIELD_HINT, scrub
 from bta.engine.verifier import scan_injections, verify
 
@@ -234,9 +235,17 @@ class GuardedTools(Tools):
 
         tag, text, attrs = await _element(browser_session, params.get("index")) \
             if name in ("click", "input", "select_dropdown") else ("", "", {})
-        if name == "navigate" and not domain_allowed(params.get("url", ""), g.ctx.allowed_domains):
+        try:
+            refused = policy.check(policy.Call(g.ctx, g.idx, "browser", "page", name, params, site_id=g.site.id,
+                                               read_only=g.read_only))  # GA-3.9
+        except StopRun as e:
+            return g.halt(e)
+        if refused and name == "navigate":  # GA-3.1
             g.ctx.emit(g.idx, "blocked", f"Blocked navigation outside the allowed sites: {params.get('url')}")
-            return ActionResult(error="Navigation blocked: that site isn't allowed for this task.")  # GA-3.1
+            return ActionResult(error=f"Navigation blocked: {'; '.join(refused)}.")
+        if refused:
+            g.ctx.emit(g.idx, "blocked", f"Blocked {name}: {'; '.join(refused)}")
+            return ActionResult(error=f"Blocked: {'; '.join(refused)}.")
         if name == "input" and (attrs.get("type") == "password" or SENSITIVE_FIELD_HINT.search(
                 " ".join([text, *map(str, attrs.values())]))):
             return g.halt(StopRun("forbidden_action", "the agent tried to type into a sensitive field"))  # GA-3.6
