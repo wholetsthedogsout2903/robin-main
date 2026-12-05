@@ -69,6 +69,7 @@
 | 09-channels-and-verification-CH-CV-SM-VF.md | Agent identity, communication channels, and verification challenges | CH channels, CV conversation, SM SMS, VF verification |
 | 10-connected-accounts-and-tools-CA-TL-DS-DR-GM-PDF-CSV-CL-FS.md | Customer-authorized accounts (OAuth) and the tools capability | CA connected accounts, TL tools, DS DocuSign, DR Google Drive, GM Gmail drafts, PDF PDF tools, CSV CSV files, CL classify, FS file store |
 | 11-business-knowledge-BK.md | The customer's shared business facts: properties, units, accounts, rules | BK business knowledge |
+| 12-coordinator-and-subagents-CO.md | Proposed: a coordinator that keeps the objective and launches small subagents; working session knowledge; what each was given and did | CO coordinator and subagents |
 
 ## Product summary
 A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on

@@ -30,6 +30,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Agents share knowledge both ways; policy hooks; step agents | Built (prototype) | 11 BK-9, 05 GA-3.9 and GA-1.12, 01 | 2026-12-04 |
 | The run's memory; its own sources before asking | Built | 11 BK-9.5, BK-9.6; 02 TE-2.3e | 2026-12-05 |
 | Agents and roles separated | Proposed, not built | 05 GA-1.13 to GA-1.16; 01 | 2026-12-05, brainstorming |
+| Coordinator and subagents | Proposed, not built | 12 CO | 2026-12-05, brainstorming |
 | Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
 | Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
 | A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
@@ -948,4 +949,24 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   only that, so the change stays in config and one function.
 - Open: whether the job text is shown to the planner (it would replace the agent brief built from capabilities);
   whether scope narrowing keeps today's per-action "forbidden" form or uses named levels (read only, one-time bills).
+
+## Coordinator and subagents (proposed 2026-12-05, brainstorming, not built)
+- The user's direction (task.txt): an orchestrator-subagents architecture with smaller subagents. The main
+  coordinator does no work: it keeps the objective, decides whether the working session knowledge meets it, changes
+  the plan, and launches or stops subagents. Subagents find out or act, report findings, and mark themselves done or
+  not done. Working session knowledge is shared between subagents. Business knowledge is the coordinator's only; it
+  hands a subagent specific facts at launch. Every subagent's task and log, and the coordinator's changes, must be
+  visible: exactly what each was given, how it worked, how it ended.
+- Spec: doc 12 (CO-1 to CO-5), all Proposed.
+- What it replaces: the one-shot planner and the plan-then-execute loop (the coordinator decides turn by turn); the
+  step agents and the discover step (subagents; the discover controller was already a small coordinator); the run's
+  memory (working session knowledge, now with statuses and a change log). The question check (TE-2.3e) becomes the
+  coordinator's rule before asking. Roles and scope (GA-1.13 to GA-1.16) carry over: a subagent's scope is a subset
+  of its agent's.
+- Choices made for the draft: a subagent is one question or one action on one item; three kinds (find out, act,
+  compute); subagents add findings as "reported" and only the coordinator confirms; writes still go through review
+  before any act subagent, one approved row each; an act subagent that loses the browser stops and the coordinator
+  checks before retrying.
+- Open: parallel browser subagents on one profile; web search route; how much session knowledge a subagent sees;
+  cost of many small calls; evals per subagent kind (doc 12).
 

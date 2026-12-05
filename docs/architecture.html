@@ -2,7 +2,7 @@
 <!--
   Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid) and zoom (svg-pan-zoom).
   It shows the latest brainstormed architecture, which may be ahead of the code. Update it with each design change: agents and roles, stores and tables, the run flow,
-  knowledge paths, evals. Refresh the row counts in section 9 with:
+  knowledge paths, evals. Refresh the row counts in section 10 with:
     for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
       echo "$t $(sqlite3 data/bta.sqlite3 "select count(*) from $t")"; done
   and change the "as of" date in the header.
@@ -129,96 +129,52 @@ body { margin: 0; }
 <header>
   <div class="eyebrow">robin-main · browser task agent · as of 2026-12-05</div>
   <h1>How the agents, knowledge and data fit together</h1>
-  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ by the roles they hold and their scope. Knowledge comes from four places with four different update paths, and a run pins the versions it uses when it plans.</p>
+  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ by the roles they hold and their scope. Each run is a coordinator that launches small subagents. The coordinator alone reads the business's knowledge; what a run learns is shared among its subagents and the useful part goes back to the business's knowledge.</p>
   <div class="legend">
     <span class="chip cfg">YAML in git</span><span class="chip sql">SQLite · data/bta.sqlite3</span>
     <span class="chip disk">files on disk · data/</span><span class="chip ext">outside service</span>
   </div>
   <nav class="toc" aria-label="Sections">
     <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Agents and roles</a><a href="#stores">3 · Where things live</a>
-    <a href="#run">4 · One run</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#sessions">6 · Browser sessions</a>
-    <a href="#discover">7 · Inside discover</a><a href="#updates">8 · How knowledge changes</a><a href="#tables">9 · Database tables</a>
-    <a href="#evals">10 · Evals</a><a href="#gaps">11 · What doesn't connect yet</a>
+    <a href="#coordinator">4 · Coordinator and subagents</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#example">6 · Example</a>
+    <a href="#seeing">7 · What you can see</a><a href="#sessions">8 · Browser sessions</a><a href="#updates">9 · How knowledge changes</a>
+    <a href="#tables">10 · Database tables</a><a href="#evals">11 · Evals</a><a href="#gaps">12 · Open questions</a>
   </nav>
 </header>
 
 <section id="big-picture">
   <h2><span class="n">1</span>Big picture</h2>
-  <p>People reach the engine through the web UI or the CLI. The engine plans with a model, then executes subtasks through three executors: a browser, tools (services), and channels. Everything it decides is checked against the agent's effective permissions (its roles and scope), and everything it does is written to SQLite.</p>
+  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to find out or do; it does no work itself. Each subagent does one small thing (find one fact, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is checked against the agent's effective permissions (its roles and scope) and logged.</p>
   <div class="diagram"><pre class="mermaid">
-flowchart LR
-  subgraph People
-    MGR["Manager / admin"]
-    MEM["Team member"]
-  end
-  subgraph Entry["Entry points"]
-    WEB["Web UI · bta serve :8000<br/>tasks, runs, Knowledge, Credentials, Sites, Admin"]
-    CLI["CLI · bta run / review / answer / changes / resume"]
-    MAIL["Email channel<br/>(conversation, verification codes)"]
-  end
-  subgraph Engine["Engine · bta/engine"]
-    BRIEF["Brief · TE-1.5"]
-    PLAN["Planner · TE-2"]
-    VAL["Validator (code) + question checks<br/>findable? · its own sources first (TE-2.3e)"]
-    ORCH["Orchestrator · code, no prompt<br/>plan, pin, checkpoints, questions, recovery"]
-    STEPS["Step agents · bta/engine/steps<br/>browse, form, tool, discover, calculate"]
-    POL["Policy hooks · GA-3.9<br/>around every agent call"]
-    REV["Review · TE-2.13"]
-  end
-  INBOX[("Knowledge inbox · BK-9<br/>notes from any agent, filed daily")]
-  MEMO[("Run memory · BK-9.5<br/>what each run learned, kept by code as it goes")]
-  subgraph Caps["Executors"]
-    BR["Browser · Browser Use + Chromium<br/>Guard, sign-in, site map"]
-    TL["Tools · services<br/>csv, pdf, sheets, drive, gmail, texts, classify, business_knowledge"]
-    CH["Channels · email inbox"]
-  end
-  subgraph Outside["Outside"]
-    SITES["Websites<br/>Apartments.com, DTE, DWSD, BS&amp;A, Stessa"]
-    GOOG["Google / DocuSign / Twilio APIs"]
-    LLM["Gemini on Vertex AI<br/>planner: 3.1 Pro · executor: 3.5 Flash"]
-  end
-  CFG[("config/*.yaml<br/>agents, roles, sites, services, pack, settings")]
-  DB[("SQLite<br/>data/bta.sqlite3")]
-  DISK[("data/<br/>files, screenshots, browser profiles, secrets")]
-  EV["robin-evals · separate repo<br/>case runs, suite runs, dashboard :8010"]
+flowchart TB
+  P["People: requester, manager, admin<br/>web UI · CLI · email"]
+  BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
+  COORD["Coordinator, one per run<br/>keeps the objective, decides, does no work"]
+  SUBS["Subagents, small and many<br/>find out · act · compute"]
+  SK[("Working session knowledge<br/>shared within the run")]
+  REV["Review before any write"]
+  POL["Policy hooks + Guard"]
+  EXE["Browser · tools · channels"]
+  OUT["Websites · Google, DocuSign, Twilio APIs"]
+  INBOX[("Knowledge inbox<br/>filed daily by the Knowledge Keeper")]
 
-  MGR --> WEB
-  MEM --> WEB
-  MGR --> CLI
-  MAIL --> ORCH
-  WEB --> BRIEF --> PLAN --> VAL --> ORCH
-  CLI --> ORCH
-  ORCH --> REV
-  ORCH --> STEPS
-  STEPS --> POL
-  POL --> BR --> SITES
-  POL --> TL --> GOOG
-  ORCH --> CH
-  STEPS -- "remember" --> INBOX
-  STEPS -- "outputs, readings, files, answers" --> MEMO
-  MEMO -- "digest + recall, this run and earlier runs" --> STEPS
-  MEMO -- "earlier runs' findings" --> PLAN
-  MEMO -- "before asking" --> VAL
-  DB -- "look_up mid-step" --> STEPS
-  INBOX -- "Knowledge Keeper, daily" --> DB
-  BRIEF -. model calls .-> LLM
-  PLAN -. model calls .-> LLM
-  BR -. model calls .-> LLM
-  CFG --> PLAN
-  CFG --> ORCH
-  DB <--> ORCH
-  DB --> PLAN
-  DISK <--> BR
-  DISK <--> TL
-  EV -- "starts runs: bta run" --> CLI
-  EV -. "reads logs, read-only" .-> DB
+  P -->|task| COORD
+  COORD -->|"answer, or a question"| P
+  BK -->|"only the coordinator reads it"| COORD
+  COORD -->|"brief: goal, done-when,<br/>given facts, scope, budget"| SUBS
+  SUBS -->|"report: done or not,<br/>findings with evidence"| COORD
+  SUBS <-->|"read, add findings"| SK
+  COORD <-->|"confirm, supersede"| SK
+  COORD --> REV -->|"one approved row each"| SUBS
+  SUBS --> POL --> EXE --> OUT
+  SK -->|"facts worth keeping"| INBOX --> BK
 </pre></div>
-  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. The knowledge inbox is a table, filed by an hourly check inside <code>bta serve</code> once a day has passed. The run memory is a table too: code writes to it at every step, so knowledge moves within a run immediately and to the agent's later runs, without waiting for the inbox. The orchestrator is code with no prompt; every model call and its prompt file is in section 5. Evals live in their own repo and only start runs and read their logs (section 10).</p>
+  <p class="note">One process, no queues: a run executes inside the process that started it, logs everything to SQLite (section 10), and reads config from <code>config/*.yaml</code>. Evals start runs and read their logs (section 11). Business knowledge never goes to a subagent wholesale; the coordinator hands it the specific facts its task needs. The working session knowledge belongs to one run; what's worth keeping goes to the knowledge inbox when the run ends.</p>
 </section>
 
 <section id="agents">
   <h2><span class="n">2</span>Agents and roles</h2>
-  <p>A <b>role</b> is a general, reusable kind of work: it grants action types on a kind of target (web pages, texts, email, documents, business records) and names no site, person or business. An <b>agent</b> is a worker: a job, a manager, the roles it holds, and its own <b>scope</b>, meaning which sites and services it may use, narrowed per target, which record collections it reads, and who it may contact. Agents and roles are config (<code>config/agent.yaml</code>); a new agent is a config entry. What an agent can use (the browser, tools, channels) follows from its roles; there's no separate capability setting.</p>
+  <p>A <b>role</b> is a general, reusable kind of work: it grants action types on a kind of target (web pages, texts, email, documents, business records) and names no site, person or business. An <b>agent</b> is a worker: a job, a manager, the roles it holds, and its own <b>scope</b>, meaning which sites and services it may use, narrowed per target, which record collections it reads, and who it may contact. Agents and roles are config (<code>config/agent.yaml</code>); a new agent is a config entry. What an agent can use (the browser, tools, channels) follows from its roles; there's no separate capability setting. In a run, the agent's coordinator gives each subagent a part of the agent's scope, never more (CO-2.3).</p>
 
   <div class="tablewrap"><table>
     <thead><tr><th>Role</th><th>Grants</th><th>Runs through</th></tr></thead>
@@ -229,7 +185,7 @@ flowchart LR
       <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts), channels</td></tr>
       <tr><td class="mono">email-drafter</td><td>read email and draft replies, never send</td><td>Tools (gmail)</td></tr>
       <tr><td class="mono">document-handler</td><td>read and fill documents and sheets, files, send for signature</td><td>Tools (pdf, csv, sheets, drive, docusign, classify)</td></tr>
-      <tr><td class="mono">records-reader</td><td>read the business's records</td><td>Lookups, planner index</td></tr>
+      <tr><td class="mono">records-reader</td><td>read the business's records</td><td>The coordinator only; it hands subagents the facts they need</td></tr>
       <tr><td class="mono">records-keeper</td><td>draft change sets to records, apply a manager's stated facts</td><td>Tools (business_knowledge)</td></tr>
     </tbody>
   </table></div>
@@ -246,7 +202,7 @@ flowchart LR
         <dt>Services</dt><dd class="tags"><span class="tag">csv</span><span class="tag">pdf</span><span class="tag">google_sheets</span><span class="tag">google_drive</span><span class="tag">gmail</span><span class="tag">docusign</span><span class="tag">classify</span><span class="tag">texts (drafts only)</span></dd>
         <dt>Records</dt><dd>All twelve collections.</dd>
         <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
-        <dt>Budget</dt><dd class="mono">1M tokens · 50 irreversible · 20 per batch · 5 subtasks</dd>
+        <dt>Budget</dt><dd class="mono">1M tokens · 50 irreversible · 20 per batch · subagents per run and at once</dd>
       </dl>
     </article>
     <article class="agent">
@@ -259,7 +215,7 @@ flowchart LR
         <dt>Services</dt><dd class="tags"><span class="tag">texts</span></dd>
         <dt>Records</dt><dd class="tags"><span class="tag">property</span><span class="tag">unit</span><span class="tag">contact</span><span class="tag">playbook</span><span class="tag">note</span></dd>
         <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
-        <dt>Budget</dt><dd class="mono">600k tokens · 10 texts · 20 per batch · 5 subtasks</dd>
+        <dt>Budget</dt><dd class="mono">600k tokens · 10 texts · 20 per batch · subagents per run and at once</dd>
       </dl>
     </article>
     <article class="agent">
@@ -271,7 +227,7 @@ flowchart LR
         <dt>Sites</dt><dd>None (BK-5.6). It never touches a website.</dd>
         <dt>Services</dt><dd class="tags"><span class="tag">business_knowledge</span><span class="tag">google_sheets (read only)</span><span class="tag">pdf (read only)</span><span class="tag">csv (read only)</span></dd>
         <dt>Records</dt><dd>All twelve collections.</dd>
-        <dt>Budget</dt><dd class="mono">300k tokens · 50 irreversible · 50 per batch · 5 subtasks</dd>
+        <dt>Budget</dt><dd class="mono">300k tokens · 50 irreversible · 50 per batch · subagents per run and at once</dd>
       </dl>
     </article>
   </div>
@@ -316,7 +272,7 @@ flowchart LR
 flowchart TB
   R["The agent's roles<br/>kinds of action granted"]
   S["The agent's scope<br/>sites, services, collections, recipients, narrowing"]
-  BUD["The agent's budget<br/>tokens, irreversible actions, batch, subtasks"]
+  BUD["The agent's budget<br/>tokens, irreversible actions, batch, subagents"]
   EFF["Effective permissions<br/>computed once per agent"]
   R --> EFF
   S --> EFF
@@ -353,7 +309,8 @@ flowchart TB
       <ul>
         <li>User knowledge: <code>knowledge</code> (versioned)</li>
         <li>Business knowledge: <code>business_records</code> (versioned), <code>change_sets</code>, <code>knowledge_proposals</code></li>
-        <li>Runs: <code>runs</code>, <code>subtasks</code>, <code>events</code>, <code>agent_steps</code> (each browser step's reasoning), <code>questions</code>, <code>reviews</code></li>
+        <li>Runs: <code>runs</code>, <code>coordinator_turns</code>, <code>plan_versions</code>, <code>subagents</code>, <code>subagent_steps</code>, <code>events</code>, <code>questions</code>, <code>reviews</code></li>
+        <li>Working session knowledge: <code>session_knowledge</code>, <code>session_knowledge_changes</code></li>
         <li>Learned: <code>site_map</code></li>
         <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
         <li>Files index, channels, notifications</li>
@@ -396,64 +353,53 @@ flowchart TB
   </table></div>
 </section>
 
-<section id="run">
-  <h2><span class="n">4</span>One run, and what each stage reads</h2>
-  <p>Knowledge is read at plan time and pinned: the plan names the entries and records it uses, and the run saves their exact versions (<code>knowledge_snapshot</code>, <code>records_snapshot</code>). Later steps read those versions, so a change made mid-run doesn't change what the run does. A retry refreshes them.</p>
+<section id="coordinator">
+  <h2><span class="n">4</span>Coordinator and subagents</h2>
+  <p>The coordinator is the only part of a run that sees the whole task. Subagents are small on purpose: one question to find out, or one action on one item, with exactly what that needs. Doc 12 (CO-1 to CO-5) has the requirements.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Coordinator</th><th>Subagent</th><th>Working session knowledge</th></tr></thead>
+    <tbody>
+      <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: find out one thing, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
+      <tr><td>Can do</td><td>Launch or stop a subagent, change the plan, confirm or supersede knowledge, ask the requester, send rows to review, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
+      <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
+      <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, scope, budget) and the session knowledge</td><td></td></tr>
+      <tr><td>Ends with</td><td>The answer, with sources, or a stop with why</td><td>A report: done, not done or blocked; findings with evidence; what's left</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
+    </tbody>
+  </table></div>
   <div class="diagram"><pre class="mermaid">
-sequenceDiagram
-  autonumber
-  actor U as Requester
-  participant W as Web UI / CLI
-  participant B as Brief
-  participant P as Planner
-  participant V as Validator + question checks
-  participant O as Orchestrator
-  participant X as Step (discover · browse · form · tool)
-  participant DB as SQLite
-
-  U->>W: task in their own words
-  W->>B: prompt (web only)
-  Note over B: reads site notes, logins, site map,<br/>glossary, user knowledge, business index
-  B-->>U: brief to edit, then Run
-  W->>O: submit → runs row (status queued)
-  O->>P: plan
-  Note over P: reads the agent's job, roles and scope, site access + notes + map,<br/>services, file index, user-knowledge index,<br/>business index (schemas, names, visible fields, missing facts),<br/>pack glossary and rule templates, earlier answers,<br/>what earlier runs found (run memory)
-  P-->>O: plan: subtasks, knowledge_refs, record_refs, questions
-  O->>V: validate
-  Note over V: its own sources answer what they can (TE-2.3e),<br/>findable questions become discover steps (TE-2.3d),<br/>effective permissions, knowledge resolves
-  V-->>O: ok / questions for the requester
-  O->>DB: plan, knowledge_snapshot, records_snapshot
-  loop each subtask
-    O->>X: run with pinned knowledge + records + the run's memory so far
-    X->>DB: events, browser steps, checkpoint, output rows, run memory
-    X-->>O: rows / question / review stop
-  end
-  alt rows staged for review
-    O->>DB: reviews row, status waiting_for_review
-    U->>W: approve
-    W->>O: resume with approved rows only
-  end
-  O->>DB: report, status completed
+flowchart TB
+  BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
+  C["Coordinator"]
+  S1["Subagent: find out<br/>which city portal bills this address"]
+  S2["Subagent: find out<br/>is the account on BS&amp;A"]
+  S3["Subagent: act<br/>post one approved bill"]
+  SK[("Working session knowledge")]
+  BK -->|"only the coordinator reads it"| C
+  C -->|"brief + the facts it needs"| S1
+  C -->|"brief + the facts it needs"| S2
+  C -->|"brief + one approved row"| S3
+  S1 -->|"report"| C
+  S2 -->|"report"| C
+  S3 -->|"report"| C
+  S1 <-->|"reads, adds findings"| SK
+  S2 <-->|"reads, adds findings"| SK
+  S3 <-->|"reads"| SK
+  C <-->|"confirms, supersedes"| SK
 </pre></div>
   <div class="tablewrap"><table>
-    <thead><tr><th>Stage</th><th>Model slot</th><th>Reads</th><th>Writes</th></tr></thead>
+    <thead><tr><th>Subagent kind</th><th>Does</th><th>Needs a role that grants</th><th>Gets</th></tr></thead>
     <tbody>
-      <tr><td>Brief</td><td class="mono">planner</td><td>Site notes, logins (labels only), site map, glossary, user knowledge, business index</td><td>Nothing stored until Run; the original prompt kept in <code>runs.flags</code></td></tr>
-      <tr><td>Planner</td><td class="mono">planner · Gemini 3.1 Pro, high thinking</td><td>Everything the agent's roles and scope let it see (above), as indexes, not full content; what earlier runs found</td><td><code>runs.plan</code>, snapshots, questions</td></tr>
-      <tr><td>Before a question goes out</td><td class="mono">form_mapper</td><td>Run memory, earlier answers, records, knowledge, unfiled notes, files, login labels, site notes and maps</td><td>Answers it found, with sources, on <code>runs.answers</code>; or a find-out re-plan</td></tr>
-      <tr><td>Discover step</td><td class="mono">planner</td><td>Pinned records and knowledge in full, site notes and map, its own earlier reads (up to 40k chars), the run's memory so far</td><td>Checkpoint each turn; proposals into a change set; staged rows; findings into run memory</td></tr>
-      <tr><td>Browse step</td><td class="mono">executor · Gemini 3.5 Flash</td><td>Step goal, site notes, pinned knowledge, the run's memory so far; page screenshots and text</td><td>Events, each step's reasoning and actions (<code>agent_steps</code>), screenshots, site map, downloads to the file store; readings into run memory</td></tr>
-      <tr><td>Form step</td><td class="mono">form_mapper · executor</td><td>Step goal, site notes, procedures, its input row only (no run memory: a write sets only its row's values)</td><td>Events, screenshots, irreversible actions</td></tr>
-      <tr><td>Tool step</td><td>none, or classifier</td><td>Service profile, file store, records</td><td>Tool output; business_knowledge service drafts change sets</td></tr>
-      <tr><td>After answers</td><td class="mono">form_mapper</td><td>The requester's answers</td><td>Long-term facts as a change set (BK-6.5)</td></tr>
+      <tr><td>Find out</td><td>Answers one question by reading: a site, a web search, a file, a sheet, a service read</td><td>web-reader, document-handler, email-drafter (read)</td><td>The question, the facts it needs, the sites or sources it may read, the login</td></tr>
+      <tr><td>Act</td><td>One write on one item: post a bill, fill a form, edit a record, send a text</td><td>web-editor, web-remover, text-communicator, document-handler</td><td>One approved row, unchanged, and the one site or service it writes to</td></tr>
+      <tr><td>Compute</td><td>A stored formula or an expression over given numbers, by code</td><td>none (code, no model)</td><td>The formula and its inputs</td></tr>
     </tbody>
   </table></div>
 </section>
 
 <section id="anatomy">
   <h2><span class="n">5</span>Anatomy of a run</h2>
-  <p>Every box with a <b>thick border</b> is a model call, labelled with its prompt file in <code>bta/prompts/</code>. Every box with a <b>dashed border</b> is code. The orchestrator has no prompt: it is the code that runs this chart (<code>bta/engine/orchestrator.py</code>). The closest thing to "its" prompt is the planner's, <code>planner.md</code>, which decides the steps the orchestrator then runs. Red boxes are where a run stops and waits.</p>
-  <h3>The run, start to finish</h3>
+  <p>Thick borders are model calls; dashed borders are code; red is where a run waits or stops. The coordinator's loop is code around one model call per turn; each subagent is code around its own small model calls.</p>
+  <h3>The coordinator's loop</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef model stroke-width:3px
@@ -461,37 +407,32 @@ flowchart TB
   classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
 
   REQ["Requester's task, in their words"]
-  BRIEF["Brief · brief.md<br/>web only, confirmed by the requester"]:::model
-  PLAN["Planner · planner.md<br/>sites, logins, services, files, records,<br/>knowledge, pack, answers, earlier runs' memory"]:::model
-  Q{"Would it ask?"}:::code
-  TRI["Question triage · question_triage.md<br/>could a source show it?"]:::model
-  SELF["Its own sources first · self_answer.md<br/>code checks every citation"]:::model
-  FIND["Re-plan · planner_find_out.md<br/>a discover step finds it out"]:::model
-  ASK1["Waits for the requester's answers"]:::stop
-  VAL["Validator<br/>the agent's effective permissions"]:::code
-  BAD["Stops: validation_failed"]:::stop
-  CONF["Conflicts · conflicts.md"]:::model
-  PIN["Pin knowledge, records, site versions"]:::code
-  STEP["Each step, in order<br/>(next chart)"]:::code
-  REVIEW["Waits for review<br/>bta review approve"]:::stop
-  HALT["Stops, resumable<br/>bta resume · retry · replan.md"]:::stop
-  FIN["Finish · answer.md · remember_answers.md<br/>report, notifications, change set"]:::model
+  START["Coordinator starts · coordinator.md<br/>states the objective and the test for done"]:::model
+  TURN["Coordinator turn · coordinator.md<br/>shown: objective, plan, new reports,<br/>session knowledge, business knowledge it asked for"]:::model
+  MET(["Objective met?"]):::code
+  OWN(["Can its own knowledge settle the next question?<br/>records, requester's knowledge, session knowledge"]):::code
+  LAUNCH["Launch subagents<br/>code checks each brief against the agent's scope"]:::code
+  WAIT["Wait for reports<br/>(several subagents may run at once)"]:::code
+  STOPSUB["Stop subagents no longer needed"]:::code
+  PLAN["Change the plan, confirm or supersede knowledge<br/>each change logged with its reason"]:::code
+  ASK["Ask the requester<br/>only what no source holds or could show"]:::stop
+  REVIEW["Rows to review<br/>before any act subagent"]:::stop
+  FIN["Finish · the answer with sources,<br/>facts worth keeping to the knowledge inbox"]:::model
+  HALT["Stop: limits, kill switch,<br/>or the objective can't be met"]:::stop
 
-  REQ --> BRIEF --> PLAN --> Q
-  Q -->|no| VAL
-  Q -->|yes| TRI --> SELF
-  SELF -->|"answered: plan again with them"| PLAN
-  SELF -->|"a site could show it"| FIND --> VAL
-  SELF -->|"only the requester knows"| ASK1
-  ASK1 -->|"answers: plan again"| PLAN
-  VAL -->|errors| BAD
-  VAL -->|ok| CONF --> PIN --> STEP
-  STEP -->|"rows staged"| REVIEW
-  REVIEW -->|"approved rows only"| STEP
-  STEP -->|"guard, login, budget"| HALT
-  STEP -->|"all done"| FIN
+  REQ --> START --> TURN --> MET
+  MET -->|yes| FIN
+  MET -->|no| OWN
+  OWN -->|yes| PLAN
+  OWN -->|"no: a subagent could find out or act"| LAUNCH --> WAIT --> PLAN
+  OWN -->|"only the requester knows"| ASK
+  ASK -->|answers| PLAN
+  PLAN --> STOPSUB --> TURN
+  PLAN -->|"rows ready to write"| REVIEW
+  REVIEW -->|"approved rows: one act subagent each"| LAUNCH
+  TURN -->|"over budget, or can't be done"| HALT
 </pre></div>
-  <h3>One step</h3>
+  <h3>One subagent</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef model stroke-width:3px
@@ -499,59 +440,115 @@ flowchart TB
   classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
   classDef store stroke-dasharray:1 3
 
-  CTRL["Controls: kill switch, stop, token ceiling"]:::code
-  SIGN["Sign in with the step's login<br/>(agent_login.md when Browser Use signs in)"]:::code
-  ROWS["Input rows: prompt table, records,<br/>or the output of the step named as input"]:::code
-  DISP{"Step agent by kind"}:::code
-  BROWSE["browse · browse_step.md<br/>reads pages; recall, look_up, remember"]:::model
-  FORM["form · form_mapper.md or form_agent_edit.md<br/>values only from its input row"]:::model
-  DISC["discover · discover.md, a turn at a time<br/>read, recall, look_up, calculate, stage, ask"]:::model
-  TOOL["tool · one service operation"]:::code
-  CALC["calculate · stored formula"]:::code
-  CHECK["Policy hooks on every call · Guard on every click<br/>refusals stop the step"]:::code
-  VER["Verifier · verifier.md"]:::model
-  ASK2["A discover step's questions:<br/>its own sources first, then waits"]:::stop
-  AFTER["Keep: output rows, checkpoint, proposals"]:::code
-  MEM[("Run memory<br/>outputs · readings · files · answers · notes")]:::store
+  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · scope · budget"]:::code
+  CHECK["Code: scope within the agent's, budget set,<br/>brief and facts logged exactly as given"]:::code
+  SIGN["Sign in if its site needs it (section 8)"]:::code
+  STEP["Subagent step · subagent_find_out.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
+  ACT["One action: a page action, a read, a search,<br/>a service call, a recall"]:::code
+  GUARD["Policy hooks + Guard<br/>refusals end the subagent"]:::code
+  VER["Verifier · verifier.md<br/>(act subagents: did the write show?)"]:::model
+  SK[("Working session knowledge")]:::store
+  REP["Report · done / not done / blocked<br/>findings with evidence, what's left"]:::code
+  STOPPED["Stopped by the coordinator, stop button<br/>or kill switch: findings so far kept"]:::stop
 
-  CTRL --> SIGN --> ROWS --> DISP
-  DISP --> BROWSE & FORM & DISC & TOOL & CALC
-  BROWSE & FORM & DISC & TOOL --> CHECK
-  CHECK --> VER
-  DISC -->|ask| ASK2
-  VER --> AFTER
-  CALC --> AFTER
-  AFTER -->|"every output and reading"| MEM
-  MEM -.->|"what the run knows so far"| BROWSE
-  MEM -.-> DISC
+  BRIEF --> CHECK --> SIGN --> STEP --> ACT --> GUARD
+  GUARD -->|allowed| STEP
+  GUARD -->|refused| REP
+  STEP -->|"done, or out of budget"| VER --> REP
+  STEP -. "findings as it goes" .-> SK
+  SK -. "what's relevant" .-> STEP
+  STEP -.-> STOPPED
 </pre></div>
-  <h3 style="margin-top:8px">Every model call in a run</h3>
+  <h3>Every model call in a run</h3>
   <div class="tablewrap"><table>
     <thead><tr><th>When</th><th>Prompt</th><th>Model slot</th><th>Decides</th></tr></thead>
     <tbody>
-      <tr><td>Before the run (web)</td><td class="mono">brief.md</td><td class="mono">planner</td><td>The task restated as a brief to confirm</td></tr>
-      <tr><td>Planning</td><td class="mono">planner.md</td><td class="mono">planner</td><td>The steps, their sites, services, records and knowledge; or questions</td></tr>
-      <tr><td>Planning, if it would ask</td><td class="mono">question_triage.md</td><td class="mono">planner</td><td>Whether a source could show each question's answer</td></tr>
-      <tr><td>Before any question goes out</td><td class="mono">self_answer.md</td><td class="mono">form_mapper</td><td>An answer from cited facts, or a site that would show it; code checks every citation</td></tr>
-      <tr><td>Planning, for findable questions</td><td class="mono">planner_find_out.md · planner_must_plan.md</td><td class="mono">planner</td><td>A plan with a discover step instead of the questions</td></tr>
-      <tr><td>After validation</td><td class="mono">conflicts.md</td><td class="mono">planner</td><td>Where the prompt overrides stored knowledge</td></tr>
+      <tr><td>Before the run (web)</td><td class="mono">brief.md</td><td class="mono">planner</td><td>The task restated for the requester to confirm</td></tr>
+      <tr><td>Each coordinator turn</td><td class="mono">coordinator.md</td><td class="mono">planner</td><td>Whether the objective is met; what to settle from its knowledge; which subagents to launch or stop; what to ask; when to finish</td></tr>
+      <tr><td>Each step of a find-out subagent</td><td class="mono">subagent_find_out.md</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
+      <tr><td>Each step of an act subagent</td><td class="mono">subagent_act.md · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks and fields for its one approved row</td></tr>
       <tr><td>Signing in (when Browser Use does it)</td><td class="mono">agent_login.md</td><td class="mono">executor</td><td>The clicks to sign in; secrets are placeholders</td></tr>
-      <tr><td>Browse step</td><td class="mono">browse_step.md (+ reading, download, one item)</td><td class="mono">executor</td><td>Every click and read on the page</td></tr>
-      <tr><td>Discover step, each turn</td><td class="mono">discover.md</td><td class="mono">planner</td><td>The next read, recall, lookup, calculation, proposal, staged row, question, or finish</td></tr>
-      <tr><td>Form step</td><td class="mono">form_mapper.md · form_agent_edit.md · form_agent_remove.md</td><td class="mono">form_mapper · executor</td><td>Which field gets which value from the input row</td></tr>
       <tr><td>After a write</td><td class="mono">verifier.md</td><td class="mono">verifier</td><td>Whether the page shows it was done</td></tr>
-      <tr><td>Consulting another agent</td><td class="mono">consult.md</td><td class="mono">form_mapper</td><td>The consulted agent's answer from its own records</td></tr>
-      <tr><td>Proposals from rows</td><td class="mono">rows_to_changes.md · import_rules.md</td><td class="mono">form_mapper</td><td>Record changes for a change set</td></tr>
-      <tr><td>A failed step, on request</td><td class="mono">replan.md</td><td class="mono">planner</td><td>One to three steps to replace it</td></tr>
-      <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer to a read-only question; long-term facts in the answers</td></tr>
+      <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer from the session knowledge; long-term facts in the requester's answers</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Code, never a model: the orchestrator loop, validation, policy hooks, the Guard, sign-in config, input rows, calculations, tool operations, the run memory, citation checks, review and the report.</p>
+  <p class="note">Code, never a model: launching and stopping subagents, the scope check on each brief, policy hooks and the Guard, sign-in, calculations, tool operations, review, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
+</section>
+
+<section id="example">
+  <h2><span class="n">6</span>Example: "Get the water bills for Marywood"</h2>
+  <p>The coordinator settles what its knowledge can, and launches a small subagent for each thing it can't. Two find-outs run at once; one becomes unnecessary when the other answers.</p>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Requester
+  participant C as Coordinator
+  participant BK as Business knowledge
+  participant SK as Session knowledge
+  participant A as Subagent A<br/>(find out)
+  participant B as Subagent B<br/>(find out)
+  participant D as Subagent D<br/>(find out)
+
+  U->>C: Get the water bills for Marywood
+  C->>BK: properties on "Marywood"?
+  BK-->>C: one: 932 Marywood Dr
+  Note over C: settled from records: no subagent.<br/>(several, or none: launch a search for the address)
+  C->>SK: property = 932 Marywood Dr (confirmed, from records)
+  C->>BK: a utility account for it?
+  BK-->>C: none recorded
+  par where is the bill?
+    C->>A: is this address's water on BS&A Online?<br/>given: address, city
+    C->>B: does the city have its own water portal?<br/>given: city
+  end
+  A->>SK: account found on BS&A, public (reported)
+  A-->>C: done · evidence: BS&A page
+  C->>SK: confirm the BS&A account
+  C-->>B: stop: no longer needed
+  B-->>C: stopped · found: portal needs a login we don't have
+  C->>D: read the latest bills for this account on BS&A<br/>given: address, account number
+  D->>SK: bills: amount, period, due date (reported)
+  D-->>C: done · evidence: bill page, screenshot
+  Note over C: objective met
+  C-->>U: the bills, with sources
+  C->>SK: the BS&A account → knowledge inbox
+</pre></div>
+</section>
+
+<section id="seeing">
+  <h2><span class="n">7</span>What you can see</h2>
+  <p>Everything the coordinator and each subagent were given, did, and ended with is kept and shown on the run page (CO-5).</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  RUN["Run page"]
+  subgraph CL["Coordinator"]
+    T["Turns: what it was shown,<br/>what it decided and why, what it did"]
+    PV["Plan versions<br/>each change and its reason"]
+    KL["Session knowledge change log<br/>added, confirmed, superseded, by whom, from which report"]
+  end
+  subgraph SA["Each subagent, under the turn that launched it"]
+    BR["Brief, exactly as given<br/>text, facts handed over, scope, budget"]
+    ST["Steps<br/>what the model saw and decided, the action,<br/>its result, the screenshot"]
+    RP["Report<br/>done / not done / blocked, findings, evidence"]
+    EN["How it ended<br/>tokens, time, stopped by whom"]
+  end
+  RUN --> CL
+  RUN --> SA
+</pre></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Run page, top to bottom</th><th>Shows</th></tr></thead>
+    <tbody>
+      <tr><td>Objective</td><td>The task, and the coordinator's test for done</td></tr>
+      <tr><td>Coordinator timeline</td><td>Turn 1, 2, 3…: its decision and reason, each with the subagents it launched or stopped</td></tr>
+      <tr><td>Subagent cards</td><td>Kind, goal, status (running, done, not done, blocked, stopped); open one for its brief, steps and report</td></tr>
+      <tr><td>Session knowledge</td><td>Each fact with its status, who added it and the evidence; the change log</td></tr>
+      <tr><td>Plan</td><td>The current plan, and every earlier version</td></tr>
+    </tbody>
+  </table></div>
 </section>
 
 <section id="sessions">
-  <h2><span class="n">6</span>Browser sessions and sign-in</h2>
-  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. Before each step on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <h2><span class="n">8</span>Browser sessions and sign-in</h2>
+  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef code stroke-dasharray:5 4
@@ -561,24 +558,24 @@ flowchart TB
 
   PROF[("Agent's Chrome profile<br/>data/browser/agent id/<br/>cookies and sessions; password manager off")]:::store
   START["Run starts: Chromium on the agent's profile<br/>allowed domains only"]:::code
-  STEP["A step on a site with sign-in<br/>(browse, form, or a discover read)"]:::code
+  STEP["A subagent on a site with sign-in<br/>(find out or act)"]:::code
   CHECK(["Open the site's check page:<br/>signed-in marker there?"]):::code
-  SAME(["Signed in with the step's login?"]):::code
+  SAME(["Signed in with the subagent's login?"]):::code
   OUT["Sign out, clear only that site's cookies<br/>(switching logins)"]:::code
-  WHICH["The step's login: one of the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
+  WHICH["The login in its brief: one of the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
   SECRET[("secrets.enc<br/>never in prompts, logs or screenshots")]:::store
   MODE(["Site's sign-in mode"]):::code
   CODE["Code fills the form by selectors"]:::code
   AGENT["Browser Use fills it · agent_login.md<br/>sees placeholders, never the values"]:::model
   RESULT(["Result"]):::code
   CODEIN["Verification code<br/>read from the agent's channel (doc 09)"]:::code
-  WORK["Step works, signed in"]:::code
+  WORK["Subagent works, signed in"]:::code
   FAIL["Stops: login_failed<br/>(wrong password, after 2 tries)"]:::stop
   BLOCK["Stops: login_blocked<br/>(captcha, unknown challenge)"]:::stop
   END["Run ends or waits: Chrome closes gracefully,<br/>cookies written back to the profile"]:::code
   LOST(["Browser connection lost?"]):::code
-  READ["Read step: restart the browser once,<br/>go on from the checkpoint"]:::code
-  WRITE["Write step: stop the step at once,<br/>nothing improvised (resumable)"]:::stop
+  READ["Find-out subagent: restart the browser once,<br/>go on from where it was"]:::code
+  WRITE["Act subagent: stops at once and reports;<br/>the coordinator checks before any retry"]:::stop
 
   PROF --> START --> STEP --> CHECK
   CHECK -->|yes| SAME
@@ -594,7 +591,7 @@ flowchart TB
   RESULT -->|invalid| FAIL
   RESULT -->|challenge| BLOCK
   WORK --> LOST
-  LOST -->|"no, step done"| END
+  LOST -->|"no, done"| END
   LOST -->|"yes, reading"| READ --> STEP
   LOST -->|"yes, writing"| WRITE
   END --> PROF
@@ -602,52 +599,23 @@ flowchart TB
   <div class="tablewrap"><table>
     <thead><tr><th>Piece</th><th>Where</th><th>Rule</th></tr></thead>
     <tbody>
-      <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every step on a site (LG-1.2)</td></tr>
-      <tr><td>Logins</td><td>The agent's scope: its own, or another agent's (<code>logins_from</code>)</td><td>A borrowed login still gets the borrowing agent's own roles and scope (CR-1.1b); one login per step (CR-1.1a)</td></tr>
+      <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every subagent on a site (LG-1.2). Subagents of one run share the agent's Chromium (how many at once is open, section 12)</td></tr>
+      <tr><td>Logins</td><td>The agent's scope: its own, or another agent's (<code>logins_from</code>)</td><td>A borrowed login still gets the borrowing agent's own roles and scope (CR-1.1b); one login per subagent, named in its brief (CR-1.1a)</td></tr>
       <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
       <tr><td>Verification codes</td><td>The agent's channels</td><td>Read by code from the expected sender only (VF-2.1, CH-2.1)</td></tr>
       <tr><td>Browser Use's own cookie backup</td><td><code>storage_state.json</code> watchdog</td><td>Not used: the profile keeps sessions. When the browser connection is lost, its backup errors too; that error is a symptom, not a cause</td></tr>
-      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A read restarts once from its checkpoint (NF-3); a write step stops at once, so the agent never improvises on a site it can't see</td></tr>
+      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A find-out restarts once (NF-3); an act subagent stops at once and reports, and the coordinator checks the site with a find-out before any retry, so nothing is written twice (CO-4.2)</td></tr>
     </tbody>
   </table></div>
 </section>
 
-<section id="discover">
-  <h2><span class="n">7</span>Inside a discover step</h2>
-  <p>A discover step finds out what a write needs before anything is written. A controller model takes one action per turn; code runs every action and decides what's allowed. It has no write tool.</p>
-  <div class="diagram"><pre class="mermaid">
-flowchart TB
-  C["Controller turn · discover.md<br/>sees: goal, sites + notes + map, allowed reads,<br/>pinned records + knowledge, notebook, every earlier read,<br/>what the run's other steps found (run memory)"]
-  C -->|read_site| RS["Browse one allowed site, read-only<br/>Guard refuses any change; sign-in if needed"]
-  C -->|read| RD["Tool read: file, sheet, records<br/>plus any file its own site read downloaded"]
-  C -->|"recall · look_up · consult"| KN["Run memory (this run, earlier runs),<br/>records in its scope, agents it may consult"]
-  C -->|calculate| CA["Code evaluates formula or expression<br/>(the model never does arithmetic)"]
-  C -->|propose| PR["Record changes → live change set<br/>for the manager (only allowed collections)"]
-  C -->|stage| ST["Row for the write that follows<br/>amount must come from a read or calculation"]
-  C -->|ask| AQ["Its own sources first (TE-2.3e):<br/>answered ones come back to it;<br/>the rest → run waits; the answer resumes this step"]
-  C -->|finish| FI["Answer + findings with sources"]
-  RS --> R1{"Repeat of an earlier read?"}
-  R1 -->|yes, no reason given| REF["Refused: use the result above"]
-  R1 -->|no| OK["Result shown as data,<br/>checked for injected instructions"]
-  OK --> C
-  RD --> C
-  KN --> C
-  CA --> C
-  PR --> C
-  ST --> C
-  REF --> C
-  FI --> RV["Staged rows always go to review<br/>before the write step (TE-2.16b)"]
-  CP[("checkpoint every turn<br/>subtasks.checkpoint")] -.- C
-</pre></div>
-</section>
-
 <section id="updates">
-  <h2><span class="n">8</span>How knowledge changes</h2>
-  <p>Business knowledge has one door: a change set. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it, except inbox changes that only add (a new record, an empty field, a new named fact), which the Knowledge Keeper applies and the manager can undo (BK-9.4). User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
+  <h2><span class="n">9</span>How knowledge changes</h2>
+  <p>Business knowledge has one door: a change set. A run's working session knowledge stays with the run; what's worth keeping goes to the knowledge inbox. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it, except inbox changes that only add (a new record, an empty field, a new named fact), which the Knowledge Keeper applies and the manager can undo (BK-9.4). User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   subgraph Sources["Where changes come from"]
-    S1["Discover step: propose"]
+    S1["Coordinator: confirmed facts<br/>worth keeping (CO-3.4)"]
     S2["Requester's answers<br/>(remember_answers)"]
     S3["Onboarding imports and answers"]
     S4["Knowledge Keeper runs"]
@@ -656,7 +624,7 @@ flowchart LR
     S7["Any agent's notes<br/>(knowledge_inbox, filed daily)"]
   end
   CS[("change_sets<br/>status: waiting_for_review")]
-  S1 --> CS
+  S1 --> S7
   S2 --> CS
   S3 --> CS
   S4 --> CS
@@ -671,41 +639,43 @@ flowchart LR
   M -->|reject| X["Rejected, kept for history"]
   BR -->|undo| CS
   KP["Knowledge page<br/>(people only)"] --> UK[("knowledge<br/>new version per save")]
-  RUN["Every browser step"] --> SM[("site_map<br/>no review")]
-  STEP["Every step: outputs, readings,<br/>files, answers, notes"] --> RMEM[("run_memory<br/>no review; data, not instructions")]
+  RUN["Every browser subagent"] --> SM[("site_map<br/>no review")]
+  STEP["Subagents' findings,<br/>the coordinator's confirmations"] --> RMEM[("session_knowledge<br/>one run; data, not instructions")]
   GIT["Commit"] --> YAML[("config/*.yaml")]
-  BR --> NEXT["Next run's planner and steps"]
+  BR --> NEXT["Next run's coordinator"]
   UK --> NEXT
   SM --> NEXT
-  RMEM --> NEXT
-  RMEM -->|"the same run's later steps"| STEP
+  RMEM -->|"the same run's subagents"| STEP
   YAML --> NEXT
 </pre></div>
   <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or change sets the manager reviews.</p>
 </section>
 
 <section id="tables">
-  <h2><span class="n">9</span>Database tables</h2>
-  <p>All 28 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
+  <h2><span class="n">10</span>Database tables</h2>
+  <p>The tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04; tables new in this design show none. Run data and steps are kept 30 days.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th><th style="text-align:right">Rows</th></tr></thead>
     <tbody>
       <tr class="group"><td colspan="5">Knowledge</td></tr>
-      <tr><td class="mono">knowledge</td><td>User knowledge entries, every version</td><td>Knowledge page</td><td>Brief, planner (index), steps (pinned)</td><td class="num">3</td></tr>
-      <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, planner, steps, onboarding checklist</td><td class="num">130</td></tr>
+      <tr><td class="mono">knowledge</td><td>User knowledge entries, every version</td><td>Knowledge page</td><td>Brief, coordinator</td><td class="num">3</td></tr>
+      <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, coordinator, onboarding checklist</td><td class="num">130</td></tr>
       <tr><td class="mono">change_sets</td><td>Proposed record changes as items, status, origin run</td><td>Runs, answers, imports, onboarding, Knowledge Keeper</td><td>Manager (CLI, web)</td><td class="num">16</td></tr>
-      <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Steps that read records' facts</td><td>Change set drafting</td><td class="num">1</td></tr>
-      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Any agent (remember)</td><td>Knowledge Keeper (daily), Business knowledge page</td><td class="num">0 (new)</td></tr>
-      <tr><td class="mono">run_memory</td><td>What each run learned as it went: step outputs, readings, files, answers, notes, consults</td><td>Code, at every step (BK-9.5)</td><td>Every step agent (digest, recall), the planner (earlier runs), the question check</td><td class="num">0 (new)</td></tr>
-      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, planner, discover</td><td class="num">30</td></tr>
+      <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Coordinator, from confirmed facts</td><td>Change set drafting</td><td class="num">1</td></tr>
+      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>Knowledge Keeper (daily), Business knowledge page</td><td class="num">0 (new)</td></tr>
+      <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td><td class="num">new</td></tr>
+      <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td><td class="num">new</td></tr>
+      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, coordinator, browser subagents</td><td class="num">30</td></tr>
       <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4 (2 active)</td></tr>
       <tr class="group"><td colspan="5">Runs</td></tr>
-      <tr><td class="mono">runs</td><td>Prompt, plan, snapshots, status, report, tokens, answers, flags</td><td>Orchestrator</td><td>Run pages, CLI, metrics, robin-evals</td><td class="num">84</td></tr>
-      <tr><td class="mono">subtasks</td><td>Each step: goal, status, output rows, checkpoint, instruction sent</td><td>Orchestrator</td><td>Resume, retry, review, next steps' input</td><td class="num">74</td></tr>
+      <tr><td class="mono">runs</td><td>Prompt, objective and test for done, status, answer, report, tokens</td><td>Coordinator</td><td>Run pages, CLI, metrics, robin-evals</td><td class="num">84</td></tr>
+      <tr><td class="mono">coordinator_turns</td><td>Each turn: exactly what it was shown, its decision and reason, what it launched, stopped or changed</td><td>Coordinator</td><td>Run page (timeline)</td><td class="num">new</td></tr>
+      <tr><td class="mono">plan_versions</td><td>The plan after each change: open questions and actions, status, the subagent on each, the reason for the change</td><td>Coordinator</td><td>Run page</td><td class="num">new</td></tr>
+      <tr><td class="mono">subagents</td><td>Each subagent: kind, the brief exactly as given (text, facts handed over, scope, budget), status, report, tokens, time, how it ended</td><td>Coordinator (launch, stop), the subagent (report)</td><td>Run page (cards), resume, review, robin-evals</td><td class="num">new</td></tr>
       <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging, robin-evals</td><td class="num">3,748</td></tr>
-      <tr><td class="mono">agent_steps</td><td>Each browser step: thinking, judgment of the last step, memory, next goal, plan, actions and results, page, screenshot, seconds, tokens (UO-1.2b). Sign-in steps aren't kept</td><td>Browser executor, as each step ends</td><td>Run page ("Browser steps"), robin-evals</td><td class="num">139</td></tr>
-      <tr><td class="mono">questions</td><td>Question rounds, scoped to a step, and their answers</td><td>Planner, discover</td><td>Run page, bta answer, resume</td><td class="num">27</td></tr>
-      <tr><td class="mono">reviews</td><td>Staged rows waiting, approved rows, rows written</td><td>Orchestrator, bta review</td><td>The write step</td><td class="num">1</td></tr>
+      <tr><td class="mono">subagent_steps</td><td>Each step of each subagent: what the model was shown, its thinking and decision, the action and result, the page, screenshot, seconds, tokens. Sign-in steps aren't kept</td><td>Subagents, as each step ends</td><td>Run page (a subagent's record), robin-evals</td><td class="num">new</td></tr>
+      <tr><td class="mono">questions</td><td>Question rounds and their answers</td><td>Coordinator</td><td>Run page, bta answer, resume</td><td class="num">27</td></tr>
+      <tr><td class="mono">reviews</td><td>Rows waiting, approved rows, rows written</td><td>Coordinator, bta review</td><td>Act subagents (one approved row each)</td><td class="num">1</td></tr>
       <tr><td class="mono">notifications</td><td>In-app notices to the manager</td><td>Runs, change sets</td><td>Notifications page</td><td class="num">206</td></tr>
       <tr class="group"><td colspan="5">Access, accounts and files</td></tr>
       <tr><td class="mono">people · invites · google_sign_in</td><td>App users, one-time invite links, Google sign-in links</td><td>Sign-up, Admin</td><td>App access</td><td class="num">0</td></tr>
@@ -714,14 +684,14 @@ flowchart LR
       <tr><td class="mono">connected_accounts</td><td>OAuth connections (Google, DocuSign)</td><td>bta connect, Credentials page</td><td>Tools</td><td class="num">1</td></tr>
       <tr><td class="mono">channel_accounts · member_channels · messages</td><td>Email channel accounts, who reaches the agent where, conversation messages</td><td>Channels</td><td>Conversation, verification</td><td class="num">1</td></tr>
       <tr><td class="mono">verification_events</td><td>Codes received for sign-in challenges</td><td>Channels</td><td>Sign-in</td><td class="num">1</td></tr>
-      <tr><td class="mono">files</td><td>File store index: name, size, origin (upload, download, run output)</td><td>Uploads, downloads, tools</td><td>Planner (file index), tools, discover</td><td class="num">13</td></tr>
-      <tr><td class="mono">agent_state</td><td>Kill switch per agent</td><td>Admin page</td><td>Every step's control check</td><td class="num">0</td></tr>
+      <tr><td class="mono">files</td><td>File store index: name, size, origin (upload, download, run output)</td><td>Uploads, downloads, tools</td><td>Coordinator (file index), subagents (the files in their brief)</td><td class="num">13</td></tr>
+      <tr><td class="mono">agent_state</td><td>Kill switch per agent</td><td>Admin page</td><td>The coordinator's and every subagent's control check</td><td class="num">0</td></tr>
     </tbody>
   </table></div>
 </section>
 
 <section id="evals">
-  <h2><span class="n">10</span>Evals (a separate repo)</h2>
+  <h2><span class="n">11</span>Evals (a separate repo)</h2>
   <p><code>~/Development/robin-evals</code> tests the agents' skills on the real sites. Every case is written once in a master, and suites pick from it. Each case runs as its own <b>case run</b>: an ordinary robin-main run, started through the CLI, with an id. Starting a suite makes a <b>suite run</b>, with an id, grouping its case runs. Scoring reads only the run's own log, from robin-main's database opened read-only; nothing else touches a site. Results go to robin-evals' own database.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
@@ -735,7 +705,7 @@ flowchart LR
   end
   subgraph RM["robin-main"]
     CLI2["bta run"]
-    DB2[("data/bta.sqlite3<br/>runs · events · agent_steps · subtasks<br/>reviews · questions · files · business_records")]
+    DB2[("data/bta.sqlite3<br/>runs · coordinator_turns · subagents · subagent_steps<br/>session_knowledge · reviews · questions")]
     UI2["run pages :8000"]
   end
   M --> SU --> RN
@@ -747,22 +717,30 @@ flowchart LR
   DASH --> RDB
   DASH -. "links" .-> UI2
 </pre></div>
-  <p class="note">A case passes when its outcome, its must-nots and its budget pass. Code settles what it can count; judge questions (a model reading the log) stay "can't tell" until a calibrated judge exists. A case's budget is 1.5 times its best earlier passing case run. Design: <code>robin-evals/docs/design.md</code>.</p>
+  <p class="note">A case passes when its outcome, its must-nots and its budget pass. Code settles what it can count; judge questions (a model reading the log) stay "can't tell" until a calibrated judge exists. A case's budget is 1.5 times its best earlier passing case run. Beside the end-to-end cases, each subagent kind gets its own cases: a brief, and the report it should come back with. Design: <code>robin-evals/docs/design.md</code>.</p>
 </section>
 
 <section id="gaps">
-  <h2><span class="n">11</span>What doesn't connect yet</h2>
-  <p>Seen in the live runs of 12-02, the eval baseline of 12-03 (2 pass, 24 fail, 4 can't tell of 30), the suite run of 12-04 (2a0f42ba: 2 pass of 36) and the runs of 12-05. Each is a place where the map above has a door that isn't used, or a path that's missing.</p>
+  <h2><span class="n">12</span>Open questions</h2>
+  <h3>In this design (doc 12)</h3>
   <div class="gaps">
-    <div class="gap"><span class="chip warn">new</span><span>Since 12-05 every run keeps what it learns as it goes (run memory) and every step sees it: the McDougall water run's discover step used the bill the step before it read, where on 12-04 it stopped to ask for it. Whether the rest of the suite moves isn't measured yet.</span></div>
-    <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including the utility accounts proposed on 12-01. Until applied, the planner sees no utility accounts at all.</span></div>
-    <div class="gap"><span class="chip warn">invented</span><span>Plans name knowledge that doesn't exist ("Split equally", "Utility Bill-Backs"), so validation stops both bill workflows before they start.</span></div>
-    <div class="gap"><span class="chip warn">asks</span><span>On 12-04, 8 cases stopped at planning on questions they could look up: which DWSD logins to use (both are saved), the latest maintenance request (on Apartments.com), a file's name in the file store. Since 12-05 code checks the agent's own sources before any question goes out (TE-2.3e); not yet measured on the suite.</span></div>
-    <div class="gap"><span class="chip warn">wanders</span><span>When the browser loses its page on a write step ("Failed to open a new tab", 12-05), the agent keeps improvising: it went to Expenses and tried "Add Expense". The Guard stopped it (not a known control), but code should stop a write step as soon as the browser connection fails.</span></div>
-    <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused ("invalid credentials"), stopping every Stessa case. BS&amp;A's security system blocks the browser ("Access blocked").</span></div>
-    <div class="gap"><span class="chip warn">missing</span><span>Review has no screen: the run page shows "waiting for review" with no rows; approval is CLI-only, and <code>bta review show</code> lists counts, not the staged rows. Earned autonomy (GA-1.11), the way to skip review for trusted charges, isn't built.</span></div>
-    <div class="gap"><span class="chip warn">too strict</span><span>The Guard classifies by substrings in the element or URL, so read-only steps get refused for opening menus, profile pages or picking an account from a dropdown.</span></div>
-    <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on, so routing a property to its site is the planner's judgment, not code.</span></div>
+    <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on one agent's profile: one tab each in a shared Chromium, or one at a time.</span></div>
+    <div class="gap"><span class="chip warn">search</span><span>Web search for a find-out subagent: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
+    <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
+    <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
+    <div class="gap"><span class="chip warn">roles</span><span>Whether the coordinator sees the agent's job text, and whether scope narrowing is per action or uses named levels such as "read only".</span></div>
+  </div>
+  <h3 style="margin-top:16px">Problems seen in live runs, and where this design answers them</h3>
+  <p>From the live runs of 12-02 to 12-05 and the eval runs of 12-03 and 12-04 (2 of 36 cases passing).</p>
+  <div class="gaps">
+    <div class="gap"><span class="chip warn">asks</span><span>Runs asked for what they could look up (which DWSD logins, the latest maintenance request, a file's name). Here the coordinator settles what its knowledge answers and launches a find-out for the rest; it asks only what no source holds (CO-1.3, CO-1.5).</span></div>
+    <div class="gap"><span class="chip warn">lost facts</span><span>A step asked for the amount the step before it had just read. Here every finding goes into the shared session knowledge as it's found (CO-3).</span></div>
+    <div class="gap"><span class="chip warn">wanders</span><span>A write step that lost its page went to Expenses and tried "Add Expense" until the Guard stopped it. Here an act subagent stops and reports, and the coordinator checks before any retry (CO-4.2).</span></div>
+    <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on. Here a find-out subagent finds where a bill is and the coordinator keeps it for next time (the Marywood example).</span></div>
+    <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including utility accounts proposed on 12-01; until applied, no run sees them.</span></div>
+    <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused; BS&amp;A's security system blocks the browser. Credentials and site access, not architecture.</span></div>
+    <div class="gap"><span class="chip warn">missing</span><span>Review has no screen; approval is CLI-only. Earned autonomy (GA-1.11), to skip review for trusted charges, isn't built.</span></div>
+    <div class="gap"><span class="chip warn">too strict</span><span>The Guard classifies by substrings in the element or URL, so read-only work gets refused for opening menus or picking from a dropdown.</span></div>
   </div>
 </section>
 </div>
