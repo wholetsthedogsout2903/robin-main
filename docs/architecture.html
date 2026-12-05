@@ -1,5 +1,17 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document. Open this file in a browser; the diagrams draw themselves (Mermaid).
+  Update it in the same change as anything it describes: agents and roles, stores and tables, the run flow,
+  knowledge paths, evals. Refresh the row counts in section 7 with:
+    for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
+      echo "$t $(sqlite3 data/bta.sqlite3 "select count(*) from $t")"; done
+  and change the "as of" date in the header.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robin Platform Map</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
@@ -95,11 +107,16 @@ tr.group td { background: var(--bg); font-weight: 600; font-size: 12.5px; }
 .gaps { display: grid; gap: 10px; }
 .gap { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
 @media (max-width: 560px) { .kv { grid-template-columns: 1fr; } .kv dt { margin-top: 4px; } }
+body { margin: 0; }
+.layer code, .kv dd code { overflow-wrap: anywhere; }
+.diagram pre.mermaid:not([data-processed]) { color: var(--muted); font-family: var(--font-mono); font-size: 12px; white-space: pre; }
 </style>
+</head>
+<body>
 
 <div class="wrap">
 <header>
-  <div class="eyebrow">robin-main · browser task agent · as of 2026-12-02</div>
+  <div class="eyebrow">robin-main · browser task agent · as of 2026-12-04</div>
   <h1>How the agents, knowledge and data fit together</h1>
   <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ only by their role in config. Knowledge comes from four places with four different update paths, and a run pins the versions it uses when it plans.</p>
   <div class="legend">
@@ -109,7 +126,7 @@ tr.group td { background: var(--bg); font-weight: 600; font-size: 12.5px; }
   <nav class="toc" aria-label="Sections">
     <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Agents and roles</a><a href="#stores">3 · Where things live</a>
     <a href="#run">4 · One run</a><a href="#discover">5 · Inside discover</a><a href="#updates">6 · How knowledge changes</a>
-    <a href="#tables">7 · Database tables</a><a href="#gaps">8 · What doesn't connect yet</a>
+    <a href="#tables">7 · Database tables</a><a href="#evals">8 · Evals</a><a href="#gaps">9 · What doesn't connect yet</a>
   </nav>
 </header>
 
@@ -147,6 +164,7 @@ flowchart LR
   CFG[("config/*.yaml<br/>roles, sites, services, pack, settings")]
   DB[("SQLite<br/>data/bta.sqlite3")]
   DISK[("data/<br/>files, screenshots, browser profiles, secrets")]
+  EV["robin-evals · separate repo<br/>case runs, suite runs, dashboard :8010"]
 
   MGR --> WEB
   MEM --> WEB
@@ -167,8 +185,10 @@ flowchart LR
   DB --> PLAN
   DISK <--> BR
   DISK <--> TL
+  EV -- "starts runs: bta run" --> CLI
+  EV -. "reads logs, read-only" .-> DB
 </pre></div>
-  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time.</p>
+  <p class="note">There are no workers or queues: a run executes inside the process that started it (the web server, or the CLI command), and only one run per agent at a time. Evals live in their own repo and only start runs and read their logs (section 8).</p>
 </section>
 
 <section id="agents">
@@ -249,7 +269,7 @@ flowchart TB
       <ul>
         <li>User knowledge: <code>knowledge</code> (versioned)</li>
         <li>Business knowledge: <code>business_records</code> (versioned), <code>change_sets</code>, <code>knowledge_proposals</code></li>
-        <li>Runs: <code>runs</code>, <code>subtasks</code>, <code>events</code>, <code>questions</code>, <code>reviews</code></li>
+        <li>Runs: <code>runs</code>, <code>subtasks</code>, <code>events</code>, <code>agent_steps</code> (each browser step's reasoning), <code>questions</code>, <code>reviews</code></li>
         <li>Learned: <code>site_map</code></li>
         <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
         <li>Files index, channels, notifications</li>
@@ -287,7 +307,7 @@ flowchart TB
       <tr><td>Shape</td><td>Name, type (formula · procedure · default · definition), site tags, free text, optional structured formula</td><td>Collection + fields per the pack schema; links between records; external ids</td><td>YAML fields; site map = pages, menus, how reached, what was read there</td></tr>
       <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; site map is overwritten in place</td></tr>
       <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Only through change sets the manager applies (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, every run, no review</td></tr>
-      <tr><td>Rows today</td><td class="mono">1 entry, 3 versions</td><td class="mono">130 record versions · 16 change sets</td><td class="mono">7 profiles + 4 custom · 23 map pages</td></tr>
+      <tr><td>Rows today</td><td class="mono">1 entry, 3 versions</td><td class="mono">130 record versions · 16 change sets (8 waiting)</td><td class="mono">7 profiles + 2 custom · 30 map pages</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -321,7 +341,7 @@ sequenceDiagram
   O->>DB: plan, knowledge_snapshot, records_snapshot
   loop each subtask
     O->>X: run with pinned knowledge + records
-    X->>DB: events, checkpoint, output rows
+    X->>DB: events, browser steps, checkpoint, output rows
     X-->>O: rows / question / review stop
   end
   alt rows staged for review
@@ -337,7 +357,7 @@ sequenceDiagram
       <tr><td>Brief</td><td class="mono">planner</td><td>Site notes, logins (labels only), site map, glossary, user knowledge, business index</td><td>Nothing stored until Run; the original prompt kept in <code>runs.flags</code></td></tr>
       <tr><td>Planner</td><td class="mono">planner · Gemini 3.1 Pro, high thinking</td><td>Everything the role allows it to see (above), as indexes, not full content</td><td><code>runs.plan</code>, snapshots, questions</td></tr>
       <tr><td>Discover step</td><td class="mono">executor</td><td>Pinned records and knowledge in full, site notes and map, its own earlier reads (up to 40k chars)</td><td>Checkpoint each turn; proposals into a change set; staged rows</td></tr>
-      <tr><td>Browse / form step</td><td class="mono">executor · Gemini 3.5 Flash</td><td>Step goal, site notes, pinned knowledge; page screenshots and text</td><td>Events, screenshots, site map, downloads to the file store</td></tr>
+      <tr><td>Browse / form step</td><td class="mono">executor · Gemini 3.5 Flash</td><td>Step goal, site notes, pinned knowledge; page screenshots and text</td><td>Events, each step's reasoning and actions (<code>agent_steps</code>), screenshots, site map, downloads to the file store</td></tr>
       <tr><td>Tool step</td><td>none, or classifier</td><td>Service profile, file store, records</td><td>Tool output; business_knowledge service drafts change sets</td></tr>
       <tr><td>After answers</td><td class="mono">form_mapper</td><td>The requester's answers</td><td>Long-term facts as a change set (BK-6.5)</td></tr>
     </tbody>
@@ -409,7 +429,7 @@ flowchart LR
 
 <section id="tables">
   <h2><span class="n">7</span>Database tables</h2>
-  <p>All in <code>data/bta.sqlite3</code>. Counts are rows today.</p>
+  <p>All 26 tables in <code>data/bta.sqlite3</code>. Counts are rows as of 2026-12-04. Run data and steps are kept 30 days.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th><th style="text-align:right">Rows</th></tr></thead>
     <tbody>
@@ -418,37 +438,87 @@ flowchart LR
       <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, planner, steps, onboarding checklist</td><td class="num">130</td></tr>
       <tr><td class="mono">change_sets</td><td>Proposed record changes as items, status, origin run</td><td>Runs, answers, imports, onboarding, Knowledge Keeper</td><td>Manager (CLI, web)</td><td class="num">16</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Steps that read records' facts</td><td>Change set drafting</td><td class="num">1</td></tr>
-      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, planner, discover</td><td class="num">23</td></tr>
-      <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4</td></tr>
+      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, planner, discover</td><td class="num">30</td></tr>
+      <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4 (2 active)</td></tr>
       <tr class="group"><td colspan="5">Runs</td></tr>
-      <tr><td class="mono">runs</td><td>Prompt, plan, snapshots, status, report, tokens, answers, flags</td><td>Orchestrator</td><td>Run pages, CLI, metrics</td><td class="num">54</td></tr>
-      <tr><td class="mono">subtasks</td><td>Each step: goal, status, output rows, checkpoint, instruction sent</td><td>Orchestrator</td><td>Resume, retry, review, next steps' input</td><td class="num">54</td></tr>
-      <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging</td><td class="num">3,310</td></tr>
-      <tr><td class="mono">questions</td><td>Question rounds, scoped to a step, and their answers</td><td>Planner, discover</td><td>Run page, bta answer, resume</td><td class="num">17</td></tr>
+      <tr><td class="mono">runs</td><td>Prompt, plan, snapshots, status, report, tokens, answers, flags</td><td>Orchestrator</td><td>Run pages, CLI, metrics, robin-evals</td><td class="num">84</td></tr>
+      <tr><td class="mono">subtasks</td><td>Each step: goal, status, output rows, checkpoint, instruction sent</td><td>Orchestrator</td><td>Resume, retry, review, next steps' input</td><td class="num">74</td></tr>
+      <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging, robin-evals</td><td class="num">3,748</td></tr>
+      <tr><td class="mono">agent_steps</td><td>Each browser step: thinking, judgment of the last step, memory, next goal, plan, actions and results, page, screenshot, seconds, tokens (UO-1.2b). Sign-in steps aren't kept</td><td>Browser executor, as each step ends</td><td>Run page ("Browser steps"), robin-evals</td><td class="num">139</td></tr>
+      <tr><td class="mono">questions</td><td>Question rounds, scoped to a step, and their answers</td><td>Planner, discover</td><td>Run page, bta answer, resume</td><td class="num">27</td></tr>
       <tr><td class="mono">reviews</td><td>Staged rows waiting, approved rows, rows written</td><td>Orchestrator, bta review</td><td>The write step</td><td class="num">1</td></tr>
-      <tr><td class="mono">notifications</td><td>In-app notices to the manager</td><td>Runs, change sets</td><td>Notifications page</td><td class="num">141</td></tr>
+      <tr><td class="mono">notifications</td><td>In-app notices to the manager</td><td>Runs, change sets</td><td>Notifications page</td><td class="num">206</td></tr>
       <tr class="group"><td colspan="5">Access, accounts and files</td></tr>
       <tr><td class="mono">people · invites · google_sign_in</td><td>App users, one-time invite links, Google sign-in links</td><td>Sign-up, Admin</td><td>App access</td><td class="num">0</td></tr>
       <tr><td class="mono">credential_refs</td><td>Which site login is stored, its label and status (secret itself is in secrets.enc)</td><td>Credentials page, bta creds</td><td>Sign-in</td><td class="num">5</td></tr>
-      <tr><td class="mono">credential_audit</td><td>Every use of a credential</td><td>Sign-in</td><td>Audit</td><td class="num">76</td></tr>
+      <tr><td class="mono">credential_audit</td><td>Every use of a credential</td><td>Sign-in</td><td>Audit</td><td class="num">89</td></tr>
       <tr><td class="mono">connected_accounts</td><td>OAuth connections (Google, DocuSign)</td><td>bta connect, Credentials page</td><td>Tools</td><td class="num">1</td></tr>
       <tr><td class="mono">channel_accounts · member_channels · messages</td><td>Email channel accounts, who reaches the agent where, conversation messages</td><td>Channels</td><td>Conversation, verification</td><td class="num">1</td></tr>
       <tr><td class="mono">verification_events</td><td>Codes received for sign-in challenges</td><td>Channels</td><td>Sign-in</td><td class="num">1</td></tr>
-      <tr><td class="mono">files</td><td>File store index: name, size, origin (upload, download, run output)</td><td>Uploads, downloads, tools</td><td>Planner (file index), tools, discover</td><td class="num">12</td></tr>
+      <tr><td class="mono">files</td><td>File store index: name, size, origin (upload, download, run output)</td><td>Uploads, downloads, tools</td><td>Planner (file index), tools, discover</td><td class="num">13</td></tr>
       <tr><td class="mono">agent_state</td><td>Kill switch per agent</td><td>Admin page</td><td>Every step's control check</td><td class="num">0</td></tr>
     </tbody>
   </table></div>
 </section>
 
+<section id="evals">
+  <h2><span class="n">8</span>Evals (a separate repo)</h2>
+  <p><code>~/Development/robin-evals</code> tests the agents' skills on the real sites. Every case is written once in a master, and suites pick from it. Each case runs as its own <b>case run</b>: an ordinary robin-main run, started through the CLI, with an id. Starting a suite makes a <b>suite run</b>, with an id, grouping its case runs. Scoring reads only the run's own log, from robin-main's database opened read-only; nothing else touches a site. Results go to robin-evals' own database.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph EV["robin-evals"]
+    M["masters/property_management.yaml<br/>every case: skill, site, prompt, checks, judge"]
+    SU["suites/*.yaml<br/>core-skills · site-nuances · sign-in · end-to-end · full"]
+    RN["runner<br/>one case run at a time"]
+    SC["scorer<br/>metrics · checks · must-nots · budget"]
+    RDB[("data/results.sqlite3<br/>suite_runs · case_runs")]
+    DASH["dashboard :8010<br/>suite runs, case history, case run"]
+  end
+  subgraph RM["robin-main"]
+    CLI2["bta run"]
+    DB2[("data/bta.sqlite3<br/>runs · events · agent_steps · subtasks<br/>reviews · questions · files · business_records")]
+    UI2["run pages :8000"]
+  end
+  M --> SU --> RN
+  M --> RN
+  RN -- "PROMPT" --> CLI2 --> DB2
+  RN --> RDB
+  SC -. "read-only" .-> DB2
+  SC --> RDB
+  DASH --> RDB
+  DASH -. "links" .-> UI2
+</pre></div>
+  <p class="note">A case passes when its outcome, its must-nots and its budget pass. Code settles what it can count; judge questions (a model reading the log) stay "can't tell" until a calibrated judge exists. A case's budget is 1.5 times its best earlier passing case run. Design: <code>robin-evals/docs/design.md</code>.</p>
+</section>
+
 <section id="gaps">
-  <h2><span class="n">8</span>What doesn't connect yet</h2>
-  <p>Seen in today's live runs. Each is a place where the map above has a door that isn't used, or a path that's missing.</p>
+  <h2><span class="n">9</span>What doesn't connect yet</h2>
+  <p>Seen in the live runs of 12-02 and the first eval baseline of 12-03 (2 pass, 24 fail, 4 can't tell of 30). Each is a place where the map above has a door that isn't used, or a path that's missing.</p>
   <div class="gaps">
     <div class="gap"><span class="chip warn">unused</span><span>Discover steps can propose records but didn't: what a run learns (which provider bills a property, which sites have no account) isn't saved, so the next run reads every site again.</span></div>
-    <div class="gap"><span class="chip warn">waiting</span><span>Utility accounts proposed on 12-01 sit in three unapproved change sets. Until applied, the planner sees no utility accounts at all.</span></div>
+    <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including the utility accounts proposed on 12-01. Until applied, the planner sees no utility accounts at all.</span></div>
+    <div class="gap"><span class="chip warn">invented</span><span>Plans name knowledge that doesn't exist ("Split equally", "Utility Bill-Backs"), so validation stops both bill workflows before they start.</span></div>
+    <div class="gap"><span class="chip warn">asks</span><span>Runs ask for what they could look up: which DWSD logins to use (both are saved), the latest maintenance request's details (on Apartments.com), a file's name in the file store, a city office's email.</span></div>
+    <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused ("invalid credentials"), stopping every Stessa case. BS&amp;A's security system blocks the browser ("Access blocked").</span></div>
     <div class="gap"><span class="chip warn">missing</span><span>Review has no screen: the run page shows "waiting for review" with no rows; approval is CLI-only. Earned autonomy (GA-1.11), the way to skip review for trusted charges, isn't built.</span></div>
     <div class="gap"><span class="chip warn">too strict</span><span>The Guard classifies by substrings in the element or URL, so read-only steps get refused for opening menus, profile pages or picking an account from a dropdown.</span></div>
     <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on, so routing a property to its site is the planner's judgment, not code.</span></div>
   </div>
 </section>
 </div>
+
+<!-- Draws every <pre class="mermaid"> block, in the page's light or dark colors. Pinned version. -->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  (function () {
+    var forced = document.documentElement.getAttribute("data-theme");
+    var dark = forced ? forced === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    mermaid.initialize({
+      startOnLoad: true, securityLevel: "strict", theme: dark ? "dark" : "default",
+      themeVariables: { fontFamily: "IBM Plex Sans, system-ui, sans-serif", fontSize: "14px" },
+      flowchart: { htmlLabels: true, useMaxWidth: true }, sequence: { useMaxWidth: true }
+    });
+  })();
+</script>
+</body>
+</html>
