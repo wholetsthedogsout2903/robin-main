@@ -129,13 +129,13 @@ body { margin: 0; }
 <header>
   <div class="eyebrow">robin-main · browser task agent · as of 2026-12-05</div>
   <h1>How the agents, knowledge and data fit together</h1>
-  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. Agents differ by the roles they hold and their scope. Each run is a coordinator that launches small subagents. The coordinator alone reads the business's knowledge; what a run learns is shared among its subagents and the useful part goes back to the business's knowledge.</p>
+  <p class="lede">One Python process (<code>bta serve</code> or <code>bta run</code>) runs every agent. The agent is a coordinator that launches small subagents from a catalog of types; it writes only what its explicit write permissions allow. The coordinator alone reads the business's knowledge; what a run learns is shared among its subagents and the useful part goes back to the business's knowledge.</p>
   <div class="legend">
     <span class="chip cfg">YAML in git</span><span class="chip sql">SQLite · data/bta.sqlite3</span>
     <span class="chip disk">files on disk · data/</span><span class="chip ext">outside service</span>
   </div>
   <nav class="toc" aria-label="Sections">
-    <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Agents and roles</a><a href="#stores">3 · Where things live</a>
+    <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Coordinator, types and roles</a><a href="#stores">3 · Where things live</a>
     <a href="#coordinator">4 · Coordinator and subagents</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#example">6 · Example</a>
     <a href="#seeing">7 · What you can see</a><a href="#sessions">8 · Browser sessions</a><a href="#updates">9 · How knowledge changes</a>
     <a href="#tables">10 · Database tables</a><a href="#evals">11 · Evals</a><a href="#gaps">12 · Open questions</a>
@@ -144,7 +144,7 @@ body { margin: 0; }
 
 <section id="big-picture">
   <h2><span class="n">1</span>Big picture</h2>
-  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to find out or do; it does no work itself. Each subagent does one small thing (find one fact, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is checked against the agent's effective permissions (its roles and scope) and logged.</p>
+  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to find out or do; it does no work itself. Each subagent is an instance of a small type and does one thing (find one fact, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is checked against the agent's effective permissions (its roles and scope) and logged.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   P["People: requester, manager, admin<br/>web UI · CLI · email"]
@@ -152,11 +152,11 @@ flowchart TB
   COORD["Coordinator, one per run<br/>keeps the objective, decides, does no work"]
   SUBS["Subagents, small and many<br/>find out · act · compute"]
   SK[("Working session knowledge<br/>shared within the run")]
-  REV["Review before any write"]
+  WP[("Write permissions<br/>explicit, set by an admin")]
   POL["Policy hooks + Guard"]
   EXE["Browser · tools · channels"]
   OUT["Websites · Google, DocuSign, Twilio APIs"]
-  INBOX[("Knowledge inbox<br/>filed daily by the Knowledge Keeper")]
+  INBOX[("Knowledge inbox<br/>filed daily by a scheduled run")]
 
   P -->|task| COORD
   COORD -->|"answer, or a question"| P
@@ -165,7 +165,7 @@ flowchart TB
   SUBS -->|"report: done or not,<br/>findings with evidence"| COORD
   SUBS <-->|"read, add findings"| SK
   COORD <-->|"confirm, supersede"| SK
-  COORD --> REV -->|"one approved row each"| SUBS
+  WP -->|"what may be written"| COORD
   SUBS --> POL --> EXE --> OUT
   SK -->|"facts worth keeping"| INBOX --> BK
 </pre></div>
@@ -189,119 +189,155 @@ flowchart LR
 </section>
 
 <section id="agents">
-  <h2><span class="n">2</span>Agents and roles</h2>
-  <p>A <b>role</b> is a general, reusable kind of work: it grants action types on a kind of target (web pages, texts, email, documents, business records) and names no site, person or business. An <b>agent</b> is a worker: a job, a manager, the roles it holds, and its own <b>scope</b>, meaning which sites and services it may use, narrowed per target, which record collections it reads, and who it may contact. Agents and roles are config (<code>config/agent.yaml</code>); a new agent is a config entry. What an agent can use (the browser, tools, channels) follows from its roles; there's no separate capability setting. In a run, the agent's coordinator gives each subagent a part of the agent's scope, never more (CO-2.3).</p>
-
-  <div class="tablewrap"><table>
-    <thead><tr><th>Role</th><th>Grants</th><th>Runs through</th></tr></thead>
-    <tbody>
-      <tr><td class="mono">web-reader</td><td>read pages and extract from them</td><td>Browser</td></tr>
-      <tr><td class="mono">web-editor</td><td>edit and submit on web pages, including drafts</td><td>Browser</td></tr>
-      <tr><td class="mono">web-remover</td><td>delete on web pages</td><td>Browser</td></tr>
-      <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts), channels</td></tr>
-      <tr><td class="mono">email-drafter</td><td>read email and draft replies, never send</td><td>Tools (gmail)</td></tr>
-      <tr><td class="mono">document-handler</td><td>read and fill documents and sheets, files, send for signature</td><td>Tools (pdf, csv, sheets, drive, docusign, classify)</td></tr>
-      <tr><td class="mono">records-reader</td><td>read the business's records</td><td>The coordinator only; it hands subagents the facts they need</td></tr>
-      <tr><td class="mono">records-keeper</td><td>draft change sets to records, apply a manager's stated facts</td><td>Tools (business_knowledge)</td></tr>
-    </tbody>
-  </table></div>
-  <p class="note">Pay, publish, change settings and sign are granted by no role (GA-1.3, GA-1.2a). A coordinator role that delegates to other agents is P1.</p>
+  <h2><span class="n">2</span>The coordinator, subagent types and roles</h2>
+  <p>The <b>coordinator is the agent</b>: the one worker a business sets up, with its identity, manager, logins, budget, what it may read, and an explicit list of what it may write. Its work is done by <b>subagents</b>, each an instance of a small <b>type</b> from a catalog in config: one kind of question, or one kind of write. A type holds general <b>roles</b>, which say what kinds of action it may take. Nothing waits for review: a write happens only when one of the coordinator's write permissions allows it (doc 12, CO-4 and CO-7).</p>
 
   <div class="agents">
-    <article class="agent">
-      <div class="who"><h3>Ops Assistant</h3><span class="id">agent-1 · default</span></div>
+    <article class="agent" style="grid-column: 1 / -1">
+      <div class="who"><h3>The coordinator</h3><span class="id">one per business, for now · config/agent.yaml</span></div>
       <dl class="kv">
-        <dt>Job</dt><dd>Utility bills, lease billing, bookkeeping, documents.</dd>
-        <dt>Manager</dt><dd class="mono">mgr</dd>
-        <dt>Roles</dt><dd class="tags"><span class="tag">web-reader</span><span class="tag">web-editor</span><span class="tag">web-remover</span><span class="tag">document-handler</span><span class="tag">email-drafter</span><span class="tag">text-communicator</span><span class="tag">records-reader</span></dd>
-        <dt>Sites</dt><dd>Apartments.com: one-time bills on leases only (named controls). DTE, DWSD, BS&amp;A: read only. Stessa: labels and Trash, no submit. Ledger, billing: no delete. Admin-added sites: read only.</dd>
-        <dt>Services</dt><dd class="tags"><span class="tag">csv</span><span class="tag">pdf</span><span class="tag">google_sheets</span><span class="tag">google_drive</span><span class="tag">gmail</span><span class="tag">docusign</span><span class="tag">classify</span><span class="tag">texts (drafts only)</span></dd>
-        <dt>Records</dt><dd>All twelve collections.</dd>
-        <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
-        <dt>Budget</dt><dd class="mono">1M tokens · 50 irreversible · 20 per batch · subagents per run and at once</dd>
-      </dl>
-    </article>
-    <article class="agent">
-      <div class="who"><h3>Maintenance Coordinator</h3><span class="id">maintenance-1</span></div>
-      <dl class="kv">
-        <dt>Job</dt><dd>Turns a maintenance request into a text to the right contractor.</dd>
-        <dt>Manager</dt><dd class="mono">mgr</dd>
-        <dt>Roles</dt><dd class="tags"><span class="tag">web-reader</span><span class="tag">text-communicator</span><span class="tag">records-reader</span></dd>
-        <dt>Sites</dt><dd>Apartments.com, with agent-1's login (CR-1.1b).</dd>
-        <dt>Services</dt><dd class="tags"><span class="tag">texts</span></dd>
-        <dt>Records</dt><dd class="tags"><span class="tag">property</span><span class="tag">unit</span><span class="tag">contact</span><span class="tag">playbook</span><span class="tag">note</span></dd>
-        <dt>Recipients</dt><dd>Contractors, picked by trade (SM-1.7).</dd>
-        <dt>Budget</dt><dd class="mono">600k tokens · 10 texts · 20 per batch · subagents per run and at once</dd>
-      </dl>
-    </article>
-    <article class="agent">
-      <div class="who"><h3>Knowledge Keeper</h3><span class="id">knowledge-1</span></div>
-      <dl class="kv">
-        <dt>Job</dt><dd>Keeps the business's records current: change sets from instructions, files, proposals and the knowledge inbox.</dd>
-        <dt>Manager</dt><dd class="mono">mgr</dd>
-        <dt>Roles</dt><dd class="tags"><span class="tag">document-handler</span><span class="tag">records-reader</span><span class="tag">records-keeper</span></dd>
-        <dt>Sites</dt><dd>None (BK-5.6). It never touches a website.</dd>
-        <dt>Services</dt><dd class="tags"><span class="tag">business_knowledge</span><span class="tag">google_sheets (read only)</span><span class="tag">pdf (read only)</span><span class="tag">csv (read only)</span></dd>
-        <dt>Records</dt><dd>All twelve collections.</dd>
-        <dt>Budget</dt><dd class="mono">300k tokens · 50 irreversible · 50 per batch · subagents per run and at once</dd>
+        <dt>Identity</dt><dd>Name, email channel, manager (<span class="mono">mgr</span>), its Chrome profile and site logins.</dd>
+        <dt>Reads</dt><dd>Sites: Apartments.com, DTE, DWSD, BS&amp;A, Stessa, ledger, billing, admin-added sites. Services: sheets, drive, pdf, csv, gmail, classify, docusign, texts. Records: all twelve collections.</dd>
+        <dt>Budget</dt><dd class="mono">tokens · time · subagents per run and at once · writes per run</dd>
       </dl>
     </article>
   </div>
 
-  <div class="diagram"><pre class="mermaid">
-flowchart TB
-  B1["Ops Assistant<br/>job · manager · scope · budget · logins"]
-  B2["Maintenance Coordinator<br/>job · manager · scope · budget · borrowed login"]
-  B3["Knowledge Keeper<br/>job · manager · scope · budget"]
-  WR["web-reader"]
-  WE["web-editor"]
-  WX["web-remover"]
-  DH["document-handler"]
-  ED["email-drafter"]
-  TC["text-communicator"]
-  RR["records-reader"]
-  RK["records-keeper"]
-  B1 --> WR & WE & WX & DH & ED & TC & RR
-  B2 --> WR & TC & RR
-  B3 --> DH & RR & RK
-</pre></div>
+  <h3>Write permissions: explicit, nothing else is written</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Permission</th><th>Target</th><th>Action</th><th>Applies to</th><th>Limits</th></tr></thead>
+    <tbody>
+      <tr><td>post one-time bills</td><td>Apartments.com</td><td>create, submit</td><td>One-time bills on leases (the site's named controls only)</td><td>20 per run</td></tr>
+      <tr><td>label transactions</td><td>Stessa</td><td>edit</td><td>A transaction's category and labels</td><td>200 per run</td></tr>
+      <tr><td>trash transactions</td><td>Stessa</td><td>delete</td><td>Moving a transaction to Stessa's Trash (restorable)</td><td>20 per run</td></tr>
+      <tr><td>text contractors</td><td>texts</td><td>send</td><td>Contacts with the contractor role, picked by trade</td><td>10 per run</td></tr>
+      <tr><td>draft emails</td><td>gmail</td><td>create draft</td><td>Drafts only, never sent</td><td>10 per run</td></tr>
+      <tr><td>fill forms</td><td>pdf</td><td>edit</td><td>A copy of a stored PDF form, never the original</td><td>10 per run</td></tr>
+      <tr><td>keep records</td><td>business records</td><td>create, edit</td><td>New records and empty fields; account numbers and formulas excluded</td><td>50 per run</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">An example set. Pay, publish, change settings and sign are never a write permission. DTE, DWSD and BS&amp;A have none, so they're read only.</p>
 
-  <p>How an action is decided. Code computes each agent's effective permissions once, from its roles and scope; everything that enforces them reads only that.</p>
+  <h3>Roles: general kinds of action, held by subagent types</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Role</th><th>Grants</th><th>Runs through</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">web-reader</td><td>read pages and extract from them</td><td>Browser</td></tr>
+      <tr><td class="mono">web-editor</td><td>create, edit and submit on web pages</td><td>Browser</td></tr>
+      <tr><td class="mono">web-remover</td><td>delete on web pages</td><td>Browser</td></tr>
+      <tr><td class="mono">web-searcher</td><td>search the web and read results</td><td>Browser (a search site)</td></tr>
+      <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts)</td></tr>
+      <tr><td class="mono">email-drafter</td><td>read email and draft, never send</td><td>Tools (gmail)</td></tr>
+      <tr><td class="mono">document-handler</td><td>read and fill documents, sheets and files; send for signature</td><td>Tools (pdf, csv, sheets, drive, docusign, classify)</td></tr>
+      <tr><td class="mono">records-keeper</td><td>change the business's records</td><td>Tools (business_knowledge)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Subagent types</h3>
+  <p>Each type is small: one kind of question or one kind of write, and <b>at most three roles</b> (work that needs more is two types).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">address-finder</td><td>find out</td><td>Which address a name or street means, and in which city</td><td>web-searcher</td></tr>
+      <tr><td class="mono">bill-locator</td><td>find out</td><td>Where an address's bill for one utility is kept (a public lookup, a city portal)</td><td>web-searcher, web-reader</td></tr>
+      <tr><td class="mono">account-list-reader</td><td>find out</td><td>The accounts listed under one login</td><td>web-reader</td></tr>
+      <tr><td class="mono">bill-reader</td><td>find out</td><td>The latest bills of one account</td><td>web-reader, document-handler</td></tr>
+      <tr><td class="mono">lease-reader</td><td>find out</td><td>One lease's charges, or its details</td><td>web-reader</td></tr>
+      <tr><td class="mono">request-reader</td><td>find out</td><td>One maintenance request</td><td>web-reader</td></tr>
+      <tr><td class="mono">transaction-reader</td><td>find out</td><td>A list of transactions, or an export</td><td>web-reader, document-handler</td></tr>
+      <tr><td class="mono">file-reader</td><td>find out</td><td>What one file or sheet says</td><td>document-handler</td></tr>
+      <tr><td class="mono">lease-bill-poster</td><td>act</td><td>One one-time bill on one lease</td><td>web-reader, web-editor</td></tr>
+      <tr><td class="mono">transaction-labeler</td><td>act</td><td>One transaction's labels</td><td>web-reader, web-editor</td></tr>
+      <tr><td class="mono">transaction-trasher</td><td>act</td><td>One transaction to the Trash</td><td>web-reader, web-remover</td></tr>
+      <tr><td class="mono">contractor-texter</td><td>act</td><td>One text to one contractor</td><td>text-communicator</td></tr>
+      <tr><td class="mono">email-drafter</td><td>act</td><td>One email draft</td><td>email-drafter</td></tr>
+      <tr><td class="mono">document-filler</td><td>act</td><td>One filled PDF form</td><td>document-handler</td></tr>
+      <tr><td class="mono">signature-sender</td><td>act</td><td>One document out for signature</td><td>document-handler</td></tr>
+      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records</td><td>records-keeper</td></tr>
+      <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, by code</td><td>none</td></tr>
+    </tbody>
+  </table></div>
+
+  <p>What the three agents became:</p>
+  <h3 style="margin-top:12px">Ops Assistant</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
-  ACT(["An action the agent wants<br/>e.g. submit a one-time bill on a site"])
-  ROLE(["1 · A role grants this kind of action?<br/>web-editor grants edit, submit on web pages"])
-  SCOPE(["2 · The target is in the agent's scope?<br/>its sites, services, collections, recipients"])
-  NARROW(["3 · The scope narrows it there?<br/>read only, or this action forbidden"])
-  OK["Allowed"]
-  NO["Refused, logged"]
-  ACT --> ROLE
-  ROLE -->|yes| SCOPE
-  SCOPE -->|yes| NARROW
-  NARROW -->|no| OK
-  ROLE -->|no| NO
-  SCOPE -->|no| NO
-  NARROW -->|"yes: narrowing always wins"| NO
+  A["Ops Assistant<br/>(was one agent)"]
+  subgraph F["Find out"]
+    direction TB
+    F0["bill-locator"]
+    F1["account-list-reader"]
+    F2["bill-reader"]
+    F3["lease-reader"]
+    F4["transaction-reader"]
+  end
+  subgraph W["Act"]
+    direction TB
+    W0["lease-bill-poster"]
+    W1["transaction-labeler"]
+    W2["transaction-trasher"]
+    W3["document-filler"]
+    W4["signature-sender"]
+    W5["email-drafter"]
+  end
+  C["calculator (compute)"]
+  A --> C
+  A --> F
+  A --> W
 </pre></div>
+  <h3 style="margin-top:12px">Maintenance Coordinator</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  A["Maintenance Coordinator<br/>(was one agent)"]
+  subgraph F["Find out"]
+    direction TB
+    F0["request-reader"]
+  end
+  subgraph W["Act"]
+    direction TB
+    W0["contractor-texter"]
+  end
+  N["picking the contractor:<br/>the coordinator, from the records"]
+  A -.-> N
+  A --> F
+  A --> W
+</pre></div>
+  <h3 style="margin-top:12px">Knowledge Keeper</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  A["Knowledge Keeper<br/>(was one agent)"]
+  subgraph F["Find out"]
+    direction TB
+    F0["file-reader"]
+  end
+  subgraph W["Act"]
+    direction TB
+    W0["records-keeper"]
+  end
+  N["filing the knowledge inbox:<br/>a scheduled coordinator run"]
+  A -.-> N
+  A --> F
+  A --> W
+</pre></div>
+  <p class="note">New, with no former agent: <span class="mono">address-finder</span> (find out).</p>
 
-  <div class="diagram" style="margin-top:12px"><pre class="mermaid">
-flowchart TB
-  R["The agent's roles<br/>kinds of action granted"]
-  S["The agent's scope<br/>sites, services, collections, recipients, narrowing"]
-  BUD["The agent's budget<br/>tokens, irreversible actions, batch, subagents"]
-  EFF["Effective permissions<br/>computed once per agent"]
-  R --> EFF
-  S --> EFF
-  EFF --> V["Validator<br/>a plan step outside them fails"]
-  EFF --> G["Browser Guard, every click<br/>classifies by the site's action markers"]
-  EFF --> PH["Policy hooks, every call<br/>services, collections, sites, consults"]
-  EFF --> T["Tool executor<br/>operations and recipients"]
-  EFF --> K["Knowledge view<br/>only the collections in scope"]
-  BUD --> L["Run limits"]
-  SITE["Site profiles<br/>action markers, sign-in"] --> G
-  KILL["Kill switch · Admin page"] --> L
+  <p>How a write is decided. No person approves it during the run; code checks it against what an admin set in advance.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  ACT(["An act subagent wants to write<br/>e.g. submit a one-time bill"])
+  P1(["1 · Its brief names one of the<br/>coordinator's write permissions?"])
+  P2(["2 · Its type's roles grant<br/>that kind of action?"])
+  P3(["3 · The row is within the<br/>permission's target and limits?"])
+  P4(["4 · The Guard and the site's<br/>markers allow the control?"])
+  OK["Write, verify, log,<br/>count against its limits"]
+  NO["Refused, logged, reported<br/>to the coordinator"]
+  ACT --> P1 -->|yes| P2 -->|yes| P3 -->|yes| P4 -->|yes| OK
+  P1 -->|no| NO
+  P2 -->|no| NO
+  P3 -->|no| NO
+  P4 -->|no| NO
 </pre></div>
-  <p class="note">Narrowing in the scope always wins: adding a role never lifts a restriction (GA-1.15). Role and scope changes are admin-only and logged (GA-1.5). Open: whether the planner sees the agent's job text, and whether narrowing is per action or uses named levels such as "read only".</p>
+  <p class="note">Permission changes are admin-only and logged. Open: whether a business has one coordinator for every kind of task, or several (by team or trust level), each with its own write permissions.</p>
 </section>
 
 <section id="stores">
@@ -311,7 +347,7 @@ flowchart TB
     <div class="layer cfg">
       <h3>YAML in git · config/</h3>
       <ul>
-        <li><code>agent.yaml</code>: agents (job, roles, scope, budget) and general roles</li>
+        <li><code>agent.yaml</code>: the coordinator (identity, read scope, write permissions, budget), subagent types, general roles</li>
         <li><code>sites/*.yaml</code>: 7 site profiles: URLs, sign-in, notes, action markers</li>
         <li><code>services/*.yaml</code>: 9 service profiles and their operations</li>
         <li><code>industries/property_management/pack.yaml</code>: collection schemas, glossary, rule templates, onboarding checklist</li>
@@ -325,7 +361,7 @@ flowchart TB
       <ul>
         <li>User knowledge: <code>knowledge</code> (versioned)</li>
         <li>Business knowledge: <code>business_records</code> (versioned), <code>change_sets</code>, <code>knowledge_proposals</code></li>
-        <li>Runs: <code>runs</code>, <code>coordinator_turns</code>, <code>plan_versions</code>, <code>subagents</code>, <code>subagent_steps</code>, <code>events</code>, <code>questions</code>, <code>reviews</code></li>
+        <li>Runs: <code>runs</code>, <code>coordinator_turns</code>, <code>plan_versions</code>, <code>subagents</code>, <code>subagent_steps</code>, <code>writes</code>, <code>events</code>, <code>questions</code></li>
         <li>Working session knowledge: <code>session_knowledge</code>, <code>session_knowledge_changes</code></li>
         <li>Learned: <code>site_map</code></li>
         <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
@@ -351,7 +387,7 @@ flowchart TB
         <li>APIs through tools: Google Sheets, Drive, Gmail; DocuSign; Twilio texts</li>
         <li>Models: Gemini on Vertex AI (planner, executor, form mapper, verifier, classifier, formula builder)</li>
       </ul>
-      <p class="how">Each site and service must be approved in its profile and be in the agent's scope.</p>
+      <p class="how">Each site and service must be approved in its profile and be in the coordinator's read scope; writing to it also needs a write permission.</p>
     </div>
   </div>
 
@@ -363,7 +399,7 @@ flowchart TB
       <tr><td>Stored in</td><td><span class="chip sql">knowledge</span></td><td><span class="chip sql">business_records</span> · schema in <span class="chip cfg">pack.yaml</span></td><td><span class="chip cfg">sites/*.yaml</span> · <span class="chip sql">site_map</span></td></tr>
       <tr><td>Shape</td><td>Name, type (formula · procedure · default · definition), site tags, free text, optional structured formula</td><td>Collection + fields per the pack schema; links between records; external ids</td><td>YAML fields; site map = pages, menus, how reached, what was read there</td></tr>
       <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; site map is overwritten in place</td></tr>
-      <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Only through change sets the manager applies (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, every run, no review</td></tr>
+      <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Writes under a records write permission, applied at once and undoable (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, every run, no review</td></tr>
       <tr><td>Rows (2026-12-04)</td><td class="mono">1 entry, 3 versions</td><td class="mono">130 record versions · 16 change sets (8 waiting)</td><td class="mono">7 profiles + 2 custom · 30 map pages</td></tr>
     </tbody>
   </table></div>
@@ -376,7 +412,7 @@ flowchart TB
     <thead><tr><th></th><th>Coordinator</th><th>Subagent</th><th>Working session knowledge</th></tr></thead>
     <tbody>
       <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: find out one thing, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
-      <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, send rows to review, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
+      <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
       <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, scope, budget) and the session knowledge</td><td></td></tr>
       <tr><td>Ends with</td><td>The answer, with sources, or a stop with why</td><td>A report: done, not done or blocked; findings with evidence; what's left</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
@@ -388,12 +424,12 @@ flowchart TB
   C["Coordinator"]
   S1["Subagent: find out<br/>which city portal bills this address"]
   S2["Subagent: find out<br/>is the account on BS&amp;A"]
-  S3["Subagent: act<br/>post one approved bill"]
+  S3["Subagent: act<br/>post one bill, under a write permission"]
   SK[("Working session knowledge")]
   BK -->|"only the coordinator reads it"| C
   C -->|"brief + the facts it needs"| S1
   C -->|"brief + the facts it needs"| S2
-  C -->|"brief + one approved row"| S3
+  C -->|"brief + one row + the write permission"| S3
   S1 -->|"report"| C
   S2 -->|"report"| C
   S3 -->|"report"| C
@@ -406,7 +442,7 @@ flowchart TB
     <thead><tr><th>Subagent kind</th><th>Does</th><th>Needs a role that grants</th><th>Gets</th></tr></thead>
     <tbody>
       <tr><td>Find out</td><td>Answers one question by reading: a site, a web search, a file, a sheet, a service read</td><td>web-reader, document-handler, email-drafter (read)</td><td>The question, the facts it needs, the sites or sources it may read, the login</td></tr>
-      <tr><td>Act</td><td>One write on one item: post a bill, fill a form, edit a record, send a text</td><td>web-editor, web-remover, text-communicator, document-handler</td><td>One approved row, unchanged, and the one site or service it writes to</td></tr>
+      <tr><td>Act</td><td>One write on one item: post a bill, fill a form, edit a record, send a text</td><td>web-editor, web-remover, text-communicator, document-handler, records-keeper</td><td>One row, and the one write permission it writes under</td></tr>
       <tr><td>Compute</td><td>A stored formula or an expression over given numbers, by code</td><td>none (code, no model)</td><td>The formula and its inputs</td></tr>
     </tbody>
   </table></div>
@@ -429,12 +465,11 @@ flowchart TB
   OWN(["Can its own knowledge settle the next question?<br/>records, requester's knowledge, session knowledge"]):::code
   HOLD(["Several subagents will work on the same site and login?"]):::code
   SESS["Open a held session<br/>code signs in once, keeps it signed in"]:::code
-  LAUNCH["Launch subagents<br/>code checks each brief against the agent's scope;<br/>a brief may name a held session"]:::code
+  LAUNCH["Launch subagents<br/>code checks each brief against the type, the coordinator's<br/>read scope and write permissions; a brief may name a held session"]:::code
   WAIT["Wait for reports<br/>(several subagents may run at once)"]:::code
   STOPSUB["Stop subagents no longer needed;<br/>close held sessions no planned work needs"]:::code
   PLAN["Change the plan, confirm or supersede knowledge<br/>each change logged with its reason"]:::code
   ASK["Ask the requester<br/>only what no source holds or could show"]:::stop
-  REVIEW["Rows to review<br/>before any act subagent"]:::stop
   FIN["Finish · the answer with sources,<br/>facts worth keeping to the knowledge inbox"]:::model
   HALT["Stop: limits, kill switch,<br/>or the objective can't be met"]:::stop
 
@@ -449,8 +484,7 @@ flowchart TB
   OWN -->|"only the requester knows"| ASK
   ASK -->|answers| PLAN
   PLAN --> STOPSUB --> TURN
-  PLAN -->|"rows ready to write"| REVIEW
-  REVIEW -->|"approved rows: one act subagent each"| LAUNCH
+  PLAN -->|"rows ready to write: one act subagent each,<br/>under a write permission"| LAUNCH
   TURN -->|"over budget, or can't be done"| HALT
 </pre></div>
   <h3>One subagent</h3>
@@ -462,7 +496,7 @@ flowchart TB
   classDef store stroke-dasharray:1 3
 
   BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · scope · budget"]:::code
-  CHECK["Code: scope within the agent's, budget set,<br/>brief and facts logged exactly as given"]:::code
+  CHECK["Code: within its type and the coordinator's<br/>read scope and write permissions; budget set;<br/>brief and facts logged exactly as given"]:::code
   SIGN["Sign in if its site needs it (section 8)"]:::code
   STEP["Subagent step · subagent_find_out.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
   ACT["One action: a page action, a read, a search,<br/>a service call, a recall"]:::code
@@ -487,13 +521,13 @@ flowchart TB
       <tr><td>Before the run (web)</td><td class="mono">brief.md</td><td class="mono">planner</td><td>The task restated for the requester to confirm</td></tr>
       <tr><td>Each coordinator turn</td><td class="mono">coordinator.md</td><td class="mono">planner</td><td>Whether the objective is met; what to settle from its knowledge; which subagents to launch or stop; what to ask; when to finish</td></tr>
       <tr><td>Each step of a find-out subagent</td><td class="mono">subagent_find_out.md</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
-      <tr><td>Each step of an act subagent</td><td class="mono">subagent_act.md · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks and fields for its one approved row</td></tr>
+      <tr><td>Each step of an act subagent</td><td class="mono">subagent_act.md · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks and fields for its one row</td></tr>
       <tr><td>Signing in (when Browser Use does it)</td><td class="mono">agent_login.md</td><td class="mono">executor</td><td>The clicks to sign in; secrets are placeholders</td></tr>
       <tr><td>After a write</td><td class="mono">verifier.md</td><td class="mono">verifier</td><td>Whether the page shows it was done</td></tr>
       <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer from the session knowledge; long-term facts in the requester's answers</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Code, never a model: launching and stopping subagents, the scope check on each brief, policy hooks and the Guard, sign-in, calculations, tool operations, review, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
+  <p class="note">Code, never a model: launching and stopping subagents, the scope and write-permission checks on each brief, policy hooks and the Guard, sign-in, calculations, tool operations, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
 </section>
 
 <section id="example">
@@ -594,7 +628,7 @@ flowchart LR
 
 <section id="sessions">
   <h2><span class="n">8</span>Browser sessions and sign-in</h2>
-  <p>Each agent has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. When several subagents will work on the same site with the same login, the coordinator keeps one <b>held session</b> open and signed in, and each subagent works in a tab of it instead of signing in on its own. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <p>The coordinator has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. When several subagents will work on the same site with the same login, the coordinator keeps one <b>held session</b> open and signed in, and each subagent works in a tab of it instead of signing in on its own. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
   <h3>Signing in</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
@@ -604,12 +638,12 @@ flowchart TB
   classDef store stroke-dasharray:1 3
 
   PROF[("Agent's Chrome profile<br/>data/browser/agent id/<br/>cookies and sessions; password manager off")]:::store
-  START["Run starts: Chromium on the agent's profile<br/>allowed domains only"]:::code
+  START["Run starts: Chromium on the coordinator's profile<br/>allowed domains only"]:::code
   STEP["A subagent on a site with sign-in"]:::code
   CHECK(["Open the site's check page:<br/>signed-in marker there?"]):::code
   SAME(["Signed in with the subagent's login?"]):::code
   OUT["Sign out, clear only that site's cookies"]:::code
-  WHICH["The login in its brief: the agent's own,<br/>or borrowed from another agent (logins_from)"]:::code
+  WHICH["The login named in its brief:<br/>one of the coordinator's logins"]:::code
   SECRET[("secrets.enc<br/>never in prompts, logs or screenshots")]:::store
   MODE(["Site's sign-in mode"]):::code
   CODE["Code fills the form by selectors"]:::code
@@ -647,7 +681,7 @@ flowchart TB
   S1["Subagent 1 · its own tab<br/>read the account list"]
   S2["Subagent 2 · its own tab<br/>read account 1's latest bill"]
   S3["Subagent 3 · its own tab<br/>read account 2's latest bill"]
-  CLOSE["Coordinator closes it when no planned work needs it;<br/>cookies written back to the agent's profile"]:::code
+  CLOSE["Coordinator closes it when no planned work needs it;<br/>cookies written back to the coordinator's profile"]:::code
 
   C --> OPEN --> HS
   HS --> CHK
@@ -685,7 +719,7 @@ flowchart LR
     <tbody>
       <tr><td>Held session</td><td>Opened by the coordinator for one site and login</td><td>One sign-in for every subagent working there; checked before each hand-over; closed when no planned work needs it, and when the run ends or waits</td></tr>
       <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every subagent on a site (LG-1.2). Subagents of one run share the agent's Chromium (how many at once is open, section 12)</td></tr>
-      <tr><td>Logins</td><td>The agent's scope: its own, or another agent's (<code>logins_from</code>)</td><td>A borrowed login still gets the borrowing agent's own roles and scope (CR-1.1b); one login per subagent, named in its brief (CR-1.1a)</td></tr>
+      <tr><td>Logins</td><td>The coordinator's logins</td><td>One login per subagent, named in its brief (CR-1.1a); a subagent's type and the coordinator's write permissions still decide what it may do there</td></tr>
       <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
       <tr><td>Verification codes</td><td>The agent's channels</td><td>Read by code from the expected sender only (VF-2.1, CH-2.1)</td></tr>
       <tr><td>Browser Use's own cookie backup</td><td><code>storage_state.json</code> watchdog</td><td>Not used: the profile keeps sessions. When the browser connection is lost, its backup errors too; that error is a symptom, not a cause</td></tr>
@@ -696,44 +730,36 @@ flowchart LR
 
 <section id="updates">
   <h2><span class="n">9</span>How knowledge changes</h2>
-  <p>Business knowledge has one door: a change set. A run's working session knowledge stays with the run; what's worth keeping goes to the knowledge inbox. Runs, answers, imports, onboarding and the Knowledge Keeper all draft change sets; nothing becomes a record until the manager applies it, except inbox changes that only add (a new record, an empty field, a new named fact), which the Knowledge Keeper applies and the manager can undo (BK-9.4). User knowledge is edited by people directly. The site map learns on its own. Config changes by commit.</p>
+  <p>A run's working session knowledge stays with the run. What's worth keeping goes to the knowledge inbox, and a scheduled coordinator run files it with records-keeper subagents. A change to the business's records is a write like any other: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. The site map learns on its own. Config changes by commit.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
-  subgraph Sources["Where changes come from"]
-    S1["Coordinator: confirmed facts<br/>worth keeping (CO-3.4)"]
-    S2["Requester's answers<br/>(remember_answers)"]
-    S3["Onboarding imports and answers"]
-    S4["Knowledge Keeper runs"]
-    S5["CSV / YAML import · bta records import"]
-    S6["Observed values that differ<br/>(knowledge_proposals)"]
-    S7["Any agent's notes<br/>(knowledge_inbox, filed daily)"]
-  end
-  CS[("change_sets<br/>status: waiting_for_review")]
-  S1 --> S7
-  S2 --> CS
-  S3 --> CS
-  S4 --> CS
-  S5 --> CS
-  S6 --> CS
-  S7 -->|"only adds: applied, undoable"| BR
-  S7 -->|"site notes"| SM
-  S7 --> CS
-  M{"Manager reviews<br/>CLI: bta changes · web: change set page<br/>untick items, edit values"}
-  CS --> M
-  M -->|apply| BR[("business_records<br/>new version per change")]
-  M -->|reject| X["Rejected, kept for history"]
-  BR -->|undo| CS
-  KP["Knowledge page<br/>(people only)"] --> UK[("knowledge<br/>new version per save")]
-  RUN["Every browser subagent"] --> SM[("site_map<br/>no review")]
-  STEP["Subagents' findings,<br/>the coordinator's confirmations"] --> RMEM[("session_knowledge<br/>one run; data, not instructions")]
+  SK[("Working session knowledge<br/>one run")]
+  INBOX[("Knowledge inbox")]
+  FILE["Scheduled coordinator run<br/>records-keeper subagents"]
+  IMP["Imports: CSV, YAML, onboarding"]
+  ANS["The requester's answers<br/>long-term facts in them"]
+  WP{"A write permission<br/>allows it?"}
+  BR[("Business records<br/>new version per change")]
+  CS[("Change sets<br/>history; undo")]
+  REP["Reported, not applied"]
+  KP["Knowledge page (people)"] --> UK[("Requester's knowledge")]
+  RUN["Every browser subagent"] --> SM[("Site map")]
   GIT["Commit"] --> YAML[("config/*.yaml")]
-  BR --> NEXT["Next run's coordinator"]
+  NEXT["Next run's coordinator"]
+
+  SK -->|"facts worth keeping"| INBOX --> FILE --> WP
+  IMP --> WP
+  ANS --> WP
+  WP -->|yes| BR
+  BR --> CS
+  CS -->|"manager undoes"| BR
+  WP -->|no| REP
+  BR --> NEXT
   UK --> NEXT
   SM --> NEXT
-  RMEM -->|"the same run's subagents"| STEP
   YAML --> NEXT
 </pre></div>
-  <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or change sets the manager reviews.</p>
+  <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or imports.</p>
 </section>
 
 <section id="tables">
@@ -745,9 +771,9 @@ flowchart LR
       <tr class="group"><td colspan="5">Knowledge</td></tr>
       <tr><td class="mono">knowledge</td><td>User knowledge entries, every version</td><td>Knowledge page</td><td>Brief, coordinator</td><td class="num">3</td></tr>
       <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, coordinator, onboarding checklist</td><td class="num">130</td></tr>
-      <tr><td class="mono">change_sets</td><td>Proposed record changes as items, status, origin run</td><td>Runs, answers, imports, onboarding, Knowledge Keeper</td><td>Manager (CLI, web)</td><td class="num">16</td></tr>
+      <tr><td class="mono">change_sets</td><td>Applied record changes as items, the write permission and run behind them, for history and undo</td><td>records-keeper subagents, imports</td><td>Manager (history, undo)</td><td class="num">16</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Coordinator, from confirmed facts</td><td>Change set drafting</td><td class="num">1</td></tr>
-      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>Knowledge Keeper (daily), Business knowledge page</td><td class="num">0 (new)</td></tr>
+      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>The scheduled filing run, Business knowledge page</td><td class="num">0 (new)</td></tr>
       <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td><td class="num">new</td></tr>
       <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td><td class="num">new</td></tr>
       <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, coordinator, browser subagents</td><td class="num">30</td></tr>
@@ -761,7 +787,7 @@ flowchart LR
       <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging, robin-evals</td><td class="num">3,748</td></tr>
       <tr><td class="mono">subagent_steps</td><td>Each step of each subagent: what the model was shown, its thinking and decision, the action and result, the page, screenshot, seconds, tokens. Sign-in steps aren't kept</td><td>Subagents, as each step ends</td><td>Run page (a subagent's record), robin-evals</td><td class="num">new</td></tr>
       <tr><td class="mono">questions</td><td>Question rounds and their answers</td><td>Coordinator</td><td>Run page, bta answer, resume</td><td class="num">27</td></tr>
-      <tr><td class="mono">reviews</td><td>Rows waiting, approved rows, rows written</td><td>Coordinator, bta review</td><td>Act subagents (one approved row each)</td><td class="num">1</td></tr>
+      <tr><td class="mono">writes</td><td>Every write: the write permission, the row, the subagent, verified or not, when</td><td>Act subagents</td><td>Run page, the permission's limits, audit</td><td class="num">new</td></tr>
       <tr><td class="mono">notifications</td><td>In-app notices to the manager</td><td>Runs, change sets</td><td>Notifications page</td><td class="num">206</td></tr>
       <tr class="group"><td colspan="5">Access, accounts and files</td></tr>
       <tr><td class="mono">people · invites · google_sign_in</td><td>App users, one-time invite links, Google sign-in links</td><td>Sign-up, Admin</td><td>App access</td><td class="num">0</td></tr>
@@ -791,7 +817,7 @@ flowchart LR
   end
   subgraph RM["robin-main"]
     CLI2["bta run"]
-    DB2[("data/bta.sqlite3<br/>runs · coordinator_turns · subagents · subagent_steps<br/>session_knowledge · reviews · questions")]
+    DB2[("data/bta.sqlite3<br/>runs · coordinator_turns · subagents · subagent_steps<br/>session_knowledge · writes · questions")]
     UI2["run pages :8000"]
   end
   M --> SU --> RN
@@ -810,12 +836,13 @@ flowchart LR
   <h2><span class="n">12</span>Open questions</h2>
   <h3>In this design (doc 12)</h3>
   <div class="gaps">
-    <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on one agent's profile: one tab each in a shared Chromium, or one at a time.</span></div>
+    <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on the coordinator's profile: one tab each in a shared Chromium, or one at a time.</span></div>
     <div class="gap"><span class="chip warn">two logins</span><span>Two logins on one site at the same time: one profile holds one site session, so a second login needs its own browser context, or the work runs one login after the other.</span></div>
     <div class="gap"><span class="chip warn">search</span><span>Web search for a find-out subagent: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
     <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
     <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
-    <div class="gap"><span class="chip warn">roles</span><span>Whether the coordinator sees the agent's job text, and whether scope narrowing is per action or uses named levels such as "read only".</span></div>
+    <div class="gap"><span class="chip warn">coordinators</span><span>One coordinator for every kind of task, or several per business (by team or trust level), each with its own write permissions.</span></div>
+    <div class="gap"><span class="chip warn">limits</span><span>Whether a write permission's limits include money (the largest bill it may post) as well as counts.</span></div>
   </div>
   <h3 style="margin-top:16px">Problems seen in live runs, and where this design answers them</h3>
   <p>From the live runs of 12-02 to 12-05 and the eval runs of 12-03 and 12-04 (2 of 36 cases passing).</p>
@@ -824,9 +851,9 @@ flowchart LR
     <div class="gap"><span class="chip warn">lost facts</span><span>A step asked for the amount the step before it had just read. Here every finding goes into the shared session knowledge as it's found (CO-3).</span></div>
     <div class="gap"><span class="chip warn">wanders</span><span>A write step that lost its page went to Expenses and tried "Add Expense" until the Guard stopped it. Here an act subagent stops and reports, and the coordinator checks before any retry (CO-4.2).</span></div>
     <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on. Here a find-out subagent finds where a bill is and the coordinator keeps it for next time (the Marywood example).</span></div>
-    <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including utility accounts proposed on 12-01; until applied, no run sees them.</span></div>
+    <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including utility accounts proposed on 12-01; until applied, no run sees them. Here nothing waits: a write permission applies them or they're reported (CO-4.5).</span></div>
     <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused; BS&amp;A's security system blocks the browser. Credentials and site access, not architecture.</span></div>
-    <div class="gap"><span class="chip warn">missing</span><span>Review has no screen; approval is CLI-only. Earned autonomy (GA-1.11), to skip review for trusted charges, isn't built.</span></div>
+    <div class="gap"><span class="chip warn">review</span><span>Review had no screen and approval was CLI-only. Here there's no review: explicit write permissions decide, and every write is verified and logged (CO-4).</span></div>
     <div class="gap"><span class="chip warn">too strict</span><span>The Guard classifies by substrings in the element or URL, so read-only work gets refused for opening menus or picking from a dropdown.</span></div>
   </div>
 </section>

@@ -971,6 +971,16 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   coordinator keeps one signed-in session open for that site and login, and subagents work in tabs of it instead of
   each signing in (CO-6). Opening and closing a session is the coordinator's decision; code does the sign-in, so the
   coordinator still does no work itself.
+- No review before writes (user, 2026-12-05): writes are allowed by write permissions set explicitly on the
+  coordinator, one named entry each (target, action, what it applies to, limits); anything not listed is never
+  written. Business-record changes follow the same rule: applied at once when a permission allows, undoable, not
+  queued for the manager. This drops the review gate (TE-2.13, TE-2.16b) and the change-set review (BK-5) in this
+  design; earned autonomy (GA-1.11) has nothing left to earn (CO-4).
+- The agents become subagents (user, 2026-12-05): the Ops Assistant, Maintenance Coordinator and Knowledge Keeper
+  were still too large. The coordinator is now the agent (identity, manager, logins, budget, read scope, write
+  permissions), and their work is a catalog of small subagent types in config (CO-7). General roles (GA-1.13) attach
+  to types; the agent-level scope of GA-1.14 becomes the coordinator's read scope plus its write permissions.
+- A subagent type holds at most three roles (user, 2026-12-05); more means two types (CO-7.4).
 - Open: parallel browser subagents on one profile; web search route; how much session knowledge a subagent sees;
   cost of many small calls; evals per subagent kind (doc 12).
   Two logins on one site at once.
