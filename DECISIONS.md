@@ -29,6 +29,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Inviting people, Google sign-in | Built | 06 | First-wins sign-up (cited as NF-1d in code) isn't in doc 06 yet |
 | Agents share knowledge both ways; policy hooks; step agents | Built (prototype) | 11 BK-9, 05 GA-3.9 and GA-1.12, 01 | 2026-12-04 |
 | The run's memory; its own sources before asking | Built | 11 BK-9.5, BK-9.6; 02 TE-2.3e | 2026-12-05 |
+| Agents and roles separated | Proposed, not built | 05 GA-1.13 to GA-1.16; 01 | 2026-12-05, brainstorming |
 | Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
 | Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
 | A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
@@ -930,4 +931,21 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   not said by the requester. A wrong answer from a loosely matching fact is the risk; writes still wait for review.
 - Not in write prompts: the form agent's edit and remove prompts don't get the memory, so a write sets only the
   values its row gives.
+
+## Agents and roles separated (proposed 2026-12-05, brainstorming, not built)
+- Why: every agent had its own one-off role (ops-basic, maintenance, knowledge-keeper), both described the same job,
+  GA-1.1 put the manager on the role, and the agent's `capabilities` repeated what the role's sites and services
+  allowed. A second agent doing similar work would mean copying a role.
+- Direction chosen by the user: roles stay and become general ("text communicator", not "contractor texts");
+  capabilities are dropped as a setting. Roles say what kind of work is permitted; agents say who does it, where and
+  for whom.
+- Roles: action types on a kind of target, nothing else. Candidate set: web-reader, web-editor, web-remover,
+  text-communicator, email-drafter, document-handler, records-reader, records-keeper; coordinator (delegate) is P1.
+- Agents: job, manager, roles, scope (sites and services with per-target narrowing, collections, text recipients),
+  budget, consults, logins, browser profile.
+- Combining: allowed when a role grants the kind of action and the scope includes the target; any narrowing in the
+  scope wins. Code computes effective permissions once, and the validator, Guard, policy hooks and tool checks read
+  only that, so the change stays in config and one function.
+- Open: whether the job text is shown to the planner (it would replace the agent brief built from capabilities);
+  whether scope narrowing keeps today's per-action "forbidden" form or uses named levels (read only, one-time bills).
 

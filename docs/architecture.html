@@ -218,7 +218,7 @@ flowchart LR
 
 <section id="agents">
   <h2><span class="n">2</span>Agents and roles</h2>
-  <p>An agent is a config entry (<code>config/agent.yaml</code>) with a role. The role decides which sites and services it may use, which action types are allowed, which business-knowledge collections it can read, and its limits. Code enforces all of it: a plan that steps outside the role fails validation, and a browser action outside it is refused by the Guard.</p>
+  <p>As built, an agent is a config entry (<code>config/agent.yaml</code>) with one role of its own (a proposed separation follows below). The role decides which sites and services it may use, which action types are allowed, which business-knowledge collections it can read, and its limits. Code enforces all of it: a plan that steps outside the role fails validation, and a browser action outside it is refused by the Guard.</p>
   <div class="agents">
     <article class="agent">
       <div class="who"><h3>Ops Assistant</h3><span class="id">agent-1 · role ops-basic · default</span></div>
@@ -271,6 +271,64 @@ flowchart TB
   SITE["Site profile config/sites/*.yaml<br/>action_markers · irreversible_markers · login_config"] --> G
   KILL["Kill switch · Admin page"] --> L
 </pre></div>
+
+  <h3 style="margin-top:24px">Proposed: agents and roles separated <span class="chip warn">brainstorming · not built</span></h3>
+  <p>Today each agent has its own one-off role, both describe the same job, and the agent's capabilities repeat what its role allows. The proposal (GA-1.13 to GA-1.16, doc 01) splits them: a <b>role</b> is a general, reusable kind of work and says only what kind of action is permitted; an <b>agent</b> is the worker and says who does it, where, and for whom. Capabilities stop being a setting: they follow from the roles.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph NOW["Today: one role per agent, each its own copy"]
+    direction LR
+    A1["Ops Assistant<br/>capabilities: browser, channels, tools"] --> R1["ops-basic<br/>sites, services, action rules, per-site rules,<br/>collections, recipients, limits, consults"]
+    A2["Maintenance Coordinator<br/>capabilities: browser, channels, tools"] --> R2["maintenance<br/>the same fields, its own copy"]
+    A3["Knowledge Keeper<br/>capabilities: tools"] --> R3["knowledge-keeper<br/>the same fields, its own copy"]
+  end
+  subgraph NEXT["Proposed: general roles, shared by agents"]
+    direction TB
+    B1["Ops Assistant<br/>job · manager · budget · scope · logins"]
+    B2["Maintenance Coordinator<br/>job · manager · budget · scope · logins"]
+    B3["Knowledge Keeper<br/>job · manager · budget · scope"]
+    WR["web-reader"]
+    WE["web-editor"]
+    WX["web-remover"]
+    DH["document-handler"]
+    ED["email-drafter"]
+    TC["text-communicator"]
+    RR["records-reader"]
+    RK["records-keeper"]
+    B1 --> WR & WE & WX & DH & ED & RR
+    B2 --> WR & TC & RR
+    B3 --> DH & RR & RK
+  end
+  NOW --> NEXT
+</pre></div>
+
+  <p>How code would decide, computed once per agent as its effective permissions; the validator, Guard, policy hooks and tool checks read only that.</p>
+  <div class="diagram" style="margin-top:12px"><pre class="mermaid">
+flowchart LR
+  ACT(["An action the agent wants<br/>e.g. submit a one-time bill on a site"])
+  ROLE(["1 · A role grants this kind of action?<br/>web-editor grants edit, submit on web pages"])
+  SCOPE(["2 · The target is in the agent's scope?<br/>its sites, services, collections, recipients"])
+  NARROW(["3 · The scope narrows it there?<br/>read only, or this action forbidden"])
+  OK["Allowed"]
+  NO["Refused, logged"]
+  ACT --> ROLE
+  ROLE -->|yes| SCOPE
+  SCOPE -->|yes| NARROW
+  NARROW -->|no| OK
+  ROLE -->|no| NO
+  SCOPE -->|no| NO
+  NARROW -->|"yes: narrowing always wins"| NO
+</pre></div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Agent (proposed)</th><th>Job</th><th>Roles</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td>Ops Assistant</td><td>Utility bills, lease billing, bookkeeping, documents</td><td>web-reader, web-editor, web-remover, document-handler, email-drafter, records-reader</td><td>Sites: Apartments.com (one-time bills only), DTE, DWSD, BS&amp;A (read only), Stessa (no submit; the only site where delete isn't narrowed away), ledger, billing. Services: sheets, drive, pdf, csv, classify, gmail, docusign. All twelve collections</td></tr>
+      <tr><td>Maintenance Coordinator</td><td>Turns maintenance requests into a text to the right contractor</td><td>web-reader, text-communicator, records-reader</td><td>Sites: Apartments.com (read only, borrowed login). Texts: contractors, picked by trade. Five collections</td></tr>
+      <tr><td>Knowledge Keeper</td><td>Keeps the business's records current</td><td>document-handler (read only in scope), records-reader, records-keeper</td><td>No sites. Sheets, PDF, CSV as sources (read only). All twelve collections</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Each agent keeps exactly today's effective permissions (GA-1.16). Still open: whether the job text is what the planner sees about the agent, and whether scope narrowing keeps today's per-action form or uses named levels such as "read only".</p>
 </section>
 
 <section id="stores">
@@ -636,6 +694,7 @@ flowchart LR
     <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including the utility accounts proposed on 12-01. Until applied, the planner sees no utility accounts at all.</span></div>
     <div class="gap"><span class="chip warn">invented</span><span>Plans name knowledge that doesn't exist ("Split equally", "Utility Bill-Backs"), so validation stops both bill workflows before they start.</span></div>
     <div class="gap"><span class="chip warn">asks</span><span>On 12-04, 8 cases stopped at planning on questions they could look up: which DWSD logins to use (both are saved), the latest maintenance request (on Apartments.com), a file's name in the file store. Since 12-05 code checks the agent's own sources before any question goes out (TE-2.3e); not yet measured on the suite.</span></div>
+    <div class="gap"><span class="chip warn">proposed</span><span>Agents and roles are one-to-one and describe the same job; capabilities repeat the role. Proposed (section 2): general roles shared by agents, each agent with its own scope; capabilities dropped as a setting.</span></div>
     <div class="gap"><span class="chip warn">wanders</span><span>When the browser loses its page on a write step ("Failed to open a new tab", 12-05), the agent keeps improvising: it went to Expenses and tried "Add Expense". The Guard stopped it (not a known control), but code should stop a write step as soon as the browser connection fails.</span></div>
     <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused ("invalid credentials"), stopping every Stessa case. BS&amp;A's security system blocks the browser ("Access blocked").</span></div>
     <div class="gap"><span class="chip warn">missing</span><span>Review has no screen: the run page shows "waiting for review" with no rows; approval is CLI-only, and <code>bta review show</code> lists counts, not the staged rows. Earned autonomy (GA-1.11), the way to skip review for trusted charges, isn't built.</span></div>

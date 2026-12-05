@@ -31,6 +31,27 @@ between them; a task agent's mismatch reaches the knowledge agent as a proposal 
 another agent's site logins (`logins_from`, CR-1.1b), so one site account serves both while each role keeps its own
 limits.
 
+### Proposed: agents and roles separated (2026-12-05, brainstorming, not built)
+Today every agent has its own one-off role, both describe the same job, and `capabilities` repeats what the role's
+sites and services already allow. The proposal separates **what kind of work is permitted** (roles) from **who does
+it, where, and for whom** (agents). It's requirements GA-1.13 to GA-1.16 (doc 05).
+
+| | Role | Agent |
+|---|---|---|
+| Is | A general, reusable permission set: a kind of work, named for the work, not for a business, site or person | A worker: one limited employee |
+| Holds | Action types on a kind of target: web pages, a kind of service (texts, email, documents), business records | Name, job, manager, the roles it holds, its scope, budget, who it may consult, its logins and browser profile |
+| Never holds | A site, a service account, a person, a collection, a limit, a manager | Action rules of its own (those come only from its roles) |
+| Examples | `web-reader`, `web-editor`, `web-remover`, `text-communicator`, `email-drafter`, `document-handler`, `records-reader`, `records-keeper`; later `coordinator` (delegate, P1) | Ops Assistant: web-reader, web-editor, web-remover, document-handler, email-drafter, records-reader; scope: its sites with per-site narrowing |
+
+- **Capabilities are dropped as a setting.** Whether an agent uses the browser, tools or channels follows from its
+  roles (a web role means the browser); the executors stay as they are (TE-3.1).
+- **Scope** is the agent's: which sites and services, per-site and per-service narrowing (read only, or an action
+  forbidden), which record collections, which text recipients.
+- **Combining:** an action is allowed only when one of the agent's roles grants that kind of action **and** the
+  agent's scope includes the target. Any narrowing in the scope wins: adding a role never lifts a restriction
+  (as GA-1.1a).
+- **Moving to it** keeps every existing agent's effective permissions exactly as they are; a test compares them.
+
 ## Components
 | Component | Responsibility |
 |---|---|
@@ -141,6 +162,7 @@ Every record belongs to one **Customer**. The current build has a single custome
 - **Message:** id, customer_id, agent_id, channel, direction, from or to user (or unknown sender), run_id, question_id, status (task, answer, ignored, dropped, sent), at. Ignored and dropped messages keep no content (CV-1.2, CV-1.4, CV-1.7)
 - **Agent:** id, customer_id, name, manager_id (any member or admin), role_id, capabilities, browser_profile_ref, logins_from (another agent whose site logins it uses, CR-1.1b)
 - **Role:** id, customer_id, allowed_sites, action_rules (allowed or forbidden per action type), site_permissions (per-site narrowing of action_rules), text_recipients (who the texts service may write to, SM-1.7), limits, max_delegation_depth (P1)
+- *Proposed (GA-1.13 to GA-1.16, not built):* **Agent:** id, customer_id, name, job, manager_id, roles, scope (sites and services with per-target narrowing, collections, text recipients), budget (the limits), consults, browser_profile_ref, logins_from. **Role:** id, name, grants (action types per kind of target: web, texts, email, documents, records). No capabilities field
 - **SiteProfile:** id, version, domains, login_config (incl. mode and headless), verification_config, notes, navigation notes, irreversible_markers, action_markers, manual_entry_allowed, automation_status
 - **ServiceProfile:** id, version, provider (google, docusign, or local for services run in-process), auth_config, operations with action types, argument schemas, irreversible, and the connection an operation needs (offered only once it's connected)
 - **CredentialRef:** agent_id, site_id, secret_path, source, account_type, updated_at. Stores a reference only, never the secret.
