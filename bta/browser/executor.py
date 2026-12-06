@@ -36,8 +36,12 @@ class Guard:
     """Per-subtask guardrail state. `stop` holds the first stop condition hit; the agent is then halted."""
 
     def __init__(self, ctx: RunContext, idx: int, site: SiteProfile, forbidden: set[str],
-                 irreversible_expected: list[str], success_criteria: str, read_only: bool = False):
+                 irreversible_expected: list[str], success_criteria: str, read_only: bool = False,
+                 enforce: bool = True):
         self.ctx, self.idx, self.site = ctx, idx, site
+        # enforce=False: no guardrails. Every action runs; its kind is still classified and logged, a change is still
+        # verified and recorded, and the browser still stays on the step's site. Only the stop button and budgets stop it.
+        self.enforce = enforce
         self.forbidden = forbidden
         self.irreversible_expected = irreversible_expected
         self.success_criteria = success_criteria
@@ -255,7 +259,7 @@ class GuardedTools(Tools):
             result = await super().act(action, browser_session, *args, **kwargs)
             g.ctx.emit(g.idx, "action", scrub(_describe(name, params, "")))
             return result
-        if name not in ALLOWED_ACTIONS:  # TE-3.3
+        if g.enforce and name not in ALLOWED_ACTIONS:  # TE-3.3
             return g.halt(StopRun("unclassifiable_action", f"action '{name}' isn't permitted"))
 
         tag, text, attrs = await _element(browser_session, params.get("index")) \
@@ -268,10 +272,10 @@ class GuardedTools(Tools):
         if refused and name == "navigate":  # GA-3.1
             g.ctx.emit(g.idx, "blocked", f"Blocked navigation outside the allowed sites: {params.get('url')}")
             return ActionResult(error=f"Navigation blocked: {'; '.join(refused)}.")
-        if refused:
+        if refused and g.enforce:
             g.ctx.emit(g.idx, "blocked", f"Blocked {name}: {'; '.join(refused)}")
             return ActionResult(error=f"Blocked: {'; '.join(refused)}.")
-        if name == "input" and (attrs.get("type") == "password" or SENSITIVE_FIELD_HINT.search(
+        if g.enforce and name == "input" and (attrs.get("type") == "password" or SENSITIVE_FIELD_HINT.search(
                 " ".join([text, *map(str, attrs.values())]))):
             return g.halt(StopRun("forbidden_action", "the agent tried to type into a sensitive field"))  # GA-3.6
 
@@ -284,7 +288,7 @@ class GuardedTools(Tools):
         shape = {k: ("yes" if k == "href" else str(attrs[k])[:40]) for k in ("role", "type", "href", "id", "class")
                  if attrs.get(k)}
         where = f"<{tag or '?'}> {json.dumps(shape)} on {page_url.split('?')[0]}"
-        if g.read_only and (c.action_type is None or c.action_type in g.forbidden or c.irreversible):  # GA-3.5b
+        if g.enforce and g.read_only and (c.action_type is None or c.action_type in g.forbidden or c.irreversible):
             g.refused += 1
             g.ctx.emit(g.idx, "blocked", f"Refused {_describe(name, params, text)}: "
                                          f"{'not a known control' if c.action_type is None else repr(c.action_type) + ' action'}"
@@ -295,13 +299,13 @@ class GuardedTools(Tools):
             return ActionResult(error=(
                 "Refused: that control might change something, and this step only reads. Nothing was clicked. Read "
                 "what's on the page instead; to open a link, navigate to its address."))
-        if c.action_type is None:  # GA-3.3
+        if g.enforce and c.action_type is None:  # GA-3.3
             return g.halt(StopRun("unclassifiable_action", f"{c.reason} ({where})"))
-        if c.action_type in g.forbidden:
+        if g.enforce and c.action_type in g.forbidden:
             return g.halt(StopRun("forbidden_action", f"{_describe(name, params, text)} is a "
                                                       f"'{c.action_type}' action, which isn't allowed ({c.reason}; "
                                                       f"{where})"))
-        if c.irreversible:
+        if g.enforce and c.irreversible:
             if not g.irreversible_expected:
                 return g.halt(StopRun("forbidden_action", f"unplanned irreversible action: "
                                                           f"{_describe(name, params, text)}"))
@@ -312,7 +316,8 @@ class GuardedTools(Tools):
 
         before = await g.ctx.runtime.signature()
         result = await super().act(action, browser_session, *args, **kwargs)
-        g.ctx.emit(g.idx, "action", _describe(name, params, text) + (f" ({c.reason})" if c.irreversible else ""))
+        g.ctx.emit(g.idx, "action", _describe(name, params, text) + (f" ({c.reason})" if c.irreversible else "")
+                   + ("" if g.enforce else f" [{c.action_type or 'unclassified'}]"))
         if name == "extract" and result.extracted_content:  # UO-1.1, CR-2.2: what the agent read, scrubbed
             read = scrub(result.extracted_content)[:EXTRACT_LOG_CHARS]
             g.extracted.append(read)
@@ -335,10 +340,10 @@ class GuardedTools(Tools):
         if c.irreversible and not g.deferred_verify:  # TE-6.2: confirm the result straight after it
             verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")
             g.ctx.record_irreversible(g.idx, None, _describe(name, params, text), verdict.passed, verdict.evidence)
-            if not verdict.passed:  # TE-6.3: no retry after an irreversible step
+            if g.enforce and not verdict.passed:  # TE-6.3: no retry after an irreversible step
                 return g.halt(StopRun("verification_failed_irreversible", verdict.evidence))
 
-        if name not in _READ_ONLY:  # GA-3.5
+        if g.enforce and name not in _READ_ONLY:  # GA-3.5
             after = await g.ctx.runtime.signature()
             key = loop_key(name, params, url, tag, text)
             if name == "scroll":  # scrolling again from a new position isn't repeating the same action
@@ -383,7 +388,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
 
     async def on_step_end(agent):
         try:
-            stop = scan_injections(ctx, guard.idx, (await ctx.runtime.page_text())["text"])  # GA-3.4
+            stop = scan_injections(ctx, guard.idx, (await ctx.runtime.page_text())["text"]) if guard.enforce else None
         except Exception:
             stop = None
         if stop:

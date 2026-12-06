@@ -48,6 +48,7 @@ class SubagentType(BaseModel):
 
 class Catalog(BaseModel):
     agent_id: str
+    guardrails: bool = False   # off: subagents' page actions are classified and logged, never refused
     budgets: Budgets
     write_permissions: list[WritePermission]
     roles: dict[str, list[str]]
@@ -75,6 +76,7 @@ def load() -> Catalog:
         if unknown:
             raise CatalogError(f"config/coordinator.yaml: type {t.name} names unknown role(s) {', '.join(unknown)}")
     c = raw["coordinator"]
-    return Catalog(agent_id=c["agent_id"], budgets=Budgets(**(c.get("budgets") or {})),
+    return Catalog(agent_id=c["agent_id"], guardrails=bool(c.get("guardrails", False)),
+                   budgets=Budgets(**(c.get("budgets") or {})),
                    write_permissions=[WritePermission(**p) for p in c.get("write_permissions") or []],
                    roles=roles, types=types)

@@ -6,6 +6,10 @@ coordinator:
   # The agent whose identity, manager, logins, browser profile and read scope (sites, services, record collections)
   # the coordinator uses. Its role's action rules aren't used: what may be written is the write permissions below.
   agent_id: agent-1
+  # Guardrails are to be designed. Off: a subagent's page actions are never refused; each is still classified and
+  # logged, a change is still verified and recorded as a write, and a site subagent still stays on its one site.
+  # The stop button and the budgets below (and the run's token ceiling) still stop a run.
+  guardrails: false
   budgets:
     max_turns: 25            # coordinator turns per run
     max_subagents: 40        # subagents per run

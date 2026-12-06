@@ -119,7 +119,8 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
                                                     ensure_ascii=False)[:5000]),
             session_knowledge=store.facts_text(ctx.run_id, limit=5000))
         store.set_brief_text(sub["id"], task)
-        guard = Guard(ctx, sub["seq"], site, forbidden, expected, b.done_when, read_only=t.kind == "research")
+        guard = Guard(ctx, sub["seq"], site, forbidden, expected, b.done_when, read_only=t.kind == "research",
+                      enforce=cat.guardrails)
         attempts = 1 if t.kind == "act" else 2  # a reader restarts once after losing the browser; a writer never
         for attempt in range(attempts):
             try:

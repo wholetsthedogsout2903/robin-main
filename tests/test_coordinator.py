@@ -191,3 +191,9 @@ def test_CO_5_3_the_run_page_links_the_coordinator_log_which_shows_turns_and_sub
         page = c.get(f"/runs/{run_id}/coordinator").text
         for part in ("Turn 1", "What it was shown", "Brief, as the coordinator issued it", "Session knowledge"):
             assert part in page
+
+
+def test_CO_guardrails_are_off_for_coordinated_runs_and_on_for_every_other_step():
+    from bta.browser.executor import Guard
+    assert catalog.load().guardrails is False
+    assert Guard.__init__.__defaults__[-1] is True  # other engines keep the guard unless told otherwise
