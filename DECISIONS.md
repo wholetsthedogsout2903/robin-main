@@ -999,3 +999,26 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   the coordinator's read scope and write permissions, the type's roles, one site per subagent and the brief; the
   Guard, policy hooks, site markers, platform defaults, run limits and run controls are left out of the design until
   designed. Nothing built changes. The architecture page drops current-state content (row counts, live-run problems).
+- No domain list for coordinated runs (user, 2026-12-06: "we can't manually account for all domains a site might lead
+  to"). A site subagent starts on its one site and may follow it to any domain (run 9661c5c98e9f: a city's "Pay Now"
+  handed off to its payment provider, and the browser blanked the page). Sign-in details are still typed only on the
+  site's own domains. A browser subagent may return to a page at most 3 times, each with a new reason (prompt only).
+- Coordinated runs, after the water-bill reruns (user, 2026-12-06):
+  - A subagent out of time or steps is "not done", not "blocked".
+  - Code refuses a brief that repeats one that ended not done or blocked: the same type, place, sign-in, start page,
+    write and goal, with no new given fact (rewording the test for done doesn't count). The coordinator is told to
+    change approach, and to judge findings against the test for done rather than trust a subagent's success.
+  - A browser subagent's report carries its route, kept by code from its actions: the pages from the start to the
+    page its findings cite, and the actions on each that led on; actions that led to dead ends are left out. The
+    action that led to a page is kept even when the page shows late or in a new tab (the site map gets it too).
+  - Subagents' model thinks at "high" (config/coordinator.yaml), other engines keep settings.yaml's level. One run
+    at high found a bill that low missed in three; no eval run yet.
+  - Browser subagents get 100 steps; a brief no longer names a step count (the coordinator set 15 on a read that
+    took 41).
+  - Returning to a page stays limited by the prompt only (3 times), not code.
+- A subagent that stops before finishing reports its notes (its own running note from its last step, unchecked,
+  capped); the coordinator sees a report once, on the next turn, and decides then what to keep in the session
+  knowledge, citing the notes (user, 2026-12-06). Reports drop the repeated final text when done, and cap it at the
+  stop reason otherwise. A coordinated run's token budget is the coordinator's own (3M), not the agent's role limit.
+- Subagents are named for their type and a number ("site-reader-1"), not "A" (user, 2026-12-06). The coordinator is
+  asked to name them so; code renames any other name to the next free number and the report keeps what it was called.

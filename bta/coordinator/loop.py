@@ -4,6 +4,7 @@ session knowledge, open or close a held browser session, ask the requester, or f
 Everything it was shown and decided is kept, turn by turn."""
 
 import json
+import re
 import time
 import traceback
 from typing import Literal
@@ -16,7 +17,7 @@ from bta.browser import login, site_map
 from bta.browser.runtime import Runtime
 from bta.config import agent_and_role, service_profiles, site_profiles
 from bta.coordinator import catalog, store, workers
-from bta.coordinator.brief import Brief, check
+from bta.coordinator.brief import Brief, check, repeats
 from bta.engine import llm
 from bta.engine.run_context import RunContext, StopRun
 from bta.knowledge import business, inbox
@@ -28,7 +29,7 @@ class PlanItem(BaseModel):
     id: str = Field(description="A short id, kept from turn to turn")
     text: str = Field(description="One open question or action")
     status: Literal["open", "working", "done", "dropped"]
-    subagent: str = Field(default="", description="The label of the subagent working it, if any")
+    subagent: str = Field(default="", description="The name of the subagent working it, if any")
 
 
 class KnowledgeChange(BaseModel):
@@ -72,7 +73,8 @@ class Coordinator:
         run = db.get_run(run_id)
         agent, role = agent_and_role(self.cat.agent_id)
         self.ctx = RunContext(run_id=run_id, user_id=run["user_id"], agent=agent, role=role, profiles=site_profiles(),
-                              meter=llm.TokenMeter(role.limits.max_tokens_per_run, run["tokens"] or 0),
+                              meter=llm.TokenMeter(self.cat.budgets.max_tokens or role.limits.max_tokens_per_run,
+                                                   run["tokens"] or 0),
                               flags=run["flags"] or {})
         self.hold_writes = bool(self.ctx.flags.get("hold_writes"))
         self.web_runtime = None
@@ -88,7 +90,8 @@ class Coordinator:
         if self.ctx.runtime is None:
             sites = [self.ctx.profiles[s] for s in self.ctx.role.allowed_sites if s in self.ctx.profiles]
             headless = False if any(s.headless is False for s in sites) else None
-            self.ctx.runtime = Runtime(self.ctx.agent.browser_profile_ref, self._site_domains(), headless)
+            domains = self._site_domains() if self.cat.guardrails else None  # off: any domain a site leads to
+            self.ctx.runtime = Runtime(self.ctx.agent.browser_profile_ref, domains, headless)
             await self.ctx.runtime.start()
             self.ctx.signed_in.clear()
 
@@ -227,7 +230,7 @@ class Coordinator:
             if store.held(self.run_id, o.site_id):
                 continue
             await self.site_browser()
-            self.ctx.allowed_domains = list(site.allowed_domains)
+            self.ctx.allowed_domains = list(site.allowed_domains) if self.cat.guardrails else ["*"]
             if site.login_config:
                 await login.ensure_session(self.ctx, site, o.login or None)
             store.open_session(self.run_id, o.site_id, o.login, turn, o.reason)
@@ -241,6 +244,29 @@ class Coordinator:
                 store.close_session(h["id"], c.reason)
                 self.ctx.emit(None, "session", f"Held session on {c.site_id} closed: {c.reason}")
 
+    def _named(self, b: Brief, refs: set[str]) -> Brief:
+        """Every subagent is named for its type and a number ("site-reader-1"), so a log says what each one was.
+        A brief named otherwise, or with a name already used, gets the next free number for its type."""
+        if b.type not in self.cat.types or (re.fullmatch(re.escape(b.type) + r"-\d+", b.ref) and b.ref not in refs):
+            return b
+        n = 1
+        while f"{b.type}-{n}" in refs:
+            n += 1
+        return b.model_copy(update={"ref": f"{b.type}-{n}"})
+
+    def _repeat_reasons(self, b: Brief) -> list[str]:
+        """A brief that repeats one that ended not done or blocked, unchanged, would most likely end the same way."""
+        for s in store.subagents(self.run_id):
+            if s["status"] in ("not_done", "blocked") and s["brief"]:
+                try:
+                    old = Brief(**s["brief"])
+                except ValueError:
+                    continue
+                if repeats(b, old):
+                    return [f"it repeats {s['ref']}'s brief, which ended {s['status']}: change the approach (another "
+                            f"start page, facts it lacked, a route from a report, another type) or finish"]
+        return []
+
     async def _launch(self, d: Decision, turn: int) -> list[dict]:
         reports = []
         logins = self._logins()
@@ -248,16 +274,20 @@ class Coordinator:
         pending: dict[str, int] = {}
         for b in d.launch:
             self.ctx.check_controls()
+            called, b = b.ref, self._named(b, refs)
             if len(store.subagents(self.run_id)) >= self.cat.budgets.max_subagents:
                 reports.append({"ref": b.ref, "status": "refused", "reasons": ["the run's subagent limit is reached"]})
                 break
             reasons = check(b, self.cat, self.ctx.role, self.ctx.profiles, logins, self.run_id, pending,
                             {h["site_id"] for h in store.open_sessions(self.run_id)}, refs)
+            reasons += self._repeat_reasons(b)
             kind = self.cat.types[b.type].kind if b.type in self.cat.types else ""
             sub = store.new_subagent(self.run_id, turn, b.ref, b.type, kind, b.model_dump(), reasons)
             refs.add(b.ref)
             if reasons:
                 rep = {"ref": b.ref, "type": b.type, "status": "refused", "reasons": reasons}
+                if b.ref != called:
+                    rep["called"] = called
                 store.end_subagent(sub["id"], "refused", rep, 0, ended_by="code (brief check)")
                 self.ctx.emit(sub["seq"], "refused", f"{b.ref} ({b.type}) refused: {'; '.join(reasons)}")
                 reports.append(rep)
@@ -282,6 +312,8 @@ class Coordinator:
             except Exception as e:
                 rep = {"ref": b.ref, "type": b.type, "status": "blocked", "final": f"error: {scrub(str(e))[:400]}"}
                 self.ctx.emit(sub["seq"], "error_trace", scrub(traceback.format_exc())[-3000:])
+            if b.ref != called:
+                rep["called"] = called
             store.end_subagent(sub["id"], rep["status"], rep, self.ctx.meter.used - tokens0)
             self.ctx.emit(sub["seq"], "report", f"{b.ref} ({b.type}) ended {rep['status']}")
             reports.append(rep)

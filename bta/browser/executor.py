@@ -17,6 +17,7 @@ from bta.accounts import verification
 from bta.config import SiteProfile, settings
 from bta import db
 from bta.browser import site_map, steps
+from bta.browser.trail import Trail
 from bta.safety.guardrails import (ALLOWED_ACTIONS, EXCLUDED_ACTIONS, INJECTION_RULES, NOTE_ACTIONS, Classification,
                                   LoopDetector, classify, domain_allowed)
 from bta.engine.run_context import RunContext, StopRun
@@ -50,6 +51,8 @@ class Guard:
         self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"],
                                  t["loop_fallbacks_read_only"] if self.read_only else 1)
         self.extracted: list[str] = []
+        self.trail = Trail()  # the pages reached and the actions that led to each
+        self.last_note = ""  # the agent's own running note at its latest step
         self.refused = 0  # GA-3.5b  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
         self.values: set[str] = set()  # TE-4.9: an agent edit's values to set, normalized
@@ -142,17 +145,33 @@ def chooses_value(g: Guard, kind: str, text: str) -> Classification | None:
     return None
 
 
-async def _learn_layout(g: "Guard", name: str, params: dict, text: str, before: str, after: str) -> None:
-    """SP-1.8: the site's structure this action showed: a new page (with the label followed and its menus) or a read
-    (the agent's own query). Learning never stops a run."""
+_LEADS_ON = {"click", "input", "select_dropdown", "navigate"}
+
+
+async def _learn_layout(g: "Guard", name: str, params: dict, text: str, after: str) -> None:
+    """What this action showed of the site's structure: a read (the agent's own query), or the action itself on the
+    step's trail; then the page it's on. Learning never stops a run."""
     try:
-        customer = g.ctx.agent.customer_id
         if name == "extract":
-            site_map.record_read(customer, g.site.id, g.ctx.run_id, after, str(params.get("query") or ""))
-        elif site_map.path_of(after) != site_map.path_of(before) or name == "navigate":
+            site_map.record_read(g.ctx.agent.customer_id, g.site.id, g.ctx.run_id, after,
+                                 str(params.get("query") or ""))
+            g.trail.read(after)
+        elif name in _LEADS_ON:
+            g.trail.acted(_describe(name, params, text), text if name == "click" else "")
+    except Exception:
+        pass
+    await _on_page(g, after)
+
+
+async def _on_page(g: "Guard", url: str) -> None:
+    """The agent is on `url`. Another page than before goes into the site map with its menus and, for a page the step
+    hadn't been on, the label of the action that led there, even when the page finished loading after that action or
+    opened in a new tab."""
+    try:
+        changed, via = g.trail.arrive(url)
+        if changed:
             menu = json.loads(await g.ctx.runtime.eval(site_map.NAV_LINKS_JS) or "[]")
-            site_map.record_page(customer, g.site.id, g.ctx.run_id, after,
-                                 reached_by=text if name == "click" else "", menu=menu)
+            site_map.record_page(g.ctx.agent.customer_id, g.site.id, g.ctx.run_id, url, reached_by=via, menu=menu)
     except Exception:
         pass
 
@@ -281,6 +300,7 @@ class GuardedTools(Tools):
 
         kind = {"click": "click", "input": "type", "select_dropdown": "select", "navigate": "navigate"}.get(name, name)
         page_url = await g.ctx.runtime.url() if g.ctx.runtime else ""  # GA-3.3b: read-only pages
+        await _on_page(g, page_url)  # a page that showed after the last action ended
         c = classify(kind, text=text, tag=tag, attrs=attrs, url=params.get("url"), site=g.site,  # GA-3.2
                      page_url=page_url)
         c = chooses_value(g, kind, text) or c
@@ -327,7 +347,7 @@ class GuardedTools(Tools):
         url = await g.ctx.runtime.url()
         if not domain_allowed(url, g.ctx.allowed_domains):
             return g.halt(StopRun("domain_blocked", f"the browser ended up outside the allowed sites: {url}"))
-        await _learn_layout(g, name, params, text, page_url, url)  # SP-1.8
+        await _learn_layout(g, name, params, text, url)  # SP-1.8
 
         if await verification.present(g.ctx, g.site):  # TE-3.7, VF-1.2: answered by code, never by the model
             try:
@@ -376,9 +396,13 @@ def safe_field_name(name: str) -> str:
     return re.sub(r"\W+", "_", name.strip().lower()).strip("_") or "value"
 
 
-async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[BaseModel] | None):
-    """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text)."""
+async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[BaseModel] | None,
+                    max_seconds: int | None = None, max_steps: int | None = None, thinking: str | None = None):
+    """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text).
+    max_seconds and max_steps, when given, replace the platform's budgets for one subtask; thinking replaces the
+    executor model's thinking level."""
     b = settings().budgets
+    seconds = max_seconds or b["subtask_max_seconds"]
 
     kept = {"steps": 0, "tokens": ctx.meter.used}
 
@@ -406,13 +430,14 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
                 step = steps.record(item, tokens=ctx.meter.used - kept["tokens"], screenshot_ref=shot,
                                     plan=getattr(agent.state, "plan", None))
                 db.add_agent_step(ctx.run_id, guard.idx, step)
+                guard.last_note = step["data"].get("memory") or guard.last_note
             kept["steps"] = len(items)
         except Exception as e:  # keeping the log must never stop the run
             ctx.emit(guard.idx, "error_trace", f"Couldn't keep a step's log: {e}")
 
-    executor_llm = llm.chat("executor", ctx.meter)
+    executor_llm = llm.chat("executor", ctx.meter, thinking)
     notes = tempfile.TemporaryDirectory(prefix="bta-notes-") if guard.read_only else None
-    max_steps = b["read_only_max_steps"] if guard.read_only else b["subtask_max_steps"]
+    max_steps = max_steps or (b["read_only_max_steps"] if guard.read_only else b["subtask_max_steps"])
     agent = Agent(
         task=task,
         llm=executor_llm,
@@ -439,10 +464,10 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
     try:
         history = await asyncio.wait_for(  # TE-3.5: time budget
             agent.run(max_steps=max_steps, on_step_start=on_step_start, on_step_end=on_step_end),
-            timeout=b["subtask_max_seconds"],
+            timeout=seconds,
         )
     except asyncio.TimeoutError:
-        raise StopRun("budget_time", f"subtask exceeded {b['subtask_max_seconds']}s")
+        raise StopRun("budget_time", f"subtask exceeded {seconds}s")
     except llm.BudgetExceeded:
         raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
     finally:

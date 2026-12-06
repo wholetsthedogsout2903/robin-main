@@ -245,7 +245,7 @@ flowchart LR
 
   <h3>Subagent types: a small, general catalog</h3>
   <p>Each type is general: one kind of research or one kind of write, on whatever site, file or service its brief names, with <b>at most three roles</b>. The specifics of a task live elsewhere: in the <b>brief</b> the coordinator writes, in the <b>write permission</b> an act subagent writes under, and in the <b>site profile</b> that says how a site works. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type.</p>
-  <p><b>One site per subagent.</b> A site-reader, site-editor or site-remover works on exactly one site, named in its brief, and gets that site's map with it; code refuses a brief naming two, and its browser stays on that site's domains (a site is its profile, which can list several domains, e.g. a city site and its payment provider's sign-in). The web-finder is the exception: it may open any public page, but never signs in, never fills anything but a search box, and never writes; it reports <i>where</i> something is, and a site-reader reads it there. Work across two sites is two subagents, joined by the coordinator in the session knowledge.</p>
+  <p><b>One site per subagent.</b> A site-reader, site-editor or site-remover works on exactly one site, named in its brief, and gets that site's map with it; code refuses a brief naming two. It starts on that site and may follow it to any domain it leads to (a payment provider, a document host), since a site's hand-offs change too often to list; sign-in details are typed only on the site's own domains. The web-finder is the exception: it may open any public page, but never signs in, never fills anything but a search box, and never writes; it reports <i>where</i> something is, and a site-reader reads it there. Work across two sites is two subagents, joined by the coordinator in the session knowledge.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th><th>A brief might say</th></tr></thead>
     <tbody>
@@ -462,7 +462,7 @@ flowchart TB
   TAB["A tab of the held session, or sign in to its one site<br/>(section 8) · a web-finder never signs in"]:::code
   STEP["Step · its type's prompt<br/>shown: brief, the site map, session knowledge, the page"]:::model
   ACT["One action: click, type, read, search, recall"]:::code
-  GUARD["Stays on its one site's domains<br/>(web-finder: any public page, read only)<br/>other guardrails: to be designed"]:::code
+  GUARD["Starts on its one site, may follow it anywhere<br/>(web-finder: any public page, read only)<br/>guardrails: to be designed"]:::code
   MAP[("Site map<br/>code records the step")]:::store
   VER["Verifier · verifier.md<br/>editor, remover: does the page show the write?"]:::model
   LOST["Connection lost: a reader restarts once;<br/>an editor or remover stops and reports"]:::stop
@@ -738,7 +738,7 @@ flowchart TB
   classDef store stroke-dasharray:1 3
 
   PROF[("Agent's Chrome profile<br/>data/browser/agent id/<br/>cookies and sessions; password manager off")]:::store
-  START["Run starts: Chromium on the coordinator's profile<br/>allowed domains only"]:::code
+  START["Run starts: Chromium on the coordinator's profile"]:::code
   STEP["A subagent on a site with sign-in"]:::code
   CHECK(["Open the site's check page:<br/>signed-in marker there?"]):::code
   SAME(["Signed in with the subagent's login?"]):::code

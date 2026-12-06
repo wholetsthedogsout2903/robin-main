@@ -7,15 +7,21 @@ coordinator:
   # the coordinator uses. Its role's action rules aren't used: what may be written is the write permissions below.
   agent_id: agent-1
   # Guardrails are to be designed. Off: a subagent's page actions are never refused; each is still classified and
-  # logged, a change is still verified and recorded as a write, and a site subagent still stays on its one site.
+  # logged, and a change is still verified and recorded as a write. A site subagent starts on its one site and may
+  # follow it to any domain it leads to; sign-in details are still typed only on the site's own domains.
   # The stop button and the budgets below (and the run's token ceiling) still stop a run.
   guardrails: false
+  # How hard the subagents' model thinks (browser steps and service steps), in place of the executor's level in
+  # settings.yaml. High: at low, a reader kept missing a bill behind a site's payment steps; at high it found it
+  # (2026-12-06, one run). Other engines keep settings.yaml's level.
+  thinking: high
   budgets:
     max_turns: 25            # coordinator turns per run
     max_subagents: 40        # subagents per run
-    browser_max_steps: 30    # steps of one browser subagent, unless its brief asks for fewer
+    browser_max_steps: 100   # steps of one browser subagent
     service_max_steps: 8     # operations of one service subagent
     subagent_max_seconds: 420
+    max_tokens: 3000000      # per run, in place of the agent's role limit (1M stopped a run mid-read)
 
   # What may be written. Anything not listed is never written; reading is the default. Each act subagent writes under
   # exactly one of these, named in its brief, for one row.

@@ -121,16 +121,18 @@ class MeteredChat:
         return getattr(self.inner, item)
 
 
-def chat(slot: str, meter: TokenMeter) -> MeteredChat:
-    """`slot` is one of: planner, executor, form_mapper, verifier, formula_builder, classifier."""
+def chat(slot: str, meter: TokenMeter, thinking: str | None = None) -> MeteredChat:
+    """`slot` is one of: planner, executor, form_mapper, verifier, formula_builder, classifier. `thinking`, when
+    given, replaces the slot's thinking level from config."""
     m = settings().models
     if _client_factory is not None:
         return MeteredChat(_client_factory(getattr(m, slot)), meter)
-    return MeteredChat(_base_client(getattr(m, slot), m.thinking.get(slot)), meter)
+    return MeteredChat(_base_client(getattr(m, slot), thinking or m.thinking.get(slot)), meter)
 
 
-async def structured(slot: str, meter: TokenMeter, system: str, user: str, schema: type[T]) -> T:
-    result = await chat(slot, meter).ainvoke(
+async def structured(slot: str, meter: TokenMeter, system: str, user: str, schema: type[T],
+                     thinking: str | None = None) -> T:
+    result = await chat(slot, meter, thinking).ainvoke(
         [SystemMessage(content=system), UserMessage(content=user)], output_format=schema
     )
     return result.completion

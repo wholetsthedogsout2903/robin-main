@@ -149,13 +149,14 @@ def test_CO_5_the_coordinator_keeps_each_turn_each_brief_and_each_report(fake):
     assert len(turns) == 2 and "a task in plain words" in turns[0]["shown_user"]
     assert "coordinator of one run" in turns[0]["shown_system"]
     assert '"status": "done"' in turns[1]["shown_user"] and "refused" in turns[1]["shown_user"]  # reports shown
-    subs = {s["ref"]: s for s in store.subagents(run_id)}
-    assert subs["E"]["status"] == "done" and subs["E"]["brief"]["expression"] == "a + b"
-    assert subs["X"]["status"] == "refused" and subs["X"]["checks"]
+    subs = {s["ref"]: s for s in store.subagents(run_id)}  # named for their type, whatever the coordinator called them
+    assert subs["calculator-1"]["status"] == "done" and subs["calculator-1"]["brief"]["expression"] == "a + b"
+    assert subs["site-reader-1"]["status"] == "refused" and subs["site-reader-1"]["checks"]
+    assert subs["calculator-1"]["report"]["called"] == "E"
     assert {k["fact"]: k["status"] for k in store.facts(run_id)} == {"known fact": "confirmed", "result = 3.00": "reported"}
     assert len(store.plan_versions(run_id)) == 2
     log = logview.text(run_id)
-    for part in ("COORDINATOR TURN 1", "SHOWN (user message)", "SUBAGENT E", "BRIEF", "CODE CHECKS", "REPORT"):
+    for part in ("COORDINATOR TURN 1", "SHOWN (user message)", "SUBAGENT calculator-1", "BRIEF", "CODE CHECKS", "REPORT"):
         assert part in log
     assert "<details" in logview.page(run_id)
 
@@ -197,3 +198,67 @@ def test_CO_guardrails_are_off_for_coordinated_runs_and_on_for_every_other_step(
     from bta.browser.executor import Guard
     assert catalog.load().guardrails is False
     assert Guard.__init__.__defaults__[-1] is True  # other engines keep the guard unless told otherwise
+
+
+def test_CO_a_subagent_out_of_time_or_steps_is_not_done_not_blocked():
+    for reason in ("budget_time", "budget_steps", "executor_could_not_complete"):
+        assert workers.stop_status(reason) == "not_done"
+    assert workers.stop_status("login_failed") == "blocked"
+
+
+def test_CO_the_route_is_kept_by_code_and_skips_dead_ends_and_late_pages():
+    from bta.browser.trail import Trail
+    t = Trail()
+    u = "https://s.example.test/"
+    t.arrive(u + "a")
+    t.acted("Typed into a field")
+    t.acted("Clicked “X”", "X")
+    assert t.arrive(u + "b") == (True, "X")           # a dead end, opened in a new tab
+    assert t.arrive(u + "a") == (True, "")            # back to the first tab
+    t.acted("Clicked “T”", "T")                       # ticks a box: same page
+    assert t.arrive(u + "a") == (False, "")
+    t.acted("Clicked “N”", "N")
+    assert t.arrive(u + "a") == (False, "")           # the next page hasn't shown yet
+    assert t.arrive(u + "c") == (True, "N")           # it shows at the next action: still led there by N
+    t.acted("Clicked “V”", "V")
+    assert t.arrive("https://other.example.test/d") == (True, "V")
+    route = t.route([f"the document, {'https://other.example.test/d'}"])
+    assert route == ("s.example.test/a: Typed into a field; Clicked “T”; Clicked “N” → s.example.test/c: Clicked “V” "
+                     "→ other.example.test/d")
+    assert "X" not in route
+
+
+def test_CO_a_brief_that_repeats_one_that_ended_not_done_is_refused(fake):
+    from bta.coordinator.brief import repeats
+    db.init()
+    a = Brief(ref="A", type="site-reader", goal="Find the thing", done_when="it is reported", site_id=_site(),
+              given_facts=["Key: v1 v2"])
+    reworded = a.model_copy(update={"ref": "B", "done_when": "it is extracted", "given_facts": ["v1 v2"]})
+    assert repeats(reworded, a)
+    assert not repeats(a.model_copy(update={"given_facts": ["v1 v2", "it is behind w3"]}), a)
+    assert not repeats(a.model_copy(update={"start_url": "https://s.example.test/w"}), a)
+    run_id = loop.submit("a task", "alice")
+    sub = store.new_subagent(run_id, 1, "A", a.type, "research", a.model_dump(), [])
+    store.end_subagent(sub["id"], "not_done", {"ref": "A", "status": "not_done"}, 0)
+    co = loop.Coordinator(run_id)
+    reps = asyncio.run(co._launch(_decision(launch=[reworded]), turn=2))
+    assert reps[0]["status"] == "refused" and "repeats A's brief" in reps[0]["reasons"][0]
+
+
+def test_CO_subagents_think_at_the_coordinators_level_and_other_engines_keep_theirs(monkeypatch):
+    from bta.engine import llm
+    seen = []
+    monkeypatch.setattr(llm, "_client_factory", None)
+    monkeypatch.setattr(llm, "_base_client", lambda model, thinking=None: seen.append(thinking) or object())
+    llm.chat("executor", llm.TokenMeter(10))
+    llm.chat("executor", llm.TokenMeter(10), catalog.load().thinking)
+    assert seen[1] == catalog.load().thinking and seen[0] != seen[1]
+
+
+def test_CO_a_report_is_short_and_the_run_has_the_coordinators_token_budget(fake):
+    from bta.coordinator.brief import Brief as B
+    rep = workers._report(B(ref="A", type="site-reader", goal="g", done_when="d"), "not_done", [], final="x" * 5000)
+    assert len(rep["final"]) == workers.FINAL_CHARS
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    assert loop.Coordinator(run_id).ctx.meter.ceiling == catalog.load().budgets.max_tokens

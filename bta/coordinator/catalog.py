@@ -18,9 +18,10 @@ class CatalogError(Exception):
 class Budgets(BaseModel):
     max_turns: int = 25
     max_subagents: int = 40
-    browser_max_steps: int = 30
+    browser_max_steps: int = 100
     service_max_steps: int = 8
     subagent_max_seconds: int = 420
+    max_tokens: int = 0     # per run; 0: the agent's role limit
 
 
 class WritePermission(BaseModel):
@@ -49,6 +50,7 @@ class SubagentType(BaseModel):
 class Catalog(BaseModel):
     agent_id: str
     guardrails: bool = False   # off: subagents' page actions are classified and logged, never refused
+    thinking: Literal["minimal", "low", "medium", "high"] | None = None  # subagents' model; none: config's
     budgets: Budgets
     write_permissions: list[WritePermission]
     roles: dict[str, list[str]]
@@ -76,7 +78,7 @@ def load() -> Catalog:
         if unknown:
             raise CatalogError(f"config/coordinator.yaml: type {t.name} names unknown role(s) {', '.join(unknown)}")
     c = raw["coordinator"]
-    return Catalog(agent_id=c["agent_id"], guardrails=bool(c.get("guardrails", False)),
+    return Catalog(agent_id=c["agent_id"], guardrails=bool(c.get("guardrails", False)), thinking=c.get("thinking"),
                    budgets=Budgets(**(c.get("budgets") or {})),
                    write_permissions=[WritePermission(**p) for p in c.get("write_permissions") or []],
                    roles=roles, types=types)

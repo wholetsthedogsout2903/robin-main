@@ -1,6 +1,8 @@
 """A subagent's brief, and the checks code runs on it before the subagent is launched: within its type, at most one
 site, within the coordinator's read scope, and, for a write, one of the coordinator's write permissions."""
 
+import re
+
 from pydantic import BaseModel, Field
 
 from bta import db
@@ -20,7 +22,8 @@ class Item(BaseModel):
 
 
 class Brief(BaseModel):
-    ref: str = Field(description="A short label for this subagent, unique in the run, e.g. 'A' or 'F2'")
+    ref: str = Field(description="This subagent's name, unique in the run: its type and a number, e.g. "
+                                 "'site-reader-1' or 'site-editor-2'")
     type: str = Field(description="One of the subagent types")
     goal: str = Field(description="The one question to research, or the one action to take")
     done_when: str = Field(description="What counts as done")
@@ -37,7 +40,6 @@ class Brief(BaseModel):
     inputs: list[Named] = Field(default=[], description="Calculator: inputs shared by every item")
     items: list[Item] = Field(default=[], description="Calculator: one entry per item, each with its own inputs; "
                                                        "empty for a single calculation")
-    max_steps: int = Field(default=0, description="Optional: fewer steps than the type's default")
 
     def row_dict(self) -> dict:
         return {n.name: n.value for n in self.row}
@@ -99,3 +101,16 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
     if t.kind == "compute" and not b.expression.strip():
         errors.append("a calculator needs an expression")
     return errors
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def repeats(new: Brief, old: Brief) -> bool:
+    """A brief that tries nothing new: the same type, place, sign-in, start page, write and goal as an earlier one,
+    and no fact the earlier one wasn't handed. Rewording the test for done doesn't make it new."""
+    same = ("type", "site_id", "login", "start_url", "use_held_session", "service_id", "write_permission", "expression")
+    return (all(getattr(new, f) == getattr(old, f) for f in same) and new.row_dict() == old.row_dict()
+            and _words(new.goal) == _words(old.goal)
+            and _words(" ".join(new.given_facts)) <= _words(" ".join(old.given_facts)))
