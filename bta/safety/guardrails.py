@@ -51,6 +51,8 @@ def domain_allowed(url: str, domains: list[str]) -> bool:
     """GA-3.1: only the plan's allowed domains (and their subdomains) can be visited."""
     if url.startswith(("about:blank", "chrome://newtab", "chrome-error://")) or not url:
         return True
+    if "*" in domains:  # a web-finder may open any public page; it has no logins and only reads
+        return True
     host = (urlparse(url).hostname or "").lower()
     return any(host == d or host.endswith("." + d) for d in domains)
 

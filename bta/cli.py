@@ -582,6 +582,50 @@ def cmd_hash_password(args) -> None:
     print(hash_password(getpass.getpass("New password: ")))
 
 
+def _co_outcome(run_id: str, rep: dict) -> None:
+    if rep.get("status") == "waiting_for_answers":
+        print("The coordinator has questions:")
+        for i, q in enumerate(rep["questions"]):
+            print(f"  {i + 1}. {q}")
+        print(f"Answer with: uv run bta co answer {run_id}")
+    else:
+        print(json.dumps(rep, indent=2, ensure_ascii=False, default=str))
+    print(f"Full log: uv run bta co log {run_id} [--html FILE]")
+
+
+def cmd_co(args) -> None:
+    """The coordinator and its subagents: run a task, answer its questions, or print everything a run kept."""
+    from bta import db
+    from bta.coordinator import logview, loop
+    from bta.engine import orchestrator
+    db.init()
+    if args.action == "run":
+        try:
+            run_id = loop.submit(args.text, args.user, hold_writes=args.hold_writes)
+        except orchestrator.PromptRejected as e:
+            sys.exit(f"Rejected: {e}")
+        print(f"Run {run_id} started (coordinator)")
+        _co_outcome(run_id, asyncio.run(loop.execute(run_id)))
+    elif args.action == "answer":
+        q = db.one("SELECT * FROM questions WHERE run_id = ? AND answers IS NULL ORDER BY id DESC LIMIT 1", args.text)
+        if q is None:
+            sys.exit("This run isn't waiting for answers.")
+        answers = []
+        for i, item in enumerate(q["items"]):
+            print(f"{i + 1}. {item['text']}")
+            answers.append(input("   Answer: ").strip())
+        loop.answer(args.text, answers)
+        _co_outcome(args.text, asyncio.run(loop.execute(args.text)))
+    elif args.action == "resume":
+        _co_outcome(args.text, asyncio.run(loop.execute(args.text)))
+    elif args.action == "log":
+        if args.html:
+            Path(args.html).write_text(logview.page(args.text))
+            print(f"Wrote {args.html}")
+        else:
+            print(logview.text(args.text))
+
+
 def main() -> None:
     _quiet_browser_use()
     p = argparse.ArgumentParser(prog="bta", description="Browser Task Agent MVP")
@@ -592,6 +636,15 @@ def main() -> None:
     s.add_argument("--user", default="alice")
     s.add_argument("--agent", help="the agent to send it to (default: the first in config/agent.yaml)")
     s.set_defaults(fn=cmd_run)
+
+    s = sub.add_parser("co", help="the coordinator and its subagents: run a task, answer, resume, or print its log")
+    s.add_argument("action", choices=["run", "answer", "resume", "log"])
+    s.add_argument("text", help="run: the task in the requester's words; answer, resume, log: the run id")
+    s.add_argument("--user", default="alice")
+    s.add_argument("--hold-writes", action="store_true",
+                   help="run: act subagents go as far as the final submit and stop there; nothing is written")
+    s.add_argument("--html", help="log: write the log as an HTML page to this file")
+    s.set_defaults(fn=cmd_co)
 
     s = sub.add_parser("browse", help="run one browse subtask written by hand, as the planner would hand it to the "
                                       "browser agent (read only)")

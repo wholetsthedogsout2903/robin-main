@@ -1,0 +1,174 @@
+"""The coordinator and its subagents: the type catalog, the checks on a brief, the working session knowledge, the
+calculator, and the coordinator's loop with everything it was shown and decided kept. Values are opaque."""
+
+import asyncio
+
+import pytest
+import yaml
+
+from bta import config, db
+from bta.config import agent_and_role, site_profiles
+from bta.coordinator import catalog, logview, loop, store, workers
+from bta.coordinator.brief import Brief, Item, Named, check
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    from bta.engine import llm
+    from tests.conftest import FakeLLM
+    f = FakeLLM()
+    monkeypatch.setattr(llm, "_client_factory", lambda model: f)
+    return f
+
+
+def _setup():
+    db.init()
+    cat = catalog.load()
+    agent, role = agent_and_role(cat.agent_id)
+    return cat, role, site_profiles()
+
+
+def _check(b: Brief, run_id="r1", pending=None, held=None, refs=None):
+    cat, role, profiles = _setup()
+    return check(b, cat, role, profiles, {}, run_id, pending or {}, held or set(), refs or set())
+
+
+def _site(n=0):
+    _, role, profiles = _setup()
+    return [s for s in role.allowed_sites if s in profiles][n]
+
+
+def test_CO_7_4_a_type_with_a_fourth_role_is_refused_when_config_loads():
+    path = config.CONFIG_DIR / "coordinator.yaml"
+    raw = yaml.safe_load(path.read_text())
+    raw["types"]["site-reader"]["roles"] = ["web-reader", "web-searcher", "web-editor", "web-remover"]
+    path.write_text(yaml.safe_dump(raw))
+    with pytest.raises(catalog.CatalogError, match="at most 3 roles"):
+        catalog.load()
+
+
+def test_CO_7_the_catalog_has_eight_general_types_of_at_most_three_roles():
+    cat = catalog.load()
+    assert len(cat.types) == 8
+    assert all(len(t.roles) <= 3 for t in cat.types.values())
+    assert {t.kind for t in cat.types.values()} == {"research", "act", "compute"}
+
+
+def test_CO_2_7_a_site_subagent_works_on_exactly_one_site():
+    base = dict(ref="A", type="site-reader", goal="read x", done_when="x is read")
+    assert _check(Brief(**base, site_id=_site())) == []
+    assert any("exactly one site" in e for e in _check(Brief(**base, site_id=f"{_site()},{_site(1)}")))
+    assert any("exactly one site" in e for e in _check(Brief(**base)))
+    assert any("read scope" in e for e in _check(Brief(**base, site_id="nowhere")))
+
+
+def test_CO_2_8_a_web_finder_names_no_site_and_never_signs_in():
+    base = dict(ref="A", type="web-finder", goal="where is x", done_when="found")
+    assert _check(Brief(**base)) == []
+    assert any("doesn't work on a site" in e for e in _check(Brief(**base, site_id=_site())))
+    assert any("never signs in" in e for e in _check(Brief(**base, login="someone")))
+
+
+def test_CO_4_3_a_write_needs_one_of_the_coordinators_permissions_for_its_target_and_type():
+    cat = catalog.load()
+    p = next(p for p in cat.write_permissions if p.actions == ["submit"])
+    row = [Named(name="k", value="v")]
+    ok = Brief(ref="F", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+               write_permission=p.name, row=row)
+    assert _check(ok) == []
+    assert any("isn't one" in e for e in _check(ok.model_copy(update={"write_permission": "anything"})))
+    assert any("roles don't grant" in e for e in _check(ok.model_copy(update={"type": "site-remover"})))
+    other = next(s for s in agent_and_role(cat.agent_id)[1].allowed_sites if s != p.target and s in site_profiles())
+    assert any(f"is for {p.target}" in e for e in _check(ok.model_copy(update={"site_id": other})))
+    assert any("one row" in e for e in _check(ok.model_copy(update={"row": []})))
+    assert any("they're used" in e for e in _check(ok, pending={p.name: p.per_run}))
+    assert any("doesn't write" in e for e in _check(Brief(ref="A", type="site-reader", goal="g", done_when="d",
+                                                          site_id=p.target, write_permission=p.name)))
+
+
+def test_CO_6_2_a_brief_can_name_a_held_session_only_when_one_is_open():
+    b = Brief(ref="A", type="site-reader", goal="g", done_when="d", site_id=_site(), use_held_session=True)
+    assert any("no held session" in e for e in _check(b))
+    assert _check(b, held={_site()}) == []
+
+
+def test_CO_3_session_knowledge_keeps_every_change_and_one_copy_of_a_fact():
+    db.init()
+    a = store.add_fact("r1", "fact one", by="A", evidence="page 1")
+    assert store.add_fact("r1", "fact one", by="B") == a
+    assert store.set_status("r1", a, "confirmed", "coordinator", "seen twice") is None
+    assert store.set_status("r1", a, "added", "coordinator") is not None
+    store.set_status("r1", a, "superseded", "coordinator", "replaced")
+    assert [c["change"] for c in store.changes("r1")] == ["added", "confirmed", "superseded"]
+    assert store.facts("r1", include_superseded=False) == []
+
+
+def test_CO_2_2_the_calculator_runs_by_code_once_per_item():
+    db.init()
+
+    class Co:
+        class ctx:
+            run_id = "r1"
+
+            @staticmethod
+            def emit(*a, **k):
+                pass
+    b = Brief(ref="E", type="calculator", goal="split", done_when="each share", expression="total / n",
+              output_name="share", inputs=[Named(name="total", value="90")],
+              items=[Item(label="one", inputs=[Named(name="n", value="3")]),
+                     Item(label="two", inputs=[Named(name="n", value="4")])])
+    sub = {"id": "s1", "seq": 1}
+    db.execute("INSERT INTO subagents (id, run_id, seq) VALUES ('s1', 'r1', 1)")
+    rep = workers.calculate(Co, sub, b)
+    assert rep["status"] == "done"
+    assert [f["fact"] for f in rep["findings"]] == ["one: share = 30.00", "two: share = 22.50"]
+    assert [k["fact"] for k in store.facts("r1")] == ["one: share = 30.00", "two: share = 22.50"]
+
+
+def _decision(**kw):
+    base = dict(objective="obj", done_test="test", assessment="a", decision="d", plan=[])
+    return loop.Decision(**{**base, **kw})
+
+
+def test_CO_5_the_coordinator_keeps_each_turn_each_brief_and_each_report(fake):
+    db.init()
+    calc = Brief(ref="E", type="calculator", goal="add", done_when="sum known", expression="a + b",
+                 inputs=[Named(name="a", value="1"), Named(name="b", value="2")])
+    bad = Brief(ref="X", type="site-reader", goal="g", done_when="d")
+    fake.responses["Decision"] = [
+        _decision(plan=[loop.PlanItem(id="1", text="add", status="working", subagent="E")],
+                  knowledge=[loop.KnowledgeChange(action="add", fact="known fact", evidence="a record")],
+                  launch=[calc, bad]),
+        _decision(decision="finish", finish="done", answer="the sum is 3", sources=["E"],
+                  plan=[loop.PlanItem(id="1", text="add", status="done", subagent="E")]),
+    ]
+    run_id = loop.submit("a task in plain words", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert rep["objective_met"] and rep["answer"] == "the sum is 3"
+    turns = store.turns(run_id)
+    assert len(turns) == 2 and "a task in plain words" in turns[0]["shown_user"]
+    assert "coordinator of one run" in turns[0]["shown_system"]
+    assert '"status": "done"' in turns[1]["shown_user"] and "refused" in turns[1]["shown_user"]  # reports shown
+    subs = {s["ref"]: s for s in store.subagents(run_id)}
+    assert subs["E"]["status"] == "done" and subs["E"]["brief"]["expression"] == "a + b"
+    assert subs["X"]["status"] == "refused" and subs["X"]["checks"]
+    assert {k["fact"]: k["status"] for k in store.facts(run_id)} == {"known fact": "confirmed", "result = 3.00": "reported"}
+    assert len(store.plan_versions(run_id)) == 2
+    log = logview.text(run_id)
+    for part in ("COORDINATOR TURN 1", "SHOWN (user message)", "SUBAGENT E", "BRIEF", "CODE CHECKS", "REPORT"):
+        assert part in log
+    assert "<details" in logview.page(run_id)
+
+
+def test_CO_1_5_asking_pauses_the_run_and_the_answer_resumes_the_coordinator(fake):
+    db.init()
+    fake.responses["Decision"] = [_decision(ask=["which one?"]),
+                                  _decision(finish="cannot", answer="not enough")]
+    run_id = loop.submit("a task", "alice")
+    out = asyncio.run(loop.execute(run_id))
+    assert out["status"] == "waiting_for_answers" and db.get_run(run_id)["status"] == "waiting_for_answers"
+    loop.answer(run_id, ["the second"])
+    rep = asyncio.run(loop.execute(run_id))
+    assert not rep["objective_met"]
+    assert "A: the second" in store.turns(run_id)[1]["shown_user"]
+    assert db.get_run(run_id)["stop_reason"] == "objective_not_met"

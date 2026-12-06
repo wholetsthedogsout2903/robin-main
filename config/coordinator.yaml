@@ -1,0 +1,108 @@
+# The coordinator and its subagents (doc 12). The coordinator is the agent: it keeps a run's objective, decides what
+# to research or do next, and launches small subagents; it does no work itself. Subagents are instances of the types
+# below. Changes to this file are admin-only and go through reviewed commits; git history is the audit log.
+
+coordinator:
+  # The agent whose identity, manager, logins, browser profile and read scope (sites, services, record collections)
+  # the coordinator uses. Its role's action rules aren't used: what may be written is the write permissions below.
+  agent_id: agent-1
+  budgets:
+    max_turns: 25            # coordinator turns per run
+    max_subagents: 40        # subagents per run
+    browser_max_steps: 30    # steps of one browser subagent, unless its brief asks for fewer
+    service_max_steps: 8     # operations of one service subagent
+    subagent_max_seconds: 420
+
+  # What may be written. Anything not listed is never written; reading is the default. Each act subagent writes under
+  # exactly one of these, named in its brief, for one row.
+  write_permissions:
+    - name: post one-time bills
+      target: apartments
+      actions: [submit]
+      applies_to: One-time bills on leases, through the site's one-time bill form only
+      per_run: 20
+    - name: label transactions
+      target: stessa
+      actions: [edit]
+      applies_to: A transaction's category and labels
+      per_run: 200
+    - name: trash transactions
+      target: stessa
+      actions: [delete]
+      applies_to: Moving a transaction to the site's Trash, where it can be restored
+      per_run: 20
+    - name: text contractors
+      target: texts
+      actions: [send]
+      applies_to: Texts to contacts with the contractor role, picked by trade
+      per_run: 10
+    - name: draft emails
+      target: gmail
+      actions: [create_draft]
+      applies_to: Email drafts only, never sent
+      per_run: 10
+    - name: fill forms
+      target: pdf
+      actions: [edit]
+      applies_to: A filled copy of a stored PDF form, never the original
+      per_run: 10
+    - name: keep records
+      target: business_knowledge
+      actions: [create_draft, edit]
+      applies_to: New records, and empty fields of existing ones; never overwrites a value or changes a formula
+      per_run: 50
+
+# General kinds of action. A role grants action types; it never names a site, account, person or limit.
+roles:
+  web-reader: [read]
+  web-searcher: [read]
+  web-editor: [create_draft, edit, submit]
+  web-remover: [delete]
+  text-communicator: [send]
+  email-drafter: [read, create_draft]
+  document-handler: [read, edit, send]
+  records-keeper: [read, create_draft, edit]
+
+# Subagent types: general, one kind of research or one kind of write, at most three roles each.
+# works_on: web (any public page, never signed in), site (exactly one site), service, records, code.
+types:
+  web-finder:
+    kind: research
+    works_on: web
+    roles: [web-searcher, web-reader]
+    does: Finds where something is on the web, such as which address a name means or which site holds an account
+  site-reader:
+    kind: research
+    works_on: site
+    roles: [web-reader]
+    does: Reads facts or a list from one site, signed in or not
+  file-reader:
+    kind: research
+    works_on: service
+    roles: [document-handler]
+    does: Reads one file, PDF, sheet or email
+  site-editor:
+    kind: act
+    works_on: site
+    roles: [web-reader, web-editor]
+    does: One create, edit or submit on one item on one site
+  site-remover:
+    kind: act
+    works_on: site
+    roles: [web-reader, web-remover]
+    does: One delete on one item on one site
+  service-writer:
+    kind: act
+    works_on: service
+    roles: [text-communicator, email-drafter, document-handler]
+    does: One write through a service, such as a text, an email draft, a filled copy of a form, or a sheet update
+  records-keeper:
+    kind: act
+    works_on: records
+    roles: [records-keeper]
+    does: One change to the business's records
+  calculator:
+    kind: compute
+    works_on: code
+    roles: []
+    does: One formula or expression over given numbers, run by code with no model

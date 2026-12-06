@@ -281,6 +281,9 @@ def _refresh_versions(run: dict, plan: Plan) -> None:
 
 async def execute(run_id: str) -> dict:
     run = db.get_run(run_id)
+    if (run["flags"] or {}).get("engine") == "coordinator":  # a coordinated run is only ever run by its coordinator
+        from bta.coordinator import loop
+        return await loop.execute(run_id)
     agent, role = agent_and_role(run["agent_id"])
     ctx = RunContext(run_id=run_id, user_id=run["user_id"], agent=agent, role=role, profiles=site_profiles(),
                      meter=TokenMeter(role.limits.max_tokens_per_run + (run["token_base"] or 0), run["tokens"] or 0),

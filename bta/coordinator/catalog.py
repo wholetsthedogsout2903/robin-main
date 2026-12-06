@@ -1,0 +1,80 @@
+"""The coordinator's configuration: its budgets, its write permissions, the general roles, and the catalog of
+subagent types. Read from config/coordinator.yaml on every call, so a test or an edited file takes effect at once."""
+
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, model_validator
+
+from bta import config
+
+MAX_ROLES_PER_TYPE = 3
+
+
+class CatalogError(Exception):
+    pass
+
+
+class Budgets(BaseModel):
+    max_turns: int = 25
+    max_subagents: int = 40
+    browser_max_steps: int = 30
+    service_max_steps: int = 8
+    subagent_max_seconds: int = 420
+
+
+class WritePermission(BaseModel):
+    name: str
+    target: str                 # a site id, a service id, or business_knowledge
+    actions: list[str]          # the action types it allows on that target
+    applies_to: str
+    per_run: int
+
+
+class SubagentType(BaseModel):
+    name: str = ""
+    kind: Literal["research", "act", "compute"]
+    works_on: Literal["web", "site", "service", "records", "code"]
+    roles: list[str]
+    does: str
+
+    @model_validator(mode="after")
+    def _small(self):
+        # A type stays small: work that needs more roles is two types.
+        if len(self.roles) > MAX_ROLES_PER_TYPE:
+            raise ValueError(f"a subagent type holds at most {MAX_ROLES_PER_TYPE} roles, not {len(self.roles)}")
+        return self
+
+
+class Catalog(BaseModel):
+    agent_id: str
+    budgets: Budgets
+    write_permissions: list[WritePermission]
+    roles: dict[str, list[str]]
+    types: dict[str, SubagentType]
+
+    def permission(self, name: str) -> WritePermission | None:
+        return next((p for p in self.write_permissions if p.name.lower() == (name or "").strip().lower()), None)
+
+    def granted(self, type_name: str) -> set[str]:
+        """The action types a subagent type's roles grant together."""
+        t = self.types[type_name]
+        return {a for r in t.roles for a in self.roles.get(r, [])}
+
+
+def load() -> Catalog:
+    path = config.CONFIG_DIR / "coordinator.yaml"
+    raw = yaml.safe_load(path.read_text())
+    try:
+        types = {name: SubagentType(name=name, **t) for name, t in (raw.get("types") or {}).items()}
+    except ValueError as e:
+        raise CatalogError(f"config/coordinator.yaml: {e}")
+    roles = raw.get("roles") or {}
+    for t in types.values():
+        unknown = [r for r in t.roles if r not in roles]
+        if unknown:
+            raise CatalogError(f"config/coordinator.yaml: type {t.name} names unknown role(s) {', '.join(unknown)}")
+    c = raw["coordinator"]
+    return Catalog(agent_id=c["agent_id"], budgets=Budgets(**(c.get("budgets") or {})),
+                   write_permissions=[WritePermission(**p) for p in c.get("write_permissions") or []],
+                   roles=roles, types=types)

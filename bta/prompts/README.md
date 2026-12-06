@@ -38,6 +38,16 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `classify.md` | classifier | `tools/classify.py` | Labels the rows rules and history couldn't, from allowed values (CL-1.1 to CL-1.3) |
 | `change_feedback.md` | planner (as a task for the knowledge agent) | `web/app.py` | The manager's feedback on drafted changes, sent back for a new draft (BK-5.3a). `$items` |
 | `formula.md` | formula_builder | `knowledge/user.py` | Turns a plain-language formula into a spec (UK-2.3) |
+| `coordinator.md` | planner | `coordinator/loop.py` | The coordinator's turn: assess the session knowledge against the objective, change the plan and knowledge, launch subagents, ask or finish |
+| `subagent_browser.md` | executor (Browser Use task) | `coordinator/workers.py` | A browser subagent's task: its type's rules, brief, site notes and map, session knowledge. `$type_rules` `$site_name` `$site_url` `$goal` `$done_when` `$given_facts` `$row` `$write` `$site_notes` `$site_map` `$session_knowledge` |
+| `subagent_service.md` | executor | `coordinator/workers.py` | A service or records subagent's system prompt: one operation per step, then findings. `$type_rules` |
+| `subagent_web_finder.md` | (inserted) | `coordinator/workers.py` | The web-finder type's rules, inserted as `$type_rules` |
+| `subagent_site_reader.md` | (inserted) | `coordinator/workers.py` | The site-reader type's rules, inserted as `$type_rules` |
+| `subagent_site_editor.md` | (inserted) | `coordinator/workers.py` | The site-editor type's rules, inserted as `$type_rules` |
+| `subagent_site_remover.md` | (inserted) | `coordinator/workers.py` | The site-remover type's rules, inserted as `$type_rules` |
+| `subagent_file_reader.md` | (inserted) | `coordinator/workers.py` | The file-reader type's rules, inserted as `$type_rules` |
+| `subagent_service_writer.md` | (inserted) | `coordinator/workers.py` | The service-writer type's rules, inserted as `$type_rules` |
+| `subagent_records_keeper.md` | (inserted) | `coordinator/workers.py` | The records-keeper type's rules, inserted as `$type_rules` |
 
 A file's text is the prompt exactly: no header or comments, since they'd reach the model. `load` drops one trailing
 newline, so a prompt that must end with a newline ends its file with a blank line (`browse_step.md`, `browse_reading.md`, `browse_download.md`).

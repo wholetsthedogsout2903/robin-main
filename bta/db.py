@@ -125,6 +125,42 @@ CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, customer_id TEXT, name TEXT, sha256 TEXT, path TEXT, size INTEGER, origin TEXT,
   run_id TEXT, subtask_index INTEGER, created_at REAL
 );
+-- The coordinator and its subagents. A subagent's browser steps go to agent_steps and its events to events, under
+-- its number in the run (subtask_index = seq).
+CREATE TABLE IF NOT EXISTS coordinator_turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, turn INTEGER, ts REAL, shown_system TEXT, shown_user TEXT,
+  response TEXT, tokens INTEGER, seconds REAL
+);
+CREATE INDEX IF NOT EXISTS coordinator_turns_run ON coordinator_turns(run_id, turn);
+CREATE TABLE IF NOT EXISTS plan_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, version INTEGER, turn INTEGER, ts REAL, plan TEXT, reason TEXT
+);
+CREATE TABLE IF NOT EXISTS subagents (
+  id TEXT PRIMARY KEY, run_id TEXT, seq INTEGER, ref TEXT, turn INTEGER, type TEXT, kind TEXT, brief TEXT,
+  brief_text TEXT, checks TEXT, status TEXT, report TEXT, tokens INTEGER, seconds REAL, started_at REAL,
+  ended_at REAL, ended_by TEXT, held_session_id TEXT
+);
+CREATE INDEX IF NOT EXISTS subagents_run ON subagents(run_id, seq);
+CREATE TABLE IF NOT EXISTS subagent_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subagent_id TEXT, step INTEGER, ts REAL, shown TEXT,
+  response TEXT, result TEXT
+);
+CREATE TABLE IF NOT EXISTS session_knowledge (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, fact TEXT, added_by TEXT, evidence TEXT, status TEXT,
+  created_at REAL, updated_at REAL
+);
+CREATE TABLE IF NOT EXISTS session_knowledge_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, entry_id INTEGER, ts REAL, change TEXT, by TEXT,
+  from_report TEXT, reason TEXT
+);
+CREATE TABLE IF NOT EXISTS held_sessions (
+  id TEXT PRIMARY KEY, run_id TEXT, site_id TEXT, login TEXT, opened_at REAL, opened_turn INTEGER, open_reason TEXT,
+  closed_at REAL, close_reason TEXT, checks INTEGER DEFAULT 0, used_by TEXT
+);
+CREATE TABLE IF NOT EXISTS writes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subagent_id TEXT, permission TEXT, target TEXT, row TEXT,
+  description TEXT, verified INTEGER, evidence TEXT, ts REAL
+);
 """
 
 # Columns added after a table was first created. init() adds any that an existing database is missing.
@@ -142,6 +178,7 @@ JSON_COLS = {
     "knowledge_entries_used", "output", "verification", "checkpoint", "site_tags", "formula_spec",
     "fields", "external_ids", "origin", "items", "proposal_ids", "answers", "plan_history", "records_snapshot",
     "records_used", "allowed_domains", "review_rows", "approved_rows", "followup_runs",
+    "brief", "checks", "response", "row", "used_by",
 }
 
 
