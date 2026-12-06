@@ -56,6 +56,16 @@ section { display: grid; gap: 16px; padding-block: 36px; border-top: 1px solid v
 nav.toc { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; }
 nav.toc a { color: var(--accent); text-decoration: none; }
 nav.toc a:hover { text-decoration: underline; }
+h2.toggle { cursor: pointer; user-select: none; }
+h2.toggle::after { content: "▸"; margin-left: auto; color: var(--accent); font-size: 16px; transition: transform .15s; }
+section.open > h2.toggle::after { transform: rotate(90deg); }
+h2.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+section.collapsible { padding-block: 18px; }
+section.collapsible:not(.open) > .sec-body { display: none; }
+section.collapsible > .sec-body { display: grid; gap: 16px; }
+.toc-actions { display: flex; gap: 8px; margin-top: 8px; }
+.toc-actions button { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: transparent; color: var(--accent); cursor: pointer; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-family: var(--font-mono);
@@ -161,7 +171,7 @@ flowchart TB
   P -->|task| COORD
   COORD -->|"answer, or a question"| P
   BK -->|"only the coordinator reads it"| COORD
-  COORD -->|"brief: goal, done-when,<br/>given facts, scope, budget"| SUBS
+  COORD -->|"brief: goal, done-when, given facts,<br/>its site's map, scope, budget"| SUBS
   SUBS -->|"report: done or not,<br/>findings with evidence"| COORD
   SUBS <-->|"read, add findings"| SK
   COORD <-->|"confirm, supersede"| SK
@@ -235,6 +245,7 @@ flowchart LR
 
   <h3>Subagent types: a small, general catalog</h3>
   <p>Each type is general: one kind of research or one kind of write, on whatever site, file or service its brief names, with <b>at most three roles</b>. The specifics of a task live elsewhere: in the <b>brief</b> the coordinator writes, in the <b>write permission</b> an act subagent writes under, and in the <b>site profile</b> that says how a site works. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type.</p>
+  <p><b>One site per subagent.</b> A site-reader, site-editor or site-remover works on exactly one site, named in its brief, and gets that site's map with it; code refuses a brief naming two, and the Guard keeps its browser on that site's domains (a site is its profile, which can list several domains, e.g. a city site and its payment provider's sign-in). The web-finder is the exception: it may open any public page, but never signs in, never fills anything but a search box, and never writes; it reports <i>where</i> something is, and a site-reader reads it there. Work across two sites is two subagents, joined by the coordinator in the session knowledge.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th><th>A brief might say</th></tr></thead>
     <tbody>
@@ -243,8 +254,7 @@ flowchart LR
       <tr><td class="mono">file-reader</td><td>research</td><td>Reads one file, PDF, sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
       <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
       <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
-      <tr><td class="mono">messenger</td><td>act</td><td>One text, or one email draft</td><td>text-communicator, email-drafter</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
-      <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: fill a copy of a form, update a sheet, send a document for signature</td><td>document-handler</td><td>"Fill this form copy with these fields" (permission: fill forms)</td></tr>
+      <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
       <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records)</td></tr>
       <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, run by code, no model</td><td>none</td><td>"Run this split formula on these inputs"</td></tr>
     </tbody>
@@ -355,8 +365,9 @@ flowchart LR
     <tbody>
       <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: research one question, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
       <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
+      <tr><td>Sites</td><td>Every site in its read scope, and their maps; opens held sessions</td><td>At most one, named in its brief (a web-finder: public pages, read only)</td><td></td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
-      <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, scope, budget) and the session knowledge</td><td></td></tr>
+      <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, its site's map, scope, budget) and the session knowledge</td><td></td></tr>
       <tr><td>Ends with</td><td>The answer, with sources, or a stop with why</td><td>A report: done, not done or blocked; findings with evidence; what's left</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
     </tbody>
   </table></div>
@@ -380,14 +391,6 @@ flowchart TB
   S3 <-->|"reads"| SK
   C <-->|"confirms, supersedes"| SK
 </pre></div>
-  <div class="tablewrap"><table>
-    <thead><tr><th>Subagent kind</th><th>Does</th><th>Needs a role that grants</th><th>Gets</th></tr></thead>
-    <tbody>
-      <tr><td>Research</td><td>Answers one question by reading: a site, a web search, a file, a sheet, a service read</td><td>web-searcher, web-reader, document-handler, email-drafter (read)</td><td>The question, the facts it needs, the sites or sources it may read, the login</td></tr>
-      <tr><td>Act</td><td>One write on one item: post a bill, fill a form, edit a record, send a text</td><td>web-editor, web-remover, text-communicator, document-handler, records-keeper</td><td>One row, and the one write permission it writes under</td></tr>
-      <tr><td>Compute</td><td>A stored formula or an expression over given numbers, by code</td><td>none (code, no model)</td><td>The formula and its inputs</td></tr>
-    </tbody>
-  </table></div>
 </section>
 
 <section id="anatomy">
@@ -437,7 +440,7 @@ flowchart TB
   classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
   classDef store stroke-dasharray:1 3
 
-  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · scope · budget"]:::code
+  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · one site and its map · scope · budget"]:::code
   CHECK["Code: within its type and the coordinator's<br/>read scope and write permissions; budget set;<br/>brief and facts logged exactly as given"]:::code
   SIGN["Sign in if its site needs it (section 8)"]:::code
   STEP["Subagent step · subagent_research.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
@@ -495,7 +498,7 @@ flowchart TB
       <tr><td>C</td><td class="mono">site-reader</td><td>List the active leases at this property on Apartments.com [address]</td><td>held</td><td>Done: three leases</td></tr>
       <tr><td>D</td><td class="mono">site-reader</td><td>Read the latest water bill for this account on BS&amp;A [account number]</td><td>none: public</td><td>Done: amount, period, due date</td></tr>
       <tr><td>E</td><td class="mono">calculator</td><td>Run the split formula [the formula from the requester's knowledge, the bill amount, the leases]</td><td></td><td>Done: three shares, by code</td></tr>
-      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
+      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each, the Apartments.com site map] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
       <tr><td>G</td><td class="mono">site-reader</td><td>Does lease 3 show a water bill for this period? [lease, period]</td><td>held</td><td>Done: no such bill</td></tr>
       <tr><td>F4</td><td class="mono">site-editor</td><td>Post this one-time bill on lease 3 [F3's row] under "post one-time bills"</td><td>held</td><td>Done and verified</td></tr>
     </tbody>
@@ -509,7 +512,7 @@ flowchart TB
       <tr><td>1</td><td>From its knowledge: one property on Marywood; no water account for it; the requester's "Monthly shared utilities split" formula</td><td>Settles the property itself, no subagent. Launches A and B at once to find the bill. The leases and later the bills are several subagents on Apartments.com with one login, so it <b>opens a held session</b> there and launches C in it</td></tr>
       <tr><td>2</td><td>A's report: the account on BS&amp;A, public, with the page</td><td>Confirms the account. Stops B. Launches D with the account number</td></tr>
       <tr><td>3</td><td>C's report: three active leases. D's report: the bill, with its PDF</td><td>Confirms both. Launches E with the formula and its inputs</td></tr>
-      <tr><td>4</td><td>E's result: three shares that add up to the bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills"; code checks each brief first</td></tr>
+      <tr><td>4</td><td>E's result: three shares that add up to the bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills", each with the Apartments.com site map (where earlier runs saw "Add a Bill" under a property's Transactions); code checks each brief first</td></tr>
       <tr><td>5</td><td>F1, F2: done, verified. F3: clicked Save, then lost its tab; unsure whether the bill posted</td><td>Doesn't retry blind. Launches G to look at lease 3</td></tr>
       <tr><td>6</td><td>G's report: no water bill for this period on lease 3</td><td>Supersedes F3's "unsure". Launches F4 with F3's row</td></tr>
       <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; the BS&amp;A account goes to the knowledge inbox</td></tr>
@@ -576,7 +579,7 @@ sequenceDiagram
   participant F4 as F4 · site-editor
   CO->>CK: three briefs: one row each, "post one-time bills"
   CK-->>CO: permission is the coordinator's · site-editor may submit<br/>· rows within limits (3 of 20)
-  CO->>F: post one bill each, a tab each in the held session
+  CO->>F: post one bill each, a tab each in the held session<br/>given: its row, the Apartments.com site map
   F-->>CO: F1, F2: done · verified on the lease page
   F->>SK: F3: clicked Save, then lost its tab (reported)
   F-->>CO: F3: unsure whether it posted · stopped, nothing improvised
@@ -772,7 +775,7 @@ flowchart LR
   CS[("Change sets<br/>history; undo")]
   REP["Reported, not applied"]
   KP["Knowledge page (people)"] --> UK[("Requester's knowledge")]
-  RUN["Every browser subagent"] --> SM[("Site map")]
+  RUN["Every browser subagent"] -->|"code records each step<br/>as it happens"| SM[("Site map")]
   GIT["Commit"] --> YAML[("config/*.yaml")]
   NEXT["Next run's coordinator"]
 
@@ -786,6 +789,7 @@ flowchart LR
   BR --> NEXT
   UK --> NEXT
   SM --> NEXT
+  SM -->|"same run"| SAME["The coordinator hands it<br/>to the next subagent on that site"]
   YAML --> NEXT
 </pre></div>
   <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or imports.</p>
@@ -805,7 +809,7 @@ flowchart LR
       <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>The scheduled filing run, Business knowledge page</td><td class="num">0 (new)</td></tr>
       <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td><td class="num">new</td></tr>
       <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td><td class="num">new</td></tr>
-      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Every browser step</td><td>Brief, coordinator, browser subagents</td><td class="num">30</td></tr>
+      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Code, from every browser subagent's steps, as they happen</td><td>The coordinator; a browser subagent gets its one site's map in its brief</td><td class="num">30</td></tr>
       <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td><td class="num">4 (2 active)</td></tr>
       <tr class="group"><td colspan="5">Runs</td></tr>
       <tr><td class="mono">runs</td><td>Prompt, objective and test for done, status, answer, report, tokens</td><td>Coordinator</td><td>Run pages, CLI, metrics, robin-evals</td><td class="num">84</td></tr>
@@ -871,6 +875,7 @@ flowchart LR
     <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
     <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
     <div class="gap"><span class="chip warn">coordinators</span><span>One coordinator for every kind of task, or several per business (by team or trust level), each with its own write permissions.</span></div>
+    <div class="gap"><span class="chip warn">variants</span><span>Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or whether the site map and profile are always enough.</span></div>
     <div class="gap"><span class="chip warn">limits</span><span>Whether a write permission's limits include money (the largest bill it may post) as well as counts.</span></div>
   </div>
   <h3 style="margin-top:16px">Problems seen in live runs, and where this design answers them</h3>
@@ -888,25 +893,36 @@ flowchart LR
 </section>
 </div>
 
-<!-- Draws every <pre class="mermaid"> block, in the page's light or dark colors, then makes each one zoomable.
+<!-- Makes each section collapsible, draws its diagrams when it first opens, in the page's light or dark colors,
+     and makes each one zoomable.
      Pinned versions. -->
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
 <script>
-  (async function () {
+  (function () {
     var forced = document.documentElement.getAttribute("data-theme");
     var dark = forced ? forced === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    mermaid.initialize({
+    var hasMermaid = !!window.mermaid;
+    if (hasMermaid) mermaid.initialize({
       startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default",
       themeVariables: { fontFamily: "IBM Plex Sans, system-ui, sans-serif", fontSize: "14px" },
       flowchart: { htmlLabels: true, useMaxWidth: true }, sequence: { useMaxWidth: true }
     });
-    await mermaid.run({ querySelector: "pre.mermaid" });
-    if (!window.svgPanZoom) return;  // the diagrams still show, just not zoomable
 
-    document.querySelectorAll(".diagram").forEach(function (box) {
+    // Diagrams are drawn when their section first opens: hidden ones would be drawn with no size.
+    async function draw(sec) {
+      if (!hasMermaid || sec.dataset.drawn) return;
+      sec.dataset.drawn = "1";
+      var pres = Array.prototype.slice.call(sec.querySelectorAll("pre.mermaid"));
+      if (!pres.length) return;
+      await mermaid.run({ nodes: pres });
+      if (!window.svgPanZoom) return;  // the diagrams still show, just not zoomable
+      sec.querySelectorAll(".diagram").forEach(zoomable);
+    }
+
+    function zoomable(box) {
       var svg = box.querySelector("svg");
-      if (!svg) return;
+      if (!svg || box.classList.contains("zoomable")) return;
       var vb = svg.viewBox && svg.viewBox.baseVal;
       var ratio = vb && vb.width ? vb.height / vb.width : 0.6;
       var width = box.clientWidth;
@@ -952,7 +968,58 @@ flowchart LR
         setTimeout(function () { pz.resize(); pz.fit(); pz.center(); }, 50);
       });
       window.addEventListener("resize", function () { pz.resize(); pz.fit(); pz.center(); });
+    }
+
+    // Each section collapses under its heading. Which ones are open is remembered in this browser only.
+    var KEY = "arch-open-sections";
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+    var sections = Array.prototype.slice.call(document.querySelectorAll("section[id]"));
+    function remember() {
+      try { localStorage.setItem(KEY, JSON.stringify(sections.filter(function (x) { return x.classList.contains("open"); })
+                                                              .map(function (x) { return x.id; }))); } catch (e) {}
+    }
+    function setOpen(sec, open) {
+      sec.classList.toggle("open", open);
+      sec.querySelector("h2").setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) draw(sec);
+    }
+    sections.forEach(function (sec) {
+      var h = sec.querySelector("h2");
+      if (!h) return;
+      var body = document.createElement("div");
+      body.className = "sec-body";
+      while (h.nextSibling) body.appendChild(h.nextSibling);
+      sec.appendChild(body);
+      sec.classList.add("collapsible");
+      h.classList.add("toggle");
+      h.tabIndex = 0;
+      h.setAttribute("role", "button");
+      function flip() { setOpen(sec, !sec.classList.contains("open")); remember(); }
+      h.addEventListener("click", flip);
+      h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+      setOpen(sec, saved ? saved.indexOf(sec.id) >= 0 : sec.id === "big-picture");
     });
+
+    function openHash() {
+      var sec = location.hash && document.getElementById(location.hash.slice(1));
+      if (sec && sec.classList.contains("collapsible")) { setOpen(sec, true); remember(); sec.scrollIntoView(); }
+    }
+    window.addEventListener("hashchange", openHash);
+    openHash();
+
+    var toc = document.querySelector("nav.toc");
+    if (toc) {
+      var bar = document.createElement("div");
+      bar.className = "toc-actions";
+      [["Expand all", true], ["Collapse all", false]].forEach(function (b) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.textContent = b[0];
+        btn.addEventListener("click", function () { sections.forEach(function (x) { setOpen(x, b[1]); }); remember(); });
+        bar.appendChild(btn);
+      });
+      toc.insertAdjacentElement("afterend", bar);
+    }
   })();
 </script>
 </body>

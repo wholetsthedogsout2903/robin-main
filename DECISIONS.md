@@ -985,10 +985,13 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   cost of many small calls; evals per subagent kind (doc 12).
   Two logins on one site at once.
 
-- Subagent types are general, not per workflow (user, 2026-12-05): a catalog of nine (web-finder, site-reader,
-  file-reader; site-editor, site-remover, messenger, service-writer, records-keeper; calculator). Workflow-specific
+- Subagent types are general, not per workflow (user, 2026-12-05): a catalog of eight (web-finder, site-reader,
+  file-reader; site-editor, site-remover, service-writer, records-keeper; calculator). service-writer covers every
+  write through a service (texts, email drafts, form copies, sheets, signatures) with three roles, the limit. Workflow-specific
   types (a bill locator, a lease bill poster) would grow with every workflow; the specifics go in the brief, the write
-  permission and the site profile instead (CO-7.3). service-writer was added for writes through a service (form copies,
-  sheets, signatures), which fit no web type. The subagent kind "find out" is renamed "research" (user).
+  permission and the site profile instead (CO-7.3). The subagent kind "find out" is renamed "research" (user).
 - The design docs describe only the target design; what the earlier agents became isn't kept (user: "I don't care
   what the three agents were"). The architecture page's example is now one task end to end, turn by turn.
+- One site per subagent (user, 2026-12-05): reader and act subagents work on exactly one site, given its site map in
+  the brief; work across sites is one subagent per site. The web-finder alone opens any public page, read only and
+  never signed in (CO-2.7 to CO-2.9). The subagent-kinds table was dropped from the architecture page (user).

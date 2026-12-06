@@ -38,7 +38,8 @@ it turn by turn.
 - **Turn 3.** The leases (three) and the bill (amount, period, due date, its PDF) come back; both are confirmed. A
   **calculator** runs the split formula by code.
 - **Turn 4.** Three shares that add up to the bill. Three **site-editors** start, one row each, under the write
-  permission "post one-time bills", each in its own tab of the held session. Code checks each brief first: the
+  permission "post one-time bills", each in its own tab of the held session, each with the Apartments.com site map
+  (where earlier runs saw "Add a Bill" under a property's Transactions). Code checks each brief first: the
   permission is the coordinator's, the type may submit, the rows are within its limits.
 - **Turn 5.** Two bills are posted and verified. The third site-editor lost its tab after clicking Save and can't tell
   whether the bill posted; it stops and reports. The coordinator doesn't retry blind: a site-reader looks at that
@@ -67,12 +68,15 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | ID | Requirement | Priority |
 |---|---|---|
 | CO-2.0 | Every subagent is an instance of a **type** from the catalog (CO-7); its brief can narrow the type, never widen it | Proposed |
-| CO-2.1 | A subagent is small: **one question to research, or one action on one item**. It's launched with a **brief**: the goal, what counts as done, the facts the coordinator hands it, its scope, and its budget (steps, tokens, time) | Proposed |
+| CO-2.1 | A subagent is small: **one question to research, or one action on one item**. It's launched with a **brief**: the goal, what counts as done, the facts the coordinator hands it, its site and that site's map, its scope, and its budget (steps, tokens, time) | Proposed |
 | CO-2.2 | Kinds: **research** (read only: a site, a web search, a file, a sheet, a service read), **act** (one write on one item, under one of the coordinator's write permissions, CO-4), **compute** (a stored formula or expression, run by code, TE-2.7). Each kind needs a role that grants it (GA-1.13) | Proposed |
 | CO-2.3 | Its scope is a subset of the coordinator's read scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside it. Guards, policy hooks and site markers apply as to any browser or tool call (GA-3) | Proposed |
 | CO-2.4 | It never reads the business's knowledge, never launches another subagent, and never asks the requester. What it needs and doesn't have, it reports | Proposed |
 | CO-2.5 | It ends with a **report**: done, not done, or blocked; each finding with its evidence (the page, URL, file or screenshot); what's left; and what it would do next. Its findings go into the session knowledge | Proposed |
 | CO-2.6 | The coordinator, the stop button or the kill switch can stop a subagent at any time. What it found before it stopped is kept, marked as from a stopped subagent | Proposed |
+| CO-2.7 | **One site per subagent.** A site-reader, site-editor or site-remover works on exactly one site, named in its brief; code refuses a brief naming two, and the Guard keeps its browser on that site's domains. A site is its profile, which can list several domains (a city site and its payment provider's sign-in). Work across sites is one subagent per site, joined by the coordinator in the session knowledge | Proposed |
+| CO-2.8 | **The web-finder is the exception:** it may open any public page, to find where something is, but it never signs in, never fills anything but a search box, and never writes. It reports where (the site and the page); a site-reader then reads it there | Proposed |
+| CO-2.9 | **Site maps.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. Code records each subagent step into the map as it happens, so a later subagent of the same run starts from what an earlier one saw. Site notes in the knowledge inbox are filed into the map by the scheduled filing run; they change no guardrail, so they need no write permission | Proposed |
 
 ## Working session knowledge
 | ID | Requirement | Priority |
@@ -118,8 +122,7 @@ The catalog:
 | file-reader | research | Reads one file, PDF, sheet or email | document-handler |
 | site-editor | act | One create, edit or submit on one item on one site | web-reader, web-editor |
 | site-remover | act | One delete on one item on one site; apart from site-editor because deleting is riskier | web-reader, web-remover |
-| messenger | act | One text, or one email draft | text-communicator, email-drafter |
-| service-writer | act | One write through a service: fill a copy of a form, update a sheet, send a document for signature | document-handler |
+| service-writer | act | One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature | text-communicator, email-drafter, document-handler |
 | records-keeper | act | One change to the business's records | records-keeper |
 | calculator | compute | One stored formula or expression, run by code, no model | none |
 
@@ -140,5 +143,5 @@ The catalog:
 - Whether one coordinator config serves every kind of task for a business, or a business sets up several (by team,
   by trust level), each with its own write permissions.
 - Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or
-  whether the site profile is always enough.
+  whether the site map and profile are always enough.
 - Evals: a case per subagent type (a brief and its expected report) beside the end-to-end cases (EV-7).

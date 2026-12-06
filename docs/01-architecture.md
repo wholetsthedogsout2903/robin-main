@@ -43,8 +43,10 @@ The whole design is doc 12 and the architecture page (`docs/architecture.html`).
 - **Capabilities are dropped as a setting.** What a subagent uses (browser, tools, channels) follows from its roles.
 - **A write** is allowed only when the brief names one of the coordinator's write permissions, the type's roles grant
   that kind of action, and the row is within the permission's target and limits. Nothing waits for review.
-- **The catalog:** web-finder, site-reader, file-reader (research); site-editor, site-remover, messenger,
-  service-writer, records-keeper (act); calculator (compute).
+- **The catalog:** web-finder, site-reader, file-reader (research); site-editor, site-remover, service-writer,
+  records-keeper (act); calculator (compute).
+- **One site per subagent,** given that site's map in its brief; the web-finder alone may open any public page, read
+  only and never signed in.
 
 ## Components
 | Component | Responsibility |
