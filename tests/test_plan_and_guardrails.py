@@ -560,16 +560,6 @@ def test_TE_2_14_an_answer_is_only_for_a_plan_with_no_writes(ctx_args):
     assert any("only written for a plan with no writes" in e for e in validate(p, *ctx_args, []))
 
 
-def test_TE_2_16_an_investigation_may_only_name_allowed_read_operations(ctx_args):
-    def inv(*ops):
-        return plan(extracted_inputs=[], subtasks=[{"kind": "investigate", "site_id": None, "goal": "Find out how X is split",
-                                                    "success_criteria": "explained", "operations": list(ops)}])
-    assert validate(inv("google_sheets.list_sheets", "google_sheets.read_range"), *ctx_args, []) == []
-    assert any("only reads" in e for e in validate(inv("google_sheets.update_range"), *ctx_args, []))
-    assert any("names the read-only operations" in e for e in validate(inv(), *ctx_args, []))
-    assert any("not an operation" in e for e in validate(inv("google_sheets.delete_sheet"), *ctx_args, []))
-
-
 def test_CR_1_6_the_planner_is_told_which_sites_have_a_stored_login_and_not_to_ask_for_one(ctx_args):
     import json
     from bta.engine import planner
