@@ -432,7 +432,8 @@ flowchart TB
   PLAN -->|"rows ready to write: one act subagent each,<br/>under a write permission"| LAUNCH
   TURN -->|"over budget, or can't be done"| HALT
 </pre></div>
-  <h3>One subagent</h3>
+  <h3>Every subagent: the same shell</h3>
+  <p>Every type starts and ends the same way. What happens in the middle depends on what it works through: a site, a service, or code alone (the three diagrams after this one).</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef model stroke-width:3px
@@ -440,33 +441,103 @@ flowchart TB
   classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
   classDef store stroke-dasharray:1 3
 
-  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · one site and its map · scope · budget"]:::code
-  CHECK["Code: within its type and the coordinator's<br/>read scope and write permissions; budget set;<br/>brief and facts logged exactly as given"]:::code
-  SIGN["Sign in if its site needs it (section 8)"]:::code
-  STEP["Subagent step · subagent_research.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
-  ACT["One action: a page action, a read, a search,<br/>a service call, a recall"]:::code
-  GUARD["Policy hooks + Guard<br/>refusals end the subagent"]:::code
-  VER["Verifier · verifier.md<br/>(act subagents: did the write show?)"]:::model
+  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · one site and its map ·<br/>a write permission (act only) · budget"]:::code
+  CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; budget set; brief logged exactly as given"]:::code
+  WORK["Works its one task<br/>on a site · through a service · by code"]
   SK[("Working session knowledge")]:::store
   REP["Report · done / not done / blocked<br/>findings with evidence, what's left"]:::code
-  STOPPED["Stopped by the coordinator, stop button<br/>or kill switch: findings so far kept"]:::stop
+  STOPPED["Stopped by the coordinator, the stop button<br/>or the kill switch: findings so far kept"]:::stop
 
-  BRIEF --> CHECK --> SIGN --> STEP --> ACT --> GUARD
-  GUARD -->|allowed| STEP
-  GUARD -->|refused| REP
-  STEP -->|"done, or out of budget"| VER --> REP
-  STEP -. "findings as it goes" .-> SK
-  SK -. "what's relevant" .-> STEP
-  STEP -.-> STOPPED
+  BRIEF --> CHECK --> WORK --> REP
+  WORK -. "findings as it goes" .-> SK
+  SK -. "what's relevant" .-> WORK
+  WORK -.-> STOPPED
 </pre></div>
+
+  <h3>On a site: web-finder, site-reader, site-editor, site-remover</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  classDef model stroke-width:3px
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  TAB["A tab of the held session, or sign in to its one site<br/>(section 8) · a web-finder never signs in"]:::code
+  STEP["Step · its type's prompt<br/>shown: brief, the site map, session knowledge, the page"]:::model
+  ACT["One action: click, type, read, search, recall"]:::code
+  GUARD["Guard + the site's action markers<br/>pages: its one site's domains only<br/>(web-finder: any public page, read only)"]:::code
+  MAP[("Site map<br/>code records the step")]:::store
+  VER["Verifier · verifier.md<br/>editor, remover: does the page show the write?"]:::model
+  LOST["Connection lost: a reader restarts once;<br/>an editor or remover stops and reports"]:::stop
+  OUT["To the report"]:::code
+
+  TAB --> STEP --> ACT --> GUARD
+  GUARD -->|allowed| MAP --> STEP
+  GUARD -->|refused| OUT
+  STEP -->|"done: a reader"| OUT
+  STEP -->|"done: a writer"| VER --> OUT
+  ACT -.-> LOST --> OUT
+</pre></div>
+
+  <h3>Through a service: file-reader, service-writer, records-keeper</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  classDef model stroke-width:3px
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  STEP["Step · its type's prompt<br/>shown: brief, the file, sheet or record, session knowledge"]:::model
+  OP["One operation from the service's profile<br/>read a file or sheet · fill a form copy · send a text ·<br/>draft an email · send for signature · add or fill a record"]:::code
+  HOOK["Policy hooks<br/>reads: within the brief's sources<br/>writes: only under its write permission, within its limits,<br/>to the recipient or record the brief names"]:::code
+  BACK["Code checks the write took<br/>the message id, the filled copy, the envelope,<br/>the new record version"]:::code
+  LOG[("Logged with its permission and row,<br/>counted against the limits · records: a change set the manager can undo")]:::store
+  OUT["To the report"]:::code
+
+  STEP --> OP --> HOOK
+  HOOK -->|"refused"| OUT
+  HOOK -->|"a read"| STEP
+  HOOK -->|"a write"| BACK --> LOG --> OUT
+  STEP -->|"done"| OUT
+</pre></div>
+
+  <h3>By code alone: calculator</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+
+  IN["The formula and its inputs<br/>from the brief"]:::code
+  VAL(["Every input given,<br/>of the right type?"]):::code
+  EVAL["Code evaluates the formula<br/>no model"]:::code
+  RES["The result and a worked example<br/>to the session knowledge and the report"]:::code
+  MISS["Not done: names what's missing"]:::stop
+  IN --> VAL -->|yes| EVAL --> RES
+  VAL -->|no| MISS
+</pre></div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Type</th><th>Works through</th><th>Model</th><th>Signs in</th><th>Writes</th><th>Checked by</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">web-finder</td><td>Browser, any public page</td><td>yes</td><td>never</td><td>never</td><td>Evidence: the page and its URL</td></tr>
+      <tr><td class="mono">site-reader</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>never</td><td>Evidence: the page, screenshot</td></tr>
+      <tr><td class="mono">site-editor</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one row, under its permission</td><td>Verifier reads the page</td></tr>
+      <tr><td class="mono">site-remover</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one delete, under its permission</td><td>Verifier reads the page</td></tr>
+      <tr><td class="mono">file-reader</td><td>A service: files, PDFs, sheets, email</td><td>yes</td><td>a connected account</td><td>never</td><td>Evidence: the file and where in it</td></tr>
+      <tr><td class="mono">service-writer</td><td>A service: texts, email drafts, forms, sheets, signatures</td><td>yes</td><td>a connected account</td><td>one write, under its permission</td><td>Code reads back the service's answer</td></tr>
+      <tr><td class="mono">records-keeper</td><td>The business's records</td><td>yes</td><td>none</td><td>one change, under its permission</td><td>Code: the new record version; the manager can undo</td></tr>
+      <tr><td class="mono">calculator</td><td>Code</td><td>no</td><td>none</td><td>never</td><td>Code: the inputs, a worked example</td></tr>
+    </tbody>
+  </table></div>
   <h3>Every model call in a run</h3>
   <div class="tablewrap"><table>
     <thead><tr><th>When</th><th>Prompt</th><th>Model slot</th><th>Decides</th></tr></thead>
     <tbody>
       <tr><td>Before the run (web)</td><td class="mono">brief.md</td><td class="mono">planner</td><td>The task restated for the requester to confirm</td></tr>
       <tr><td>Each coordinator turn</td><td class="mono">coordinator.md</td><td class="mono">planner</td><td>Whether the objective is met; what to settle from its knowledge; which subagents to launch or stop; what to ask; when to finish</td></tr>
-      <tr><td>Each step of a research subagent</td><td class="mono">subagent_research.md</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
-      <tr><td>Each step of an act subagent</td><td class="mono">subagent_act.md · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks and fields for its one row</td></tr>
+      <tr><td>Each step of a research subagent</td><td class="mono">its type's prompt (web_finder.md, site_reader.md, file_reader.md)</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
+      <tr><td>Each step of an act subagent</td><td class="mono">its type's prompt (site_editor.md, site_remover.md, service_writer.md, records_keeper.md) · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks, fields or operation for its one row</td></tr>
+      <tr><td>A calculator</td><td class="mono">none</td><td class="mono">none</td><td>Code evaluates the formula</td></tr>
       <tr><td>Signing in (when Browser Use does it)</td><td class="mono">agent_login.md</td><td class="mono">executor</td><td>The clicks to sign in; secrets are placeholders</td></tr>
       <tr><td>After a write</td><td class="mono">verifier.md</td><td class="mono">verifier</td><td>Whether the page shows it was done</td></tr>
       <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer from the session knowledge; long-term facts in the requester's answers</td></tr>
