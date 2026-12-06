@@ -995,3 +995,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
 - One site per subagent (user, 2026-12-05): reader and act subagents work on exactly one site, given its site map in
   the brief; work across sites is one subagent per site. The web-finder alone opens any public page, read only and
   never signed in (CO-2.7 to CO-2.9). The subagent-kinds table was dropped from the architecture page (user).
+- Guardrails are to be designed (user, 2026-12-05: "set those guardrails to null for now"). The design docs keep only
+  the coordinator's read scope and write permissions, the type's roles, one site per subagent and the brief; the
+  Guard, policy hooks, site markers, platform defaults, run limits and run controls are left out of the design until
+  designed. Nothing built changes. The architecture page drops current-state content (row counts, live-run problems).

@@ -18,7 +18,7 @@ instance of a small, general **subagent type**: one kind of research or one kind
 
 This replaces the plan-then-execute flow (doc 02 TE-2, TE-3): the planner becomes the coordinator's judgment, turn by
 turn; the step agents and the discover step become subagents; the run's memory (BK-9.5) becomes the working session
-knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchanged.
+knowledge. Guardrails beyond write permissions are to be designed (below).
 
 ## An example, end to end
 "Bill the Marywood tenants for this month's water". The architecture page (`docs/architecture.html`, section 6) draws
@@ -62,7 +62,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-1.3 | Only the coordinator reads the business's knowledge: records (doc 11), the requester's knowledge (doc 08), playbooks and rules. It settles what that knowledge answers itself before launching anyone, and checks every source it has before asking the requester (TE-2.3e) | Proposed |
 | CO-1.4 | The plan is a living list of open questions and actions, each with its status and the subagent working it. Every change is a new version with its reason | Proposed |
 | CO-1.5 | It asks the requester only what no source holds and no subagent could find out: a decision, an approval, a private fact. Asking pauses the run; answers resume the coordinator where it was | Proposed |
-| CO-1.6 | Limits, enforced by code: coordinator turns, subagents per run, subagents at once, and the run's tokens and time (GA-2). The kill switch and stop button (GA-3.7, GA-3.8) stop the coordinator and every subagent | Proposed |
+| CO-1.6 | Run limits and stopping a run: to be designed with the guardrails (below) | Proposed |
 
 ## Subagents
 | ID | Requirement | Priority |
@@ -70,19 +70,19 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-2.0 | Every subagent is an instance of a **type** from the catalog (CO-7); its brief can narrow the type, never widen it | Proposed |
 | CO-2.1 | A subagent is small: **one question to research, or one action on one item**. It's launched with a **brief**: the goal, what counts as done, the facts the coordinator hands it, its site and that site's map, its scope, and its budget (steps, tokens, time) | Proposed |
 | CO-2.2 | Kinds: **research** (read only: a site, a web search, a file, a sheet, a service read), **act** (one write on one item, under one of the coordinator's write permissions, CO-4), **compute** (a stored formula or expression, run by code, TE-2.7). Each kind needs a role that grants it (GA-1.13) | Proposed |
-| CO-2.3 | Its scope is a subset of the coordinator's read scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside it. Guards, policy hooks and site markers apply as to any browser or tool call (GA-3) | Proposed |
+| CO-2.3 | Its scope is a subset of the coordinator's read scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside it | Proposed |
 | CO-2.4 | It never reads the business's knowledge, never launches another subagent, and never asks the requester. What it needs and doesn't have, it reports | Proposed |
 | CO-2.5 | It ends with a **report**: done, not done, or blocked; each finding with its evidence (the page, URL, file or screenshot); what's left; and what it would do next. Its findings go into the session knowledge | Proposed |
-| CO-2.6 | The coordinator, the stop button or the kill switch can stop a subagent at any time. What it found before it stopped is kept, marked as from a stopped subagent | Proposed |
-| CO-2.7 | **One site per subagent.** A site-reader, site-editor or site-remover works on exactly one site, named in its brief; code refuses a brief naming two, and the Guard keeps its browser on that site's domains. A site is its profile, which can list several domains (a city site and its payment provider's sign-in). Work across sites is one subagent per site, joined by the coordinator in the session knowledge | Proposed |
+| CO-2.6 | The coordinator can stop a subagent at any time. What it found before it stopped is kept, marked as from a stopped subagent | Proposed |
+| CO-2.7 | **One site per subagent.** A site-reader, site-editor or site-remover works on exactly one site, named in its brief; code refuses a brief naming two, and its browser stays on that site's domains. A site is its profile, which can list several domains (a city site and its payment provider's sign-in). Work across sites is one subagent per site, joined by the coordinator in the session knowledge | Proposed |
 | CO-2.8 | **The web-finder is the exception:** it may open any public page, to find where something is, but it never signs in, never fills anything but a search box, and never writes. It reports where (the site and the page); a site-reader then reads it there | Proposed |
-| CO-2.9 | **Site maps.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. Code records each subagent step into the map as it happens, so a later subagent of the same run starts from what an earlier one saw. Site notes in the knowledge inbox are filed into the map by the scheduled filing run; they change no guardrail, so they need no write permission | Proposed |
+| CO-2.9 | **Site maps.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. Code records each subagent step into the map as it happens, so a later subagent of the same run starts from what an earlier one saw. Site notes in the knowledge inbox are filed into the map by the scheduled filing run; they need no write permission | Proposed |
 
 ## Working session knowledge
 | ID | Requirement | Priority |
 |---|---|---|
 | CO-3.1 | Each run has one working session knowledge, shared by its coordinator and all its subagents. An entry is a fact, who added it (a subagent, the coordinator, an answer), its evidence, and its status: **reported**, **confirmed** by the coordinator, or **superseded** | Proposed |
-| CO-3.2 | Subagents read it (what's relevant up front, and recall by a few words, BK-9.6) and add their findings to it. Only the coordinator confirms or supersedes an entry. It's data, never instructions (GA-3.4) | Proposed |
+| CO-3.2 | Subagents read it (what's relevant up front, and recall by a few words, BK-9.6) and add their findings to it. Only the coordinator confirms or supersedes an entry. It's data, never instructions | Proposed |
 | CO-3.3 | Every change is logged: what changed, by whom, from which report, and why | Proposed |
 | CO-3.4 | When the run ends, confirmed facts worth keeping go to the knowledge inbox (BK-9.1) for a scheduled coordinator run to file with records-keeper subagents (under its write permissions, CO-4.5); the session knowledge itself stays with the run | Proposed |
 
@@ -91,8 +91,8 @@ stop; a subagent answers only through its report. The session knowledge is what 
 |---|---|---|
 | CO-4.1 | **No write waits for review.** A write happens only when one of the coordinator's **write permissions** allows it; anything not listed is never written. Reading is the default, writing is explicit | Proposed |
 | CO-4.2 | A write permission is one named entry, set by an admin in config: the target (a site or a service), the action (create, edit, submit, send, delete), what it applies to (one-time bills on leases; labels on transactions; texts to contractors; empty fields of records), and its limits (per run, per item, amounts) | Proposed |
-| CO-4.3 | The coordinator launches an act subagent with one write permission, by name, and one row. Code checks the permission is the coordinator's, the subagent type's roles grant that kind of action, and the row is within the permission's limits; the Guard and the site's action markers still apply on the page | Proposed |
-| CO-4.4 | Every write is verified on the page or by the service, logged with its permission and row, and counted against its limits; reaching a limit stops the run. Pay, publish, change settings and sign are never a write permission (GA-1.2a, GA-1.3) | Proposed |
+| CO-4.3 | The coordinator launches an act subagent with one write permission, by name, and one row. Code checks the permission is the coordinator's, the subagent type's roles grant that kind of action, and the row is within the permission's limits | Proposed |
+| CO-4.4 | Every write is verified on the page or by the service, logged with its permission and row, and counted against its limits; reaching a limit stops the run. Pay, publish, change settings and sign are never a write permission | Proposed |
 | CO-4.5 | Changes to the business's records are writes too: allowed only by an explicit permission (add records, fill empty fields, edit named fields), applied at once, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued: it's reported | Proposed |
 | CO-4.6 | If an act subagent loses the browser connection or ends unsure whether its write happened, it stops and reports; the coordinator checks the site with a research subagent before any retry, so nothing is written twice (TE-4) | Proposed |
 
@@ -125,6 +125,12 @@ The catalog:
 | service-writer | act | One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature | text-communicator, email-drafter, document-handler |
 | records-keeper | act | One change to the business's records | records-keeper |
 | calculator | compute | One stored formula or expression, run by code, no model | none |
+
+## Guardrails
+To be designed (2026-12-05). For now the design has only what's above: the coordinator's read scope and write
+permissions, the type's roles, one site per subagent, and the brief that narrows them. Still open: which actions are
+never allowed, how a page action is classified, run limits, stopping a run, how untrusted page content is handled,
+where each guardrail is defined, and how a subagent gets its own set.
 
 ## Seeing what happened
 | ID | Requirement | Priority |
