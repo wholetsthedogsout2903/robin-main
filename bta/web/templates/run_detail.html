@@ -5,6 +5,7 @@
 <span class="muted">Completed steps and irreversible actions won't be repeated.</span></form>{% endif %}
 {% if run.status in ('queued','running') %}<p><a href="/runs/{{ run.id }}/live">Watch live</a></p>{% endif %}
 <p class="muted">Agent: {{ agent.name }}</p>
+{% if (run.flags or {}).get('engine') == 'coordinator' %}<p><a href="/runs/{{ run.id }}/coordinator"><b>Coordinator log</b></a>: every turn, what each subagent was given, every step it took, and its report</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if run.status == 'waiting_for_answer' and pending %}
 <h2>Questions before the agent starts</h2>
@@ -16,7 +17,20 @@
 <p><button>Answer and continue</button></p></form>{% endif %}
 
 <h2>Report</h2>
-{% if run.report %}{% set r = run.report %}
+{% if run.report and run.report.engine == 'coordinator' %}{% set r = run.report %}
+<p><b>{{ 'Objective met' if r.objective_met else 'Objective not met' }}</b>{% if run.stop_reason %} · {{ run.stop_reason }}: {{ run.stop_detail }}{% endif %}</p>
+{% if r.answer %}<h3>Answer</h3><p style="white-space:pre-wrap">{{ r.answer }}</p>{% endif %}
+<table>
+<tr><th>Objective</th><td>{{ r.objective }}</td></tr>
+<tr><th>Test for done</th><td>{{ r.done_test }}</td></tr>
+<tr><th>Sources</th><td>{% for s in r.sources %}{{ s }}<br>{% else %}none{% endfor %}</td></tr>
+<tr><th>Subagents</th><td>{% for s in r.subagents %}{{ s.ref }} · {{ s.type }} · {{ s.status }}<br>{% else %}none{% endfor %}</td></tr>
+<tr><th>Writes</th><td>{% for w in r.writes %}{{ w.permission }}: {{ w.description }} — {% if w.verified %}<span class="ok">verified</span>{% else %}<span class="error">NOT verified</span>{% endif %}<br>{% else %}none{% endfor %}</td></tr>
+<tr><th>Kept for later runs</th><td>{% for k in r.kept_for_later %}{{ k }}<br>{% else %}nothing{% endfor %}</td></tr>
+<tr><th>Cost</th><td>{{ r.turns }} turns, {{ r.tokens }} tokens</td></tr>
+</table>
+<p><a href="/runs/{{ run.id }}/coordinator">Open the coordinator log</a></p>
+{% elif run.report %}{% set r = run.report %}
 <p><b>{{ r.why }}</b></p>
 {% if r.summary %}<h3>Answer</h3><p style="white-space:pre-wrap">{{ r.summary }}</p>{% endif %}
 <table>

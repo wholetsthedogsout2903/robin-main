@@ -454,6 +454,15 @@ def download(request: Request, run_id: str, fmt: str):
     raise HTTPException(status_code=404)
 
 
+@app.get("/runs/{run_id}/coordinator", response_class=HTMLResponse)
+def coordinator_log(request: Request, run_id: str):
+    """Everything a coordinated run kept: each turn as shown and decided, each subagent's brief, steps and report."""
+    from bta.coordinator import logview
+    user = require(request)
+    _run_or_404(run_id, user)
+    return HTMLResponse(logview.page(run_id, shot_url=lambda ref: f"/screenshots/{ref}"))
+
+
 @app.get("/screenshots/{run_id}/{name}")
 def screenshot(request: Request, run_id: str, name: str):
     user = require(request)

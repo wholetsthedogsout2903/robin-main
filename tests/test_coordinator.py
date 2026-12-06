@@ -172,3 +172,22 @@ def test_CO_1_5_asking_pauses_the_run_and_the_answer_resumes_the_coordinator(fak
     assert not rep["objective_met"]
     assert "A: the second" in store.turns(run_id)[1]["shown_user"]
     assert db.get_run(run_id)["stop_reason"] == "objective_not_met"
+
+
+def test_CO_5_3_the_run_page_links_the_coordinator_log_which_shows_turns_and_subagents(fake):
+    from fastapi.testclient import TestClient
+
+    from bta.web import app as web
+    from tests.test_security import login
+    db.init()
+    calc = Brief(ref="E", type="calculator", goal="add", done_when="sum known", expression="a + b",
+                 inputs=[Named(name="a", value="1"), Named(name="b", value="2")])
+    fake.responses["Decision"] = [_decision(launch=[calc]), _decision(finish="done", answer="3")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        assert f"/runs/{run_id}/coordinator" in c.get(f"/runs/{run_id}").text
+        page = c.get(f"/runs/{run_id}/coordinator").text
+        for part in ("Turn 1", "What it was shown", "Brief, as the coordinator issued it", "Session knowledge"):
+            assert part in page

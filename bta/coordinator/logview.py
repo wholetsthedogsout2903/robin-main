@@ -117,13 +117,15 @@ def _det(summary: str, body: str, open_: bool = False) -> str:
     return f"<details{' open' if open_ else ''}><summary>{summary}</summary><div class='in'>{body}</div></details>"
 
 
-def page(run_id: str) -> str:
+def page(run_id: str, shot_url=None) -> str:
+    """shot_url maps a screenshot's stored name to its address; by default, the file on this computer."""
     c = collect(run_id)
     run = c["run"]
     flags = run["flags"] or {}
     e = html.escape
     shots = settings().data_path / "screenshots"
-    parts = [f"<h1>Run {e(run_id)}</h1><p class='m'>{e(run['status'])}"
+    parts = [(f"<p><a href='/runs/{e(run_id)}'>Back to the run page</a></p>" if shot_url else "")
+             + f"<h1>Run {e(run_id)} · coordinator log</h1><p class='m'>{e(run['status'])}"
              + (f" · {e(run['stop_reason'] or '')}: {e(run['stop_detail'] or '')}" if run["stop_reason"] else "")
              + f" · {run['tokens']} tokens" + (" · writes held for this run" if flags.get("hold_writes") else "")
              + "</p>",
@@ -147,8 +149,9 @@ def page(run_id: str) -> str:
             if s["steps"]:
                 rows = []
                 for st in s["steps"]:
-                    img = (f"<a href='file://{shots / st['screenshot_ref']}'><img src='file://{shots / st['screenshot_ref']}'>"
-                           f"</a>") if st.get("screenshot_ref") else ""
+                    url = (shot_url(st["screenshot_ref"]) if shot_url else f"file://{shots / st['screenshot_ref']}") \
+                        if st.get("screenshot_ref") else ""
+                    img = f"<a href='{url}'><img src='{url}'></a>" if url else ""
                     rows.append(f"<tr><td>{_pre(_step_text(st))}</td><td>{img}</td></tr>")
                 sb += _det(f"Browser steps ({len(s['steps'])})", "<table class='steps'>" + "".join(rows) + "</table>")
             if s["calls"]:
