@@ -136,7 +136,7 @@ body { margin: 0; }
   </div>
   <nav class="toc" aria-label="Sections">
     <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Coordinator, types and roles</a><a href="#stores">3 · Where things live</a>
-    <a href="#coordinator">4 · Coordinator and subagents</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#example">6 · Example</a>
+    <a href="#coordinator">4 · Coordinator and subagents</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#example">6 · Example, end to end</a>
     <a href="#seeing">7 · What you can see</a><a href="#sessions">8 · Browser sessions</a><a href="#updates">9 · How knowledge changes</a>
     <a href="#tables">10 · Database tables</a><a href="#evals">11 · Evals</a><a href="#gaps">12 · Open questions</a>
   </nav>
@@ -144,13 +144,13 @@ body { margin: 0; }
 
 <section id="big-picture">
   <h2><span class="n">1</span>Big picture</h2>
-  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to find out or do; it does no work itself. Each subagent is an instance of a small type and does one thing (find one fact, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is checked against the agent's effective permissions (its roles and scope) and logged.</p>
+  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to research or do; it does no work itself. Each subagent is an instance of a small type and does one thing (research one question, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is checked against the agent's effective permissions (its roles and scope) and logged.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   P["People: requester, manager, admin<br/>web UI · CLI · email"]
   BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
   COORD["Coordinator, one per run<br/>keeps the objective, decides, does no work"]
-  SUBS["Subagents, small and many<br/>find out · act · compute"]
+  SUBS["Subagents, small and many<br/>research · act · compute"]
   SK[("Working session knowledge<br/>shared within the run")]
   WP[("Write permissions<br/>explicit, set by an admin")]
   POL["Policy hooks + Guard"]
@@ -213,7 +213,7 @@ flowchart LR
       <tr><td>text contractors</td><td>texts</td><td>send</td><td>Contacts with the contractor role, picked by trade</td><td>10 per run</td></tr>
       <tr><td>draft emails</td><td>gmail</td><td>create draft</td><td>Drafts only, never sent</td><td>10 per run</td></tr>
       <tr><td>fill forms</td><td>pdf</td><td>edit</td><td>A copy of a stored PDF form, never the original</td><td>10 per run</td></tr>
-      <tr><td>keep records</td><td>business records</td><td>create, edit</td><td>New records and empty fields; account numbers and formulas excluded</td><td>50 per run</td></tr>
+      <tr><td>keep records</td><td>business records</td><td>create, edit</td><td>New records, and empty fields of existing ones; never overwrites a value, never changes a formula</td><td>50 per run</td></tr>
     </tbody>
   </table></div>
   <p class="note">An example set. Pay, publish, change settings and sign are never a write permission. DTE, DWSD and BS&amp;A have none, so they're read only.</p>
@@ -233,93 +233,35 @@ flowchart LR
     </tbody>
   </table></div>
 
-  <h3>Subagent types</h3>
-  <p>Each type is small: one kind of question or one kind of write, and <b>at most three roles</b> (work that needs more is two types).</p>
+  <h3>Subagent types: a small, general catalog</h3>
+  <p>Each type is general: one kind of research or one kind of write, on whatever site, file or service its brief names, with <b>at most three roles</b>. The specifics of a task live elsewhere: in the <b>brief</b> the coordinator writes, in the <b>write permission</b> an act subagent writes under, and in the <b>site profile</b> that says how a site works. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type.</p>
   <div class="tablewrap"><table>
-    <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th></tr></thead>
+    <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th><th>A brief might say</th></tr></thead>
     <tbody>
-      <tr><td class="mono">address-finder</td><td>find out</td><td>Which address a name or street means, and in which city</td><td>web-searcher</td></tr>
-      <tr><td class="mono">bill-locator</td><td>find out</td><td>Where an address's bill for one utility is kept (a public lookup, a city portal)</td><td>web-searcher, web-reader</td></tr>
-      <tr><td class="mono">account-list-reader</td><td>find out</td><td>The accounts listed under one login</td><td>web-reader</td></tr>
-      <tr><td class="mono">bill-reader</td><td>find out</td><td>The latest bills of one account</td><td>web-reader, document-handler</td></tr>
-      <tr><td class="mono">lease-reader</td><td>find out</td><td>One lease's charges, or its details</td><td>web-reader</td></tr>
-      <tr><td class="mono">request-reader</td><td>find out</td><td>One maintenance request</td><td>web-reader</td></tr>
-      <tr><td class="mono">transaction-reader</td><td>find out</td><td>A list of transactions, or an export</td><td>web-reader, document-handler</td></tr>
-      <tr><td class="mono">file-reader</td><td>find out</td><td>What one file or sheet says</td><td>document-handler</td></tr>
-      <tr><td class="mono">lease-bill-poster</td><td>act</td><td>One one-time bill on one lease</td><td>web-reader, web-editor</td></tr>
-      <tr><td class="mono">transaction-labeler</td><td>act</td><td>One transaction's labels</td><td>web-reader, web-editor</td></tr>
-      <tr><td class="mono">transaction-trasher</td><td>act</td><td>One transaction to the Trash</td><td>web-reader, web-remover</td></tr>
-      <tr><td class="mono">contractor-texter</td><td>act</td><td>One text to one contractor</td><td>text-communicator</td></tr>
-      <tr><td class="mono">email-drafter</td><td>act</td><td>One email draft</td><td>email-drafter</td></tr>
-      <tr><td class="mono">document-filler</td><td>act</td><td>One filled PDF form</td><td>document-handler</td></tr>
-      <tr><td class="mono">signature-sender</td><td>act</td><td>One document out for signature</td><td>document-handler</td></tr>
-      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records</td><td>records-keeper</td></tr>
-      <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, by code</td><td>none</td></tr>
+      <tr><td class="mono">web-finder</td><td>research</td><td>Finds where something is on the web: which address a name means, which site holds an account</td><td>web-searcher, web-reader</td><td>"Is the water for 932 Marywood Dr billed on BS&amp;A Online?"</td></tr>
+      <tr><td class="mono">site-reader</td><td>research</td><td>Reads facts or a list from one site, signed in or not</td><td>web-reader</td><td>"List the active leases at 932 Marywood Dr on Apartments.com"</td></tr>
+      <tr><td class="mono">file-reader</td><td>research</td><td>Reads one file, PDF, sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
+      <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
+      <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
+      <tr><td class="mono">messenger</td><td>act</td><td>One text, or one email draft</td><td>text-communicator, email-drafter</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
+      <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: fill a copy of a form, update a sheet, send a document for signature</td><td>document-handler</td><td>"Fill this form copy with these fields" (permission: fill forms)</td></tr>
+      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records)</td></tr>
+      <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, run by code, no model</td><td>none</td><td>"Run this split formula on these inputs"</td></tr>
     </tbody>
   </table></div>
-
-  <p>What the three agents became:</p>
-  <h3 style="margin-top:12px">Ops Assistant</h3>
+  <p>Where the specifics of one subagent come from:</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
-  A["Ops Assistant<br/>(was one agent)"]
-  subgraph F["Find out"]
-    direction TB
-    F0["bill-locator"]
-    F1["account-list-reader"]
-    F2["bill-reader"]
-    F3["lease-reader"]
-    F4["transaction-reader"]
-  end
-  subgraph W["Act"]
-    direction TB
-    W0["lease-bill-poster"]
-    W1["transaction-labeler"]
-    W2["transaction-trasher"]
-    W3["document-filler"]
-    W4["signature-sender"]
-    W5["email-drafter"]
-  end
-  C["calculator (compute)"]
-  A --> C
-  A --> F
-  A --> W
+  T["Type: site-editor<br/>general: make one write on a site"]
+  B["Brief, from the coordinator<br/>goal, done-when, the row,<br/>the facts it needs, budget"]
+  W["Write permission<br/>post one-time bills · Apartments.com<br/>one-time bills on leases · 20 per run"]
+  S["Site profile<br/>how Apartments.com works,<br/>sign-in, action markers"]
+  I["One subagent<br/>posts one bill on one lease"]
+  T --> I
+  B --> I
+  W --> I
+  S --> I
 </pre></div>
-  <h3 style="margin-top:12px">Maintenance Coordinator</h3>
-  <div class="diagram"><pre class="mermaid">
-flowchart LR
-  A["Maintenance Coordinator<br/>(was one agent)"]
-  subgraph F["Find out"]
-    direction TB
-    F0["request-reader"]
-  end
-  subgraph W["Act"]
-    direction TB
-    W0["contractor-texter"]
-  end
-  N["picking the contractor:<br/>the coordinator, from the records"]
-  A -.-> N
-  A --> F
-  A --> W
-</pre></div>
-  <h3 style="margin-top:12px">Knowledge Keeper</h3>
-  <div class="diagram"><pre class="mermaid">
-flowchart LR
-  A["Knowledge Keeper<br/>(was one agent)"]
-  subgraph F["Find out"]
-    direction TB
-    F0["file-reader"]
-  end
-  subgraph W["Act"]
-    direction TB
-    W0["records-keeper"]
-  end
-  N["filing the knowledge inbox:<br/>a scheduled coordinator run"]
-  A -.-> N
-  A --> F
-  A --> W
-</pre></div>
-  <p class="note">New, with no former agent: <span class="mono">address-finder</span> (find out).</p>
 
   <p>How a write is decided. No person approves it during the run; code checks it against what an admin set in advance.</p>
   <div class="diagram"><pre class="mermaid">
@@ -407,11 +349,11 @@ flowchart LR
 
 <section id="coordinator">
   <h2><span class="n">4</span>Coordinator and subagents</h2>
-  <p>The coordinator is the only part of a run that sees the whole task. Subagents are small on purpose: one question to find out, or one action on one item, with exactly what that needs. Doc 12 (CO-1 to CO-5) has the requirements.</p>
+  <p>The coordinator is the only part of a run that sees the whole task. Subagents are small on purpose: one question to research, or one action on one item, with exactly what that needs. Doc 12 (CO-1 to CO-7) has the requirements.</p>
   <div class="tablewrap"><table>
     <thead><tr><th></th><th>Coordinator</th><th>Subagent</th><th>Working session knowledge</th></tr></thead>
     <tbody>
-      <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: find out one thing, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
+      <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: research one question, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
       <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one approved row, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
       <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, scope, budget) and the session knowledge</td><td></td></tr>
@@ -422,9 +364,9 @@ flowchart LR
 flowchart TB
   BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
   C["Coordinator"]
-  S1["Subagent: find out<br/>which city portal bills this address"]
-  S2["Subagent: find out<br/>is the account on BS&amp;A"]
-  S3["Subagent: act<br/>post one bill, under a write permission"]
+  S1["web-finder (research)<br/>does the city have its own water portal?"]
+  S2["web-finder (research)<br/>is the water billed on BS&amp;A?"]
+  S3["site-editor (act)<br/>post one bill, under a write permission"]
   SK[("Working session knowledge")]
   BK -->|"only the coordinator reads it"| C
   C -->|"brief + the facts it needs"| S1
@@ -441,7 +383,7 @@ flowchart TB
   <div class="tablewrap"><table>
     <thead><tr><th>Subagent kind</th><th>Does</th><th>Needs a role that grants</th><th>Gets</th></tr></thead>
     <tbody>
-      <tr><td>Find out</td><td>Answers one question by reading: a site, a web search, a file, a sheet, a service read</td><td>web-reader, document-handler, email-drafter (read)</td><td>The question, the facts it needs, the sites or sources it may read, the login</td></tr>
+      <tr><td>Research</td><td>Answers one question by reading: a site, a web search, a file, a sheet, a service read</td><td>web-searcher, web-reader, document-handler, email-drafter (read)</td><td>The question, the facts it needs, the sites or sources it may read, the login</td></tr>
       <tr><td>Act</td><td>One write on one item: post a bill, fill a form, edit a record, send a text</td><td>web-editor, web-remover, text-communicator, document-handler, records-keeper</td><td>One row, and the one write permission it writes under</td></tr>
       <tr><td>Compute</td><td>A stored formula or an expression over given numbers, by code</td><td>none (code, no model)</td><td>The formula and its inputs</td></tr>
     </tbody>
@@ -477,7 +419,7 @@ flowchart TB
   MET -->|yes| FIN
   MET -->|no| OWN
   OWN -->|yes| PLAN
-  OWN -->|"no: a subagent could find out or act"| HOLD
+  OWN -->|"no: a subagent could research or act"| HOLD
   HOLD -->|yes| SESS --> LAUNCH
   HOLD -->|no| LAUNCH
   LAUNCH --> WAIT --> PLAN
@@ -498,7 +440,7 @@ flowchart TB
   BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · scope · budget"]:::code
   CHECK["Code: within its type and the coordinator's<br/>read scope and write permissions; budget set;<br/>brief and facts logged exactly as given"]:::code
   SIGN["Sign in if its site needs it (section 8)"]:::code
-  STEP["Subagent step · subagent_find_out.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
+  STEP["Subagent step · subagent_research.md / subagent_act.md<br/>shown: brief, relevant session knowledge, the page"]:::model
   ACT["One action: a page action, a read, a search,<br/>a service call, a recall"]:::code
   GUARD["Policy hooks + Guard<br/>refusals end the subagent"]:::code
   VER["Verifier · verifier.md<br/>(act subagents: did the write show?)"]:::model
@@ -520,7 +462,7 @@ flowchart TB
     <tbody>
       <tr><td>Before the run (web)</td><td class="mono">brief.md</td><td class="mono">planner</td><td>The task restated for the requester to confirm</td></tr>
       <tr><td>Each coordinator turn</td><td class="mono">coordinator.md</td><td class="mono">planner</td><td>Whether the objective is met; what to settle from its knowledge; which subagents to launch or stop; what to ask; when to finish</td></tr>
-      <tr><td>Each step of a find-out subagent</td><td class="mono">subagent_find_out.md</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
+      <tr><td>Each step of a research subagent</td><td class="mono">subagent_research.md</td><td class="mono">executor</td><td>The next read, search or recall; when it has the answer</td></tr>
       <tr><td>Each step of an act subagent</td><td class="mono">subagent_act.md · form_mapper.md</td><td class="mono">executor · form_mapper</td><td>The clicks and fields for its one row</td></tr>
       <tr><td>Signing in (when Browser Use does it)</td><td class="mono">agent_login.md</td><td class="mono">executor</td><td>The clicks to sign in; secrets are placeholders</td></tr>
       <tr><td>After a write</td><td class="mono">verifier.md</td><td class="mono">verifier</td><td>Whether the page shows it was done</td></tr>
@@ -531,66 +473,153 @@ flowchart TB
 </section>
 
 <section id="example">
-  <h2><span class="n">6</span>Example: "Get the water bills for Marywood"</h2>
-  <p>The coordinator settles what its knowledge can, and launches a small subagent for each thing it can't. Two find-outs run at once; one becomes unnecessary when the other answers.</p>
-  <h3>1 · Which property is Marywood?</h3>
+  <h2><span class="n">6</span>Example, end to end: "Bill the Marywood tenants for this month's water"</h2>
+  <p>One task from start to finish: research, a calculation, writes under a write permission, a held browser session, and a write that loses its connection. The coordinator settles what its knowledge can, launches a small subagent for each thing it can't, and reads every report before deciding the next step.</p>
+  <p><b>How they interact.</b> Subagents never talk to each other or to the requester. The coordinator talks to a subagent only through its brief and a stop; a subagent talks back only through its report. Between them sits the session knowledge: every subagent adds what it finds as it goes and reads what others found, and the coordinator confirms or supersedes it.</p>
+
+  <h3>The objective</h3>
+  <div class="tablewrap"><table>
+    <tbody>
+      <tr><td>Task</td><td>"Bill the Marywood tenants for this month's water"</td></tr>
+      <tr><td>Objective</td><td>Every active lease at the Marywood property has a one-time bill for its share of this month's water bill</td></tr>
+      <tr><td>Test for done</td><td>One bill per active lease, each verified on Apartments.com, and the shares add up to the water bill</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The subagents it launches</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Type</th><th>Brief (given facts in brackets)</th><th>Session</th><th>Ends</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td class="mono">web-finder</td><td>Is this address's water billed on BS&amp;A Online? [address, city]</td><td>none: public</td><td>Done: account found, public</td></tr>
+      <tr><td>B</td><td class="mono">web-finder</td><td>Does the city have its own water portal? [city]</td><td>none</td><td>Stopped: no longer needed</td></tr>
+      <tr><td>C</td><td class="mono">site-reader</td><td>List the active leases at this property on Apartments.com [address]</td><td>held</td><td>Done: three leases</td></tr>
+      <tr><td>D</td><td class="mono">site-reader</td><td>Read the latest water bill for this account on BS&amp;A [account number]</td><td>none: public</td><td>Done: amount, period, due date</td></tr>
+      <tr><td>E</td><td class="mono">calculator</td><td>Run the split formula [the formula from the requester's knowledge, the bill amount, the leases]</td><td></td><td>Done: three shares, by code</td></tr>
+      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
+      <tr><td>G</td><td class="mono">site-reader</td><td>Does lease 3 show a water bill for this period? [lease, period]</td><td>held</td><td>Done: no such bill</td></tr>
+      <tr><td>F4</td><td class="mono">site-editor</td><td>Post this one-time bill on lease 3 [F3's row] under "post one-time bills"</td><td>held</td><td>Done and verified</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Turn by turn</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Turn</th><th>The coordinator is shown</th><th>It decides and does</th></tr></thead>
+    <tbody>
+      <tr><td>Start</td><td>The task</td><td>States the objective and the test for done. Plan v1</td></tr>
+      <tr><td>1</td><td>From its knowledge: one property on Marywood; no water account for it; the requester's "Monthly shared utilities split" formula</td><td>Settles the property itself, no subagent. Launches A and B at once to find the bill. The leases and later the bills are several subagents on Apartments.com with one login, so it <b>opens a held session</b> there and launches C in it</td></tr>
+      <tr><td>2</td><td>A's report: the account on BS&amp;A, public, with the page</td><td>Confirms the account. Stops B. Launches D with the account number</td></tr>
+      <tr><td>3</td><td>C's report: three active leases. D's report: the bill, with its PDF</td><td>Confirms both. Launches E with the formula and its inputs</td></tr>
+      <tr><td>4</td><td>E's result: three shares that add up to the bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills"; code checks each brief first</td></tr>
+      <tr><td>5</td><td>F1, F2: done, verified. F3: clicked Save, then lost its tab; unsure whether the bill posted</td><td>Doesn't retry blind. Launches G to look at lease 3</td></tr>
+      <tr><td>6</td><td>G's report: no water bill for this period on lease 3</td><td>Supersedes F3's "unsure". Launches F4 with F3's row</td></tr>
+      <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; the BS&amp;A account goes to the knowledge inbox</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>1 · Settle what it knows, research the rest (turns 1 and 2)</h3>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   actor U as Requester
-  participant C as Coordinator
+  participant CO as Coordinator
   participant BK as Business knowledge
   participant SK as Session knowledge
-  participant X as Subagent<br/>(find out)
-  U->>C: Get the water bills for Marywood
-  C->>BK: properties on "Marywood"?
-  alt one property
-    BK-->>C: 932 Marywood Dr
-    C->>SK: property = 932 Marywood Dr<br/>(confirmed, from records)
-  else several, or none
-    BK-->>C: two, in different cities (or none)
-    C->>X: search for the address: which Marywood, which city?<br/>given: the street name, the cities the business works in
-    X->>SK: candidate addresses (reported)
-    X-->>C: done, or not sure: evidence
-    C->>U: only if still unclear: which one?
-  end
-</pre></div>
-  <h3>2 · Where is the bill?</h3>
-  <div class="diagram"><pre class="mermaid">
-sequenceDiagram
-  participant C as Coordinator
-  participant BK as Business knowledge
-  participant SK as Session knowledge
-  participant A as Subagent A<br/>(find out)
-  participant B as Subagent B<br/>(find out)
-  C->>BK: a utility account for 932 Marywood Dr?
-  BK-->>C: none recorded
-  par both at once
-    C->>A: is this address's water on BS&A Online?<br/>given: address, city
+  participant A as A · web-finder
+  participant B as B · web-finder
+  participant C as C · site-reader
+  U->>CO: Bill the Marywood tenants for this month's water
+  CO->>BK: property on Marywood? its water account? how to split?
+  BK-->>CO: one property · no water account · the split formula
+  CO->>SK: property = 932 Marywood Dr (confirmed, from records)
+  Note over CO: objective and test for done · plan v1<br/>opens a held session on Apartments.com
+  par at once
+    CO->>A: is this address's water on BS&A Online?<br/>given: address, city
   and
-    C->>B: does the city have its own water portal?<br/>given: city
+    CO->>B: does the city have its own water portal?<br/>given: city
+  and
+    CO->>C: list the active leases at this property<br/>in the held session · given: address
   end
-  A->>SK: account on BS&A, public, no sign-in (reported)
-  A-->>C: done · evidence: the BS&A page
-  C->>SK: confirm the BS&A account
-  C-->>B: stop: no longer needed
-  B-->>C: stopped · found so far: a portal that needs a login we don't have
+  A->>SK: water account on BS&A, public (reported)
+  A-->>CO: done · evidence: the BS&A page
+  CO->>SK: confirm the account
+  CO-->>B: stop: no longer needed
+  B-->>CO: stopped · found so far: a portal that needs a login
 </pre></div>
-  <h3>3 · Get the bills, and finish</h3>
+
+  <h3>2 · Read the bill and the leases, then calculate (turns 2 to 4)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant CO as Coordinator
+  participant SK as Session knowledge
+  participant C as C · site-reader
+  participant D as D · site-reader
+  participant E as E · calculator
+  CO->>D: read the latest water bill for this account<br/>given: account number
+  SK-->>D: A's BS&A page, so D starts there
+  D->>SK: bill: amount, period, due date (reported)
+  D-->>CO: done · evidence: the bill PDF
+  C->>SK: three active leases (reported)
+  C-->>CO: done · evidence: the lease list
+  CO->>SK: confirm the bill and the leases
+  CO->>E: run the split formula<br/>given: formula, bill amount, leases
+  E-->>CO: three shares, adding up to the bill (code, no model)
+  CO->>SK: confirm the shares · plan v2: post three bills
+</pre></div>
+
+  <h3>3 · Write, and recover from a lost connection (turns 4 to 6)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant CO as Coordinator
+  participant CK as Code checks
+  participant SK as Session knowledge
+  participant F as F1, F2, F3 · site-editor
+  participant G as G · site-reader
+  participant F4 as F4 · site-editor
+  CO->>CK: three briefs: one row each, "post one-time bills"
+  CK-->>CO: permission is the coordinator's · site-editor may submit<br/>· rows within limits (3 of 20)
+  CO->>F: post one bill each, a tab each in the held session
+  F-->>CO: F1, F2: done · verified on the lease page
+  F->>SK: F3: clicked Save, then lost its tab (reported)
+  F-->>CO: F3: unsure whether it posted · stopped, nothing improvised
+  CO->>G: does lease 3 show a water bill for this period?<br/>held session · given: lease, period
+  G->>SK: lease 3 has no bill for this period (reported)
+  G-->>CO: done · evidence: the lease's charges page
+  CO->>SK: confirm G · supersede F3's "unsure"
+  CO->>F4: post this bill on lease 3 · given: F3's row
+  F4-->>CO: done · verified
+</pre></div>
+
+  <h3>4 · Finish (turn 7)</h3>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   actor U as Requester
-  participant C as Coordinator
-  participant SK as Session knowledge
-  participant D as Subagent D<br/>(find out)
+  participant CO as Coordinator
+  participant HS as Held session
+  participant IN as Knowledge inbox
   participant BK as Business knowledge
-  C->>D: read the latest bills for this account on BS&A<br/>given: address, account number
-  D->>SK: bills: amount, period, due date (reported)
-  D-->>C: done · evidence: bill page, screenshot
-  C->>SK: confirm the bills
-  Note over C: objective met: the bills are in the session knowledge
-  C-->>U: the bills, with sources
-  C->>BK: the BS&A account, via the knowledge inbox
+  Note over CO: test for done: three verified bills,<br/>adding up to the water bill
+  CO->>HS: close · cookies written back to the profile
+  CO-->>U: three bills posted, with amounts, links and the bill they come from
+  CO->>IN: the property's water account is on BS&A
+  IN->>BK: tonight's filing run: a records-keeper adds it<br/>under "keep records"
+  Note over BK: next month, turn 1 finds the account in the records<br/>and skips A and B
 </pre></div>
+
+  <h3>The session knowledge at the end</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Fact</th><th>Added by</th><th>Evidence</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>The property is 932 Marywood Dr</td><td>Coordinator, from the records</td><td>The property record</td><td>confirmed</td></tr>
+      <tr><td>Its water is billed on BS&amp;A, public</td><td>A</td><td>The BS&amp;A page</td><td>confirmed</td></tr>
+      <tr><td>The city has a portal that needs a login</td><td>B, stopped</td><td>The portal's page</td><td>reported</td></tr>
+      <tr><td>Three active leases</td><td>C</td><td>The lease list</td><td>confirmed</td></tr>
+      <tr><td>This month's bill: amount, period, due date</td><td>D</td><td>The bill PDF</td><td>confirmed</td></tr>
+      <tr><td>Three shares</td><td>E, by code</td><td>The formula and its inputs</td><td>confirmed</td></tr>
+      <tr><td>Lease 3: Save clicked, then the tab was lost</td><td>F3</td><td>Its last screenshot</td><td>superseded</td></tr>
+      <tr><td>Lease 3 had no bill for the period</td><td>G</td><td>The lease's charges page</td><td>superseded, once F4 posted</td></tr>
+      <tr><td>Bills posted on leases 1, 2 and 3</td><td>F1, F2, F4</td><td>The lease pages after saving</td><td>confirmed</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">On the run page: seven coordinator turns, two plan versions, ten subagents under the turns that launched them (each with its brief, steps and report), one held session with one sign-in, three writes under "post one-time bills", and the change log of the table above.</p>
 </section>
 
 <section id="seeing">
@@ -703,9 +732,9 @@ flowchart LR
 
   WORK["Subagent works, signed in"]:::code
   LOST(["Browser connection lost?<br/>e.g. a page opens in a tab<br/>that can't be reached"]):::code
-  READ["Find-out subagent:<br/>restart the browser once,<br/>go on from where it was"]:::code
+  READ["Research subagent:<br/>restart the browser once,<br/>go on from where it was"]:::code
   WRITE["Act subagent: stops at once<br/>and reports, nothing improvised"]:::stop
-  CHECKW["Coordinator launches a find-out<br/>to see whether the write happened,<br/>before any retry"]:::code
+  CHECKW["Coordinator launches a research<br/>subagent to see whether the write happened,<br/>before any retry"]:::code
   END["Run ends or waits:<br/>Chrome closes gracefully"]:::code
   PROF[("Agent's Chrome profile<br/>cookies written back")]:::store
 
@@ -723,7 +752,7 @@ flowchart LR
       <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
       <tr><td>Verification codes</td><td>The agent's channels</td><td>Read by code from the expected sender only (VF-2.1, CH-2.1)</td></tr>
       <tr><td>Browser Use's own cookie backup</td><td><code>storage_state.json</code> watchdog</td><td>Not used: the profile keeps sessions. When the browser connection is lost, its backup errors too; that error is a symptom, not a cause</td></tr>
-      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A find-out restarts once (NF-3); an act subagent stops at once and reports, and the coordinator checks the site with a find-out before any retry, so nothing is written twice (CO-4.2)</td></tr>
+      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A research subagent restarts once (NF-3); an act subagent stops at once and reports, and the coordinator checks the site with a research subagent before any retry, so nothing is written twice (CO-4.6)</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -838,7 +867,7 @@ flowchart LR
   <div class="gaps">
     <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on the coordinator's profile: one tab each in a shared Chromium, or one at a time.</span></div>
     <div class="gap"><span class="chip warn">two logins</span><span>Two logins on one site at the same time: one profile holds one site session, so a second login needs its own browser context, or the work runs one login after the other.</span></div>
-    <div class="gap"><span class="chip warn">search</span><span>Web search for a find-out subagent: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
+    <div class="gap"><span class="chip warn">search</span><span>Web search for a web-finder: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
     <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
     <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
     <div class="gap"><span class="chip warn">coordinators</span><span>One coordinator for every kind of task, or several per business (by team or trust level), each with its own write permissions.</span></div>
@@ -847,10 +876,10 @@ flowchart LR
   <h3 style="margin-top:16px">Problems seen in live runs, and where this design answers them</h3>
   <p>From the live runs of 12-02 to 12-05 and the eval runs of 12-03 and 12-04 (2 of 36 cases passing).</p>
   <div class="gaps">
-    <div class="gap"><span class="chip warn">asks</span><span>Runs asked for what they could look up (which DWSD logins, the latest maintenance request, a file's name). Here the coordinator settles what its knowledge answers and launches a find-out for the rest; it asks only what no source holds (CO-1.3, CO-1.5).</span></div>
+    <div class="gap"><span class="chip warn">asks</span><span>Runs asked for what they could look up (which DWSD logins, the latest maintenance request, a file's name). Here the coordinator settles what its knowledge answers and launches a research subagent for the rest; it asks only what no source holds (CO-1.3, CO-1.5).</span></div>
     <div class="gap"><span class="chip warn">lost facts</span><span>A step asked for the amount the step before it had just read. Here every finding goes into the shared session knowledge as it's found (CO-3).</span></div>
-    <div class="gap"><span class="chip warn">wanders</span><span>A write step that lost its page went to Expenses and tried "Add Expense" until the Guard stopped it. Here an act subagent stops and reports, and the coordinator checks before any retry (CO-4.2).</span></div>
-    <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on. Here a find-out subagent finds where a bill is and the coordinator keeps it for next time (the Marywood example).</span></div>
+    <div class="gap"><span class="chip warn">wanders</span><span>A write step that lost its page went to Expenses and tried "Add Expense" until the Guard stopped it. Here an act subagent stops and reports, and the coordinator checks before any retry (CO-4.6).</span></div>
+    <div class="gap"><span class="chip warn">no link</span><span>A utility account names a provider, not the site it's read on. Here a web-finder finds where a bill is and the coordinator keeps it for next time (the example in section 6).</span></div>
     <div class="gap"><span class="chip warn">waiting</span><span>Eight change sets wait for review, including utility accounts proposed on 12-01; until applied, no run sees them. Here nothing waits: a write permission applies them or they're reported (CO-4.5).</span></div>
     <div class="gap"><span class="chip warn">sign-in</span><span>Stessa's saved password is refused; BS&amp;A's security system blocks the browser. Credentials and site access, not architecture.</span></div>
     <div class="gap"><span class="chip warn">review</span><span>Review had no screen and approval was CLI-only. Here there's no review: explicit write permissions decide, and every write is verified and logged (CO-4).</span></div>

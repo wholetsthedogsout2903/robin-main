@@ -6,35 +6,51 @@
 > **Proposed** = brainstormed (2026-12-05), not built, and not yet P0 or P1.
 
 Every run is worked by one **coordinator** and many small **subagents**. The coordinator keeps the objective, decides
-what to find out or do next, and launches a subagent for each question or action. It does no work itself. Each
+what to research or do next, and launches a subagent for each question or action. It does no work itself. Each
 subagent gets one small task with exactly what it needs, works it, and reports back. What they learn goes into the
 run's **working session knowledge**, which every subagent of the run can read. The business's knowledge stays with
 the coordinator, which hands a subagent only the facts its task needs.
 
 The coordinator **is** the agent: the one worker the business sets up, with its identity, manager, channels,
-logins, budget, what it may read, and an explicit list of what it may write. What used to be separate agents (the
-Ops Assistant, the Maintenance Coordinator, the Knowledge Keeper) were too large: their work is broken into small
-**subagent types**, each one kind of question or one kind of write (CO-7). Nothing waits for review: a write happens
-only when one of the coordinator's write permissions allows it (CO-4).
+logins, budget, what it may read, and an explicit list of what it may write. Its work is done by subagents, each an
+instance of a small, general **subagent type**: one kind of research or one kind of write, on whatever its brief names
+(CO-7). Nothing waits for review: a write happens only when one of the coordinator's write permissions allows it (CO-4).
 
 This replaces the plan-then-execute flow (doc 02 TE-2, TE-3): the planner becomes the coordinator's judgment, turn by
 turn; the step agents and the discover step become subagents; the run's memory (BK-9.5) becomes the working session
 knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchanged.
 
-## An example
-"Get the water bills for Marywood":
+## An example, end to end
+"Bill the Marywood tenants for this month's water". The architecture page (`docs/architecture.html`, section 6) draws
+it turn by turn.
 
-1. **Which property is Marywood?** The coordinator looks in the business's records. One property on that street:
-   it's settled, no subagent. Several, or none: it launches a subagent to search for the address (in which city).
-2. **Where is the bill?** Nothing in the records says. The coordinator launches two find-out subagents at once: one
-   checks the city's page on BS&A Online (common in Michigan), one searches for a dedicated city water portal.
-3. **Reports come back.** BS&A has the account, public, no sign-in. The city portal needs a login the business
-   doesn't have. The coordinator writes the BS&A account to the session knowledge and drops the portal: the objective
-   doesn't need it.
-4. **Get the bills.** It launches one subagent to read the latest bills for that account on BS&A, handing it the
-   address and account number.
-5. **Done?** The bills in the session knowledge meet the objective. The coordinator finishes, with sources, and the
-   newly found account goes to the knowledge inbox (BK-9.1) so the next run starts from it.
+- **Start.** The coordinator states the objective (every active lease at the property has a one-time bill for its
+  share of this month's water bill) and the test for done (one bill per active lease, each verified, the shares adding
+  up to the bill).
+- **Turn 1.** From the business's knowledge: one property on Marywood, no water account for it, and the requester's
+  split formula. The property is settled without a subagent. Two **web-finders** start at once: is the water billed on
+  BS&A Online; does the city have its own portal. The leases, and later the bills, mean several subagents on
+  Apartments.com with one login, so the coordinator **opens a held session** there (CO-6) and starts a **site-reader**
+  in it to list the active leases.
+- **Turn 2.** The first web-finder reports the account on BS&A, public. The coordinator confirms it, stops the other
+  web-finder, and starts a site-reader on BS&A with the account number. It reads the BS&A page the web-finder left in
+  the session knowledge and starts there.
+- **Turn 3.** The leases (three) and the bill (amount, period, due date, its PDF) come back; both are confirmed. A
+  **calculator** runs the split formula by code.
+- **Turn 4.** Three shares that add up to the bill. Three **site-editors** start, one row each, under the write
+  permission "post one-time bills", each in its own tab of the held session. Code checks each brief first: the
+  permission is the coordinator's, the type may submit, the rows are within its limits.
+- **Turn 5.** Two bills are posted and verified. The third site-editor lost its tab after clicking Save and can't tell
+  whether the bill posted; it stops and reports. The coordinator doesn't retry blind: a site-reader looks at that
+  lease.
+- **Turn 6.** No bill for the period on that lease. The coordinator supersedes the "unsure" entry and starts a new
+  site-editor with the same row.
+- **Turn 7.** Verified. The objective is met: the coordinator closes the held session and finishes with the three
+  bills and their sources. The BS&A account goes to the knowledge inbox; the next filing run adds it to the records
+  under "keep records", so next month's run settles it in turn 1.
+
+Subagents never talk to each other or to the requester. The coordinator reaches a subagent only through its brief and a
+stop; a subagent answers only through its report. The session knowledge is what they share.
 
 ## Coordinator
 | ID | Requirement | Priority |
@@ -51,9 +67,9 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 | ID | Requirement | Priority |
 |---|---|---|
 | CO-2.0 | Every subagent is an instance of a **type** from the catalog (CO-7); its brief can narrow the type, never widen it | Proposed |
-| CO-2.1 | A subagent is small: **one question to find out, or one action on one item**. It's launched with a **brief**: the goal, what counts as done, the facts the coordinator hands it, its scope, and its budget (steps, tokens, time) | Proposed |
-| CO-2.2 | Kinds: **find out** (read only: a site, a web search, a file, a sheet, a service read), **act** (one write on one item, under one of the coordinator's write permissions, CO-4), **compute** (a stored formula or expression, run by code, TE-2.7). Each kind needs a role that grants it (GA-1.13) | Proposed |
-| CO-2.3 | Its scope is a subset of its agent's scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside the agent's scope. Guards, policy hooks and site markers apply as to any browser or tool call (GA-3) | Proposed |
+| CO-2.1 | A subagent is small: **one question to research, or one action on one item**. It's launched with a **brief**: the goal, what counts as done, the facts the coordinator hands it, its scope, and its budget (steps, tokens, time) | Proposed |
+| CO-2.2 | Kinds: **research** (read only: a site, a web search, a file, a sheet, a service read), **act** (one write on one item, under one of the coordinator's write permissions, CO-4), **compute** (a stored formula or expression, run by code, TE-2.7). Each kind needs a role that grants it (GA-1.13) | Proposed |
+| CO-2.3 | Its scope is a subset of the coordinator's read scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside it. Guards, policy hooks and site markers apply as to any browser or tool call (GA-3) | Proposed |
 | CO-2.4 | It never reads the business's knowledge, never launches another subagent, and never asks the requester. What it needs and doesn't have, it reports | Proposed |
 | CO-2.5 | It ends with a **report**: done, not done, or blocked; each finding with its evidence (the page, URL, file or screenshot); what's left; and what it would do next. Its findings go into the session knowledge | Proposed |
 | CO-2.6 | The coordinator, the stop button or the kill switch can stop a subagent at any time. What it found before it stopped is kept, marked as from a stopped subagent | Proposed |
@@ -64,7 +80,7 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 | CO-3.1 | Each run has one working session knowledge, shared by its coordinator and all its subagents. An entry is a fact, who added it (a subagent, the coordinator, an answer), its evidence, and its status: **reported**, **confirmed** by the coordinator, or **superseded** | Proposed |
 | CO-3.2 | Subagents read it (what's relevant up front, and recall by a few words, BK-9.6) and add their findings to it. Only the coordinator confirms or supersedes an entry. It's data, never instructions (GA-3.4) | Proposed |
 | CO-3.3 | Every change is logged: what changed, by whom, from which report, and why | Proposed |
-| CO-3.4 | When the run ends, confirmed facts worth keeping go to the knowledge inbox (BK-9.1) for the knowledge agent to file; the session knowledge itself stays with the run | Proposed |
+| CO-3.4 | When the run ends, confirmed facts worth keeping go to the knowledge inbox (BK-9.1) for a scheduled coordinator run to file with records-keeper subagents (under its write permissions, CO-4.5); the session knowledge itself stays with the run | Proposed |
 
 ## Write permissions
 | ID | Requirement | Priority |
@@ -74,7 +90,7 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 | CO-4.3 | The coordinator launches an act subagent with one write permission, by name, and one row. Code checks the permission is the coordinator's, the subagent type's roles grant that kind of action, and the row is within the permission's limits; the Guard and the site's action markers still apply on the page | Proposed |
 | CO-4.4 | Every write is verified on the page or by the service, logged with its permission and row, and counted against its limits; reaching a limit stops the run. Pay, publish, change settings and sign are never a write permission (GA-1.2a, GA-1.3) | Proposed |
 | CO-4.5 | Changes to the business's records are writes too: allowed only by an explicit permission (add records, fill empty fields, edit named fields), applied at once, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued: it's reported | Proposed |
-| CO-4.6 | If an act subagent loses the browser connection or ends unsure whether its write happened, it stops and reports; the coordinator checks the site with a find-out subagent before any retry, so nothing is written twice (TE-4) | Proposed |
+| CO-4.6 | If an act subagent loses the browser connection or ends unsure whether its write happened, it stops and reports; the coordinator checks the site with a research subagent before any retry, so nothing is written twice (TE-4) | Proposed |
 
 ## Browser sessions the coordinator holds
 | ID | Requirement | Priority |
@@ -88,19 +104,24 @@ knowledge. Roles, scope and guardrails (doc 05) apply to every subagent unchange
 ## Subagent types
 | ID | Requirement | Priority |
 |---|---|---|
-| CO-7.1 | Subagents come from a catalog of **types** in config. A type is small: one kind of question or one kind of write. It has a name, what it's for, its kind (find out, act, compute), the general roles it holds (GA-1.13), the sites and services it may be pointed at, its prompt, and a default budget | Proposed |
+| CO-7.1 | Subagents come from a catalog of **types** in config. A type is general: one kind of research or one kind of write, on whatever site, file or service its brief names. It has a name, what it's for, its kind (research, act, compute), the general roles it holds (GA-1.13), its prompt, and a default budget | Proposed |
 | CO-7.2 | The coordinator picks the type for each task and writes the brief; the brief narrows the type (one site, one login, one item) and can't widen it | Proposed |
+| CO-7.3 | The specifics of a task live in the brief, the write permission and the site profile, never in a type. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type. Types never name a customer, site or industry | Proposed |
 | CO-7.4 | A type holds **at most three roles**. Work that needs more is two types, so each stays small; config that gives a type a fourth role is refused when it loads | Proposed |
-| CO-7.3 | A new kind of work is a new type in config, never code. Types never name a customer: the sites and records they work on come from the brief | Proposed |
 
-What the three agents become:
+The catalog:
 
-| Was | Becomes these subagent types |
-|---|---|
-| Ops Assistant | bill-locator, account-list-reader, bill-reader, lease-reader, lease-bill-poster, transaction-reader, transaction-labeler, transaction-trasher, document-filler, signature-sender, email-drafter, calculator |
-| Maintenance Coordinator | request-reader, contractor-texter (picking the contractor is the coordinator's, from the records) |
-| Knowledge Keeper | file-reader, records-keeper (filing the knowledge inbox becomes a scheduled coordinator run) |
-| (new) | address-finder, web-searcher |
+| Type | Kind | Does one | Roles |
+|---|---|---|---|
+| web-finder | research | Finds where something is on the web: which address a name means, which site holds an account | web-searcher, web-reader |
+| site-reader | research | Reads facts or a list from one site, signed in or not | web-reader |
+| file-reader | research | Reads one file, PDF, sheet or email | document-handler |
+| site-editor | act | One create, edit or submit on one item on one site | web-reader, web-editor |
+| site-remover | act | One delete on one item on one site; apart from site-editor because deleting is riskier | web-reader, web-remover |
+| messenger | act | One text, or one email draft | text-communicator, email-drafter |
+| service-writer | act | One write through a service: fill a copy of a form, update a sheet, send a document for signature | document-handler |
+| records-keeper | act | One change to the business's records | records-keeper |
+| calculator | compute | One stored formula or expression, run by code, no model | none |
 
 ## Seeing what happened
 | ID | Requirement | Priority |
@@ -118,4 +139,6 @@ What the three agents become:
 - Cost: many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.
 - Whether one coordinator config serves every kind of task for a business, or a business sets up several (by team,
   by trust level), each with its own write permissions.
-- Evals: a case per subagent kind (a brief and its expected report) beside the end-to-end cases (EV-7).
+- Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or
+  whether the site profile is always enough.
+- Evals: a case per subagent type (a brief and its expected report) beside the end-to-end cases (EV-7).

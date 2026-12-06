@@ -93,9 +93,9 @@ The agent is a **limited employee** with:
 Agents differ only in capabilities: **browser** (websites through Browser Use), **tools** (API or function calls),
 **channels** (receive and send messages), and **delegate** (launch other agents for subtasks). A coordinator is an
 agent whose main capability is delegate. Every agent follows the same role, guardrail and logging rules.
-(Proposed 2026-12-05, not built: capabilities stop being a setting. An agent holds general roles, such as
-web-reader or text-communicator, and a scope of sites, services and recipients; what it can use follows from them.
-Doc 01, GA-1.13 to GA-1.16.)
+(Proposed 2026-12-05, not built: the agent becomes a coordinator with a read scope and explicit write permissions,
+and its work is done by small subagents of general types, each holding at most three general roles, such as
+web-reader or text-communicator. Capabilities stop being a setting. Doc 12.)
 
 ## Differentiation
 Browser Use is unreliable on multi-site, multi-turn tasks that need logins. It gets stuck on login, fails to find form fields, loops, and loses context across sites. This product uses Browser Use as its page engine and adds an orchestration layer that targets those failures directly.

@@ -985,3 +985,10 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   cost of many small calls; evals per subagent kind (doc 12).
   Two logins on one site at once.
 
+- Subagent types are general, not per workflow (user, 2026-12-05): a catalog of nine (web-finder, site-reader,
+  file-reader; site-editor, site-remover, messenger, service-writer, records-keeper; calculator). Workflow-specific
+  types (a bill locator, a lease bill poster) would grow with every workflow; the specifics go in the brief, the write
+  permission and the site profile instead (CO-7.3). service-writer was added for writes through a service (form copies,
+  sheets, signatures), which fit no web type. The subagent kind "find out" is renamed "research" (user).
+- The design docs describe only the target design; what the earlier agents became isn't kept (user: "I don't care
+  what the three agents were"). The architecture page's example is now one task end to end, turn by turn.

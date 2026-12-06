@@ -31,26 +31,20 @@ between them; a task agent's mismatch reaches the knowledge agent as a proposal 
 another agent's site logins (`logins_from`, CR-1.1b), so one site account serves both while each role keeps its own
 limits.
 
-### Proposed: agents and roles separated (2026-12-05, brainstorming, not built)
-Today every agent has its own one-off role, both describe the same job, and `capabilities` repeats what the role's
-sites and services already allow. The proposal separates **what kind of work is permitted** (roles) from **who does
-it, where, and for whom** (agents). It's requirements GA-1.13 to GA-1.16 (doc 05).
+### Proposed: coordinator, subagent types and roles (2026-12-05, brainstorming, not built)
+The whole design is doc 12 and the architecture page (`docs/architecture.html`). In short:
 
-| | Role | Agent |
-|---|---|---|
-| Is | A general, reusable permission set: a kind of work, named for the work, not for a business, site or person | A worker: one limited employee |
-| Holds | Action types on a kind of target: web pages, a kind of service (texts, email, documents), business records | Name, job, manager, the roles it holds, its scope, budget, who it may consult, its logins and browser profile |
-| Never holds | A site, a service account, a person, a collection, a limit, a manager | Action rules of its own (those come only from its roles) |
-| Examples | `web-reader`, `web-editor`, `web-remover`, `text-communicator`, `email-drafter`, `document-handler`, `records-reader`, `records-keeper`; later `coordinator` (delegate, P1) | Ops Assistant: web-reader, web-editor, web-remover, document-handler, email-drafter, text-communicator (drafts only, in its scope), records-reader; scope: its sites with per-site narrowing |
+| | Coordinator (the agent) | Subagent type | Role |
+|---|---|---|---|
+| Is | The one worker a business sets up; keeps a run's objective and decides, does no work | A small, general kind of work: one kind of research, one kind of write, or one calculation | A general kind of action: `web-reader`, `web-editor`, `web-remover`, `web-searcher`, `text-communicator`, `email-drafter`, `document-handler`, `records-keeper` |
+| Holds | Identity, manager, channels, logins, budget, read scope, explicit write permissions | Its kind, at most three roles, its prompt, a default budget | Action types on a kind of target |
+| Never holds | Work of its own | A customer, site or industry: those come from the brief, the write permission and the site profile | A site, account, person, collection or limit |
 
-- **Capabilities are dropped as a setting.** Whether an agent uses the browser, tools or channels follows from its
-  roles (a web role means the browser); the executors stay as they are (TE-3.1).
-- **Scope** is the agent's: which sites and services, per-site and per-service narrowing (read only, or an action
-  forbidden), which record collections, which text recipients.
-- **Combining:** an action is allowed only when one of the agent's roles grants that kind of action **and** the
-  agent's scope includes the target. Any narrowing in the scope wins: adding a role never lifts a restriction
-  (as GA-1.1a).
-- **Moving to it** keeps every existing agent's effective permissions exactly as they are; a test compares them.
+- **Capabilities are dropped as a setting.** What a subagent uses (browser, tools, channels) follows from its roles.
+- **A write** is allowed only when the brief names one of the coordinator's write permissions, the type's roles grant
+  that kind of action, and the row is within the permission's target and limits. Nothing waits for review.
+- **The catalog:** web-finder, site-reader, file-reader (research); site-editor, site-remover, messenger,
+  service-writer, records-keeper (act); calculator (compute).
 
 ## Components
 | Component | Responsibility |
