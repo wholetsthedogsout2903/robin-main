@@ -172,7 +172,7 @@ flowchart TB
   COORD -->|"answer, or a question"| P
   BK -->|"only the coordinator reads it"| COORD
   COORD -->|"brief: goal, done-when, given facts,<br/>its site's map, scope, budget"| SUBS
-  SUBS -->|"report: done or not,<br/>findings with evidence"| COORD
+  SUBS -->|"report: done, partial, stuck or not,<br/>findings with evidence, what's missing and why"| COORD
   SUBS <-->|"read, add findings"| SK
   COORD <-->|"confirm, supersede"| SK
   WP -->|"what may be written"| COORD
@@ -366,7 +366,7 @@ flowchart LR
       <tr><td>Sites</td><td>Every site in its read scope, and their maps; opens held sessions</td><td>At most one, named in its brief (a web-finder: public pages, read only)</td><td></td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
       <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, its site's map, scope, budget) and the session knowledge</td><td></td></tr>
-      <tr><td>Ends with</td><td>The answer, with sources, or a stop with why</td><td>A report: done, not done or blocked; findings with evidence; what's left</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
+      <tr><td>Ends with</td><td>The answer, with sources; partly met, with what's left for later and why; or a stop with why</td><td>A report: done, partial, stuck, not done or blocked; findings with evidence; what it didn't get and why; its dead end if it went in circles</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
     </tbody>
   </table></div>
   <div class="diagram"><pre class="mermaid">
@@ -413,11 +413,12 @@ flowchart TB
   STOPSUB["Stop subagents no longer needed;<br/>close held sessions no planned work needs"]:::code
   PLAN["Change the plan, confirm or supersede knowledge<br/>each change logged with its reason"]:::code
   ASK["Ask the requester<br/>only what no source holds or could show"]:::stop
-  FIN["Finish · the answer with sources,<br/>facts worth keeping to the knowledge inbox"]:::model
+  FIN["Finish · met, or partly met with what's left for later and why ·<br/>the answer with sources, facts worth keeping to the knowledge inbox"]:::model
   HALT["Stop: the objective can't be met,<br/>or the requester stops the run"]:::stop
 
   REQ --> START --> TURN --> MET
   MET -->|yes| FIN
+  MET -->|"part can't be done now:<br/>the rest is done"| FIN
   MET -->|no| OWN
   OWN -->|yes| PLAN
   OWN -->|"no: a subagent could research or act"| HOLD
@@ -443,7 +444,7 @@ flowchart TB
   CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; budget set; brief logged exactly as given"]:::code
   WORK["Works its one task<br/>on a site · through a service · by code"]
   SK[("Working session knowledge")]:::store
-  REP["Report · done / not done / blocked<br/>findings with evidence, what's left"]:::code
+  REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left"]:::code
   STOPPED["Stopped by the coordinator<br/>or the requester: findings so far kept"]:::stop
 
   BRIEF --> CHECK --> WORK --> REP
@@ -468,9 +469,13 @@ flowchart TB
   VER["Verifier · verifier.md<br/>editor, remover: does the page show the write?"]:::model
   LOST["Connection lost: a reader restarts once;<br/>an editor or remover stops and reports"]:::stop
   OUT["To the report"]:::code
+  CIRC(["Its last page changes all went back<br/>to pages it had seen? (code compares what they show)"]):::code
 
   TAB --> STEP --> ACT --> GUARD
-  GUARD -->|allowed| MAP --> STEP
+  GUARD -->|allowed| MAP --> CIRC
+  CIRC -->|no| STEP
+  CIRC -->|"yes: told once; if it keeps on,<br/>only finishing is allowed (stuck)"| OUT
+  STEP -->|"steps run out: the browser library<br/>allows only finishing"| OUT
   GUARD -->|refused| OUT
   STEP -->|"done: a reader"| OUT
   MAP -. "the route" .-> OUT
@@ -713,7 +718,7 @@ flowchart LR
   subgraph SA["Each subagent, under the turn that launched it"]
     BR["Brief, exactly as given<br/>text, facts handed over, scope, budget"]
     ST["Steps<br/>what the model saw and decided, the action,<br/>its result, the screenshot"]
-    RP["Report<br/>done / not done / blocked, findings, evidence"]
+    RP["Report<br/>done / partial / stuck / not done / blocked,<br/>findings, evidence, what's missing, dead end"]
     EN["How it ended<br/>tokens, time, stopped by whom"]
   end
   RUN --> CL
@@ -724,7 +729,7 @@ flowchart LR
     <tbody>
       <tr><td>Objective</td><td>The task, and the coordinator's test for done</td></tr>
       <tr><td>Coordinator timeline</td><td>Turn 1, 2, 3…: its decision and reason, each with the subagents it launched or stopped</td></tr>
-      <tr><td>Subagent cards</td><td>Kind, goal, status (running, done, not done, blocked, stopped); open one for its brief, steps and report</td></tr>
+      <tr><td>Subagent cards</td><td>Kind, goal, status (running, done, partial, stuck, not done, blocked, stopped); open one for its brief, steps and report</td></tr>
       <tr><td>Session knowledge</td><td>Each fact with its status, who added it and the evidence; the change log</td></tr>
       <tr><td>Plan</td><td>The current plan, and every earlier version</td></tr>
     </tbody>

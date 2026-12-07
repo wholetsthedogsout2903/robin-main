@@ -18,9 +18,10 @@ class CatalogError(Exception):
 class Budgets(BaseModel):
     max_turns: int = 25
     max_subagents: int = 40
-    browser_max_steps: int = 100
+    browser_max_steps: int = 40   # warned at three quarters; on the last step it may only finish, with what it found
     service_max_steps: int = 8
-    subagent_max_seconds: int = 420
+    subagent_max_seconds: int = 900  # a backstop: stopped by time, a subagent leaves only its last note
+    stuck_after: int = 10   # page changes, all back to pages it had been on, before a browser subagent is told to finish
     max_tokens: int = 0     # per run; 0: the agent's role limit
 
 

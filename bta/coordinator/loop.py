@@ -57,8 +57,9 @@ class Decision(BaseModel):
     close_sessions: list[SessionChange] = []
     launch: list[Brief] = []
     ask: list[str] = Field(default=[], description="Questions for the requester: only what no source holds")
-    finish: Literal["continue", "done", "cannot"] = "continue"
+    finish: Literal["continue", "done", "partial", "cannot"] = "continue"
     answer: str = Field(default="", description="When finishing: the answer for the requester, in plain words")
+    left_for_later: list[str] = Field(default=[], description="When finishing partial: each part not done, and why")
     sources: list[str] = Field(default=[], description="When finishing: where each point came from")
     keep: list[str] = Field(default=[], description="When finishing: confirmed facts worth keeping for later runs")
 
@@ -255,9 +256,9 @@ class Coordinator:
         return b.model_copy(update={"ref": f"{b.type}-{n}"})
 
     def _repeat_reasons(self, b: Brief) -> list[str]:
-        """A brief that repeats one that ended not done or blocked, unchanged, would most likely end the same way."""
+        """A brief that repeats one that ended short of its goal, unchanged, would most likely end the same way."""
         for s in store.subagents(self.run_id):
-            if s["status"] in ("not_done", "blocked") and s["brief"]:
+            if s["status"] in ("not_done", "blocked", "stuck", "partial") and s["brief"]:
                 try:
                     old = Brief(**s["brief"])
                 except ValueError:
@@ -266,6 +267,16 @@ class Coordinator:
                     return [f"it repeats {s['ref']}'s brief, which ended {s['status']}: change the approach (another "
                             f"start page, facts it lacked, a route from a report, another type) or finish"]
         return []
+
+    def _same_dead_end(self, b: Brief, where: list[str]) -> list[str]:
+        """Earlier subagents on the same site that went around the same pages: by now, most likely what the site
+        shows and no more."""
+        out = []
+        for s in store.subagents(self.run_id):
+            seen = ((s["report"] or {}).get("dead_end") or {}).get("where") or []
+            if s["ref"] != b.ref and (s["brief"] or {}).get("site_id") == b.site_id and set(seen) & set(where):
+                out.append(s["ref"])
+        return out
 
     async def _launch(self, d: Decision, turn: int) -> list[dict]:
         reports = []
@@ -317,6 +328,8 @@ class Coordinator:
                 self.ctx.emit(sub["seq"], "error_trace", scrub(traceback.format_exc())[-3000:])
             if b.ref != called:
                 rep["called"] = called
+            if rep.get("dead_end"):
+                rep["dead_end"]["same_as"] = self._same_dead_end(b, rep["dead_end"]["where"])
             store.end_subagent(sub["id"], rep["status"], rep, self.ctx.meter.used - tokens0)
             self.ctx.emit(sub["seq"], "report", f"{b.ref} ({b.type}) ended {rep['status']}")
             reports.append(rep)
@@ -403,8 +416,10 @@ class Coordinator:
                 except Exception as e:
                     self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
         met = d is not None and d.finish == "done"
+        partly = d is not None and d.finish == "partial"
         rep = {"engine": "coordinator", "objective": self.ctx.flags.get("objective"),
-               "done_test": self.ctx.flags.get("done_test"), "objective_met": met,
+               "done_test": self.ctx.flags.get("done_test"), "objective_met": met, "partly_met": partly,
+               "left_for_later": [scrub(x) for x in d.left_for_later] if d else [],
                "answer": scrub(d.answer) if d else "", "sources": [scrub(s) for s in d.sources] if d else [],
                "kept_for_later": kept, "turns": len(store.turns(self.run_id)),
                "subagents": [{"ref": s["ref"], "type": s["type"], "status": s["status"]}
@@ -413,13 +428,13 @@ class Coordinator:
                            "verified": bool(w["verified"])} for w in store.writes(self.run_id)],
                "tokens": self.ctx.meter.used}
         status = "completed" if stop is None else "stopped"
-        reason = stop.reason if stop else (None if met else "objective_not_met")
+        reason = stop.reason if stop else (None if met else "objective_partly_met" if partly else "objective_not_met")
         detail = scrub(stop.detail) if stop else (None if met else scrub(d.answer if d else ""))
         db.update("runs", {"id": self.run_id}, status=status, stop_reason=reason, stop_detail=detail,
                   resumable=int(bool(stop and stop.resumable)), ended_at=db.now(), tokens=self.ctx.meter.used,
                   flags=self.ctx.flags, report=rep)
         self.ctx.emit(None, "stopped" if stop else "finished",
-                      f"Run {'stopped (' + stop.reason + '): ' + stop.detail if stop else 'finished: ' + ('objective met' if met else 'objective not met')}")
+                      f"Run {'stopped (' + stop.reason + '): ' + stop.detail if stop else 'finished: ' + ('objective met' if met else 'objective partly met' if partly else 'objective not met')}")
         return rep
 
 

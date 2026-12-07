@@ -1028,3 +1028,32 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   its finish proposes site notes (a route that worked, a dead end) to the knowledge inbox; the scheduled filing run
   adds them to the map under a new write permission, "keep site notes". Open: whether the manager reviews site notes
   first. The built code still records pages into the map as subagents act; changing it is the next build step.
+- Partial results and dead ends (user, 2026-12-06: "getting to effectively the same spot and can't move forward
+  should be reported back to coordinator… The coordinator then decides: this is the best we can get"; "just because
+  it's stuck doesn't mean the subagent didn't learn anything valuable"). Two readers on one bill site spent 2.5M
+  tokens going between the same two tabs for a billing period the site doesn't show, and were cut off by time with
+  no findings, though they'd had the amount due since about step 12.
+  - Browser Use's own loop nudges were on but only ask the model whether it's still making progress (it always said
+    yes), count a re-rendered button as a new action, and never stop it. Its step budget does stop well: a warning at
+    three quarters, and on the last step only "done", with everything found. So steps are now a browser subagent's
+    budget (40, about 700k tokens at high thinking) and time a backstop (900s) that leaves only the last note.
+  - Stuck is decided by code from the trail: the last 10 page changes all showed pages already seen (by content, so
+    the next item of a list is new and the same page at a fresh session address isn't). It's told once to finish;
+    after 5 more, every action but finishing is refused, so Browser Use makes it finish with its report. Not a cap on
+    returning to a page: that stays prompt-only.
+  - A browser report has `missing` (each part of the goal not got, and why). Status is set by code: done (test met;
+    missing lists extras), partial (some findings, test not met), stuck, not_done, blocked. A finding in a partial or
+    stuck report keeps its page as evidence. A stuck report has `dead_end` (the pages, from the trail) and `same_as`
+    (earlier subagents in the run that went around the same pages on the same site).
+  - The subagent finishes once its test for done is met; the coordinator asks only for what the next step needs
+    (extras "if shown"), may try once more, and at the same dead end takes what it has. The coordinator can finish
+    "partial", listing `left_for_later`; the run page shows "Objective partly met" and the list.
+- Browser Use's own messages are kept in the run log: what it added to each step's prompt (loop nudges, budget
+  warnings, forced finish), with that step, and its warnings as events.
+- What the reader on the rerun did after it had the amount due (2026-12-07): it kept looking for an extra the goal
+  named, though its own test for done was met. Code doesn't judge whether a subagent's work is done (user: the test
+  for done "doesn't scale"; tasks like categorizing transactions are muddier and "shouldn't be handled in code"). Code
+  only measures whether it's still getting anywhere; the subagent reports what it got and didn't; the coordinator
+  decides whether that's enough. So the brief isn't split into needed and "if shown" fields by code, and the stuck
+  thresholds stay at 10 and 5 (user: it "saves only a few steps"; no more complications). Added only a prompt line:
+  report back once you stop getting further, since the coordinator can always send someone again.

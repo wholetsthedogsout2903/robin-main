@@ -18,7 +18,7 @@
 
 <h2>Report</h2>
 {% if run.report and run.report.engine == 'coordinator' %}{% set r = run.report %}
-<p><b>{{ 'Objective met' if r.objective_met else 'Objective not met' }}</b>{% if run.stop_reason %} · {{ run.stop_reason }}: {{ run.stop_detail }}{% endif %}</p>
+<p><b>{{ 'Objective met' if r.objective_met else 'Objective partly met' if r.partly_met else 'Objective not met' }}</b>{% if run.stop_reason %} · {{ run.stop_reason }}: {{ run.stop_detail }}{% endif %}</p>
 {% if r.answer %}<h3>Answer</h3><p style="white-space:pre-wrap">{{ r.answer }}</p>{% endif %}
 <table>
 <tr><th>Objective</th><td>{{ r.objective }}</td></tr>
@@ -26,6 +26,7 @@
 <tr><th>Sources</th><td>{% for s in r.sources %}{{ s }}<br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Subagents</th><td>{% for s in r.subagents %}{{ s.ref }} · {{ s.type }} · {{ s.status }}<br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Writes</th><td>{% for w in r.writes %}{{ w.permission }}: {{ w.description }} — {% if w.verified %}<span class="ok">verified</span>{% else %}<span class="error">NOT verified</span>{% endif %}<br>{% else %}none{% endfor %}</td></tr>
+{% if r.left_for_later %}<tr><th>Left for later</th><td>{% for x in r.left_for_later %}{{ x }}<br>{% endfor %}</td></tr>{% endif %}
 <tr><th>Kept for later runs</th><td>{% for k in r.kept_for_later %}{{ k }}<br>{% else %}nothing{% endfor %}</td></tr>
 <tr><th>Cost</th><td>{{ r.turns }} turns, {{ r.tokens }} tokens</td></tr>
 </table>

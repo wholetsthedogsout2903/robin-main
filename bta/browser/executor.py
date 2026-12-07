@@ -35,13 +35,28 @@ _PY_TYPES = {"string": str, "number": float, "boolean": bool}
 REFUSALS_BEFORE_STOP = 3  # GA-3.5b: a read-only step is told no this many times before it stops
 
 
+STUCK_GRACE = 5  # page changes, all back to pages it had been on, between the warning and refusing all but finishing
+STUCK_WARN = ("Note from the system: your recent page changes all went back to pages you'd already been on. If "
+              "nothing new is left to try, finish now: your findings so far, what's missing and why, and where "
+              "you're stuck.")
+STUCK_STOP = ("Refused: you've kept going around the same pages, so only finishing is allowed now. Nothing was done. "
+              "Finish now with your findings so far, what's missing and why, and where you're stuck.")
+
+
 class Guard:
     """Per-subtask guardrail state. `stop` holds the first stop condition hit; the agent is then halted."""
 
     def __init__(self, ctx: RunContext, idx: int, site: SiteProfile, forbidden: set[str],
                  irreversible_expected: list[str], success_criteria: str, read_only: bool = False,
-                 enforce: bool = True):
+                 enforce: bool = True, stuck_after: int = 0):
         self.ctx, self.idx, self.site = ctx, idx, site
+        # stuck_after > 0: after that many page changes that all went back to pages it had been on, the agent is told
+        # once; if it keeps going around them, every action but finishing is refused, so it finishes with a report.
+        self.stuck_after = stuck_after
+        self.warned_at: int | None = None
+        self.stuck = False
+        self.output: dict | None = None  # what the agent finished with, and whether it said it succeeded
+        self.succeeded = True
         # enforce=False: no guardrails. Every action runs; its kind is still classified and logged, a change is still
         # verified and recorded, and the browser still stays on the step's site. Only the stop button and budgets stop it.
         self.enforce = enforce
@@ -67,6 +82,30 @@ class Guard:
             except StopRun as e:
                 self.stop = e
         return self.stop is not None
+
+    def circling(self) -> str:
+        """"warn" the first time the agent is going around the same pages, "stop" once it has kept on after that,
+        else "". Reaching a page it hadn't been on clears the warning."""
+        if self.stuck:
+            return "stop"
+        moves = self.trail.moves
+        if self.warned_at is not None:
+            since = moves[self.warned_at:]
+            if not all(been for _, been in since):
+                self.warned_at = None
+            elif len(since) >= STUCK_GRACE:
+                self.stuck = True
+                self.ctx.emit(self.idx, "stuck", "Kept going around the same pages after the warning: only finishing is "
+                                                 "allowed now. Pages: " + ", ".join(self.trail.circled(self.stuck_after)))
+                return "stop"
+            return ""
+        if self.trail.circling(self.stuck_after):
+            self.warned_at = len(moves)
+            self.ctx.emit(self.idx, "stuck", f"Going around the same pages ({self.stuck_after} page changes, nothing "
+                                             f"new): told once to finish. Pages: "
+                          + ", ".join(self.trail.circled(self.stuck_after)))
+            return "warn"
+        return ""
 
     def halt(self, e: StopRun) -> ActionResult:
         self.stop = self.stop or e
@@ -170,7 +209,10 @@ async def _on_page(g: "Guard", url: str) -> None:
     hadn't been on, the label of the action that led there, even when the page finished loading after that action or
     opened in a new tab."""
     try:
-        changed, via = g.trail.arrive(url)
+        text = ""
+        if getattr(g, "stuck_after", 0) and site_map.path_of(url) != g.trail.at:  # tells a return from a new page
+            text = (await g.ctx.runtime.page_text()).get("text") or ""
+        changed, via = g.trail.arrive(url, text)
         if changed:
             menu = json.loads(await g.ctx.runtime.eval(site_map.NAV_LINKS_JS) or "[]")
             site_map.record_page(g.ctx.agent.customer_id, g.site.id, g.ctx.run_id, url, reached_by=via, menu=menu)
@@ -267,6 +309,18 @@ class GuardedTools(Tools):
                                                                              params.question))
 
     async def act(self, action, browser_session, *args, **kwargs) -> ActionResult:
+        g = self.guard
+        name = next((k for k, v in action.model_dump(exclude_unset=True).items() if v is not None), "")
+        circling = g.circling() if getattr(g, "stuck_after", 0) and name and name != "done" else ""
+        if circling == "stop":
+            return ActionResult(error=STUCK_STOP)
+        result = await self._act(action, browser_session, *args, **kwargs)
+        if circling == "warn" and not result.error:
+            result.extracted_content = f"{result.extracted_content}\n{STUCK_WARN}" if result.extracted_content \
+                else STUCK_WARN
+        return result
+
+    async def _act(self, action, browser_session, *args, **kwargs) -> ActionResult:
         g = self.guard
         items = [(k, v) for k, v in action.model_dump(exclude_unset=True).items() if v is not None]
         if not items:
@@ -526,9 +580,14 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
             raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
         raise StopRun("budget_steps", f"subtask didn't finish within {max_steps} steps")
     final = history.final_result() or ""
-    if not history.is_successful():
+    try:
+        out = history.structured_output if out_model is not None else None
+    except ValueError:  # it finished with text that isn't the output's shape
+        out = None
+    # What it finished with, kept even when it says it didn't succeed: a partial result is still a result.
+    guard.output = out.model_dump() if out is not None else None
+    guard.succeeded = bool(history.is_successful())
+    if not guard.succeeded:
         raise StopRun("executor_could_not_complete", final[:500])
-    rows = []
-    if out_model is not None and history.structured_output is not None:
-        rows = [r.model_dump() for r in history.structured_output.rows]
+    rows = [r.model_dump() for r in out.rows] if out is not None else []
     return rows, final

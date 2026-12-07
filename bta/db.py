@@ -214,7 +214,8 @@ def _decode(row: sqlite3.Row | None) -> dict | None:
         return None
     d = dict(row)
     for k in JSON_COLS & d.keys():
-        if d[k] is not None:
+        # Only text holds JSON: a column of another table with the same name may be a plain number
+        if isinstance(d[k], (str, bytes)):
             d[k] = json.loads(d[k])
     return d
 

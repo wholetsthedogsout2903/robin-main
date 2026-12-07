@@ -1,6 +1,7 @@
 """The coordinator and its subagents: the type catalog, the checks on a brief, the working session knowledge, the
 calculator, and the coordinator's loop with everything it was shown and decided kept. Values are opaque."""
 
+import inspect
 import asyncio
 
 import pytest
@@ -197,7 +198,7 @@ def test_CO_5_3_the_run_page_links_the_coordinator_log_which_shows_turns_and_sub
 def test_CO_guardrails_are_off_for_coordinated_runs_and_on_for_every_other_step():
     from bta.browser.executor import Guard
     assert catalog.load().guardrails is False
-    assert Guard.__init__.__defaults__[-1] is True  # other engines keep the guard unless told otherwise
+    assert inspect.signature(Guard).parameters["enforce"].default is True  # other engines keep the guard
 
 
 def test_CO_a_subagent_out_of_time_or_steps_is_not_done_not_blocked():
@@ -286,3 +287,86 @@ def test_CO_a_subagent_that_cant_sign_in_ends_blocked_and_the_run_goes_on(fake, 
     sub = store.subagents(run_id)[0]
     assert sub["status"] == "blocked" and sub["report"]["notes"] == "the site is closed for now"
     assert len(store.turns(run_id)) == 2 and rep["answer"] == "later"  # the coordinator got its next turn
+
+
+def test_CO_a_subagent_going_around_the_same_pages_is_told_once_then_may_only_finish():
+    from types import SimpleNamespace
+    from bta.browser.executor import STUCK_GRACE, Guard
+    from bta.browser.trail import Trail
+    u = "https://s.example.test/"
+    t = Trail()
+    for p in ["list", "item/1", "list", "item/2", "list", "item/3", "list", "item/4", "list"]:  # through a list
+        t.arrive(u + p, "the list" if p == "list" else f"item {p}")
+    assert not t.circling(4)
+    t = Trail()
+    for code in "12345":  # the same page each time, at a fresh address
+        t.arrive(u + "pay?session=" + code, "pay v1")
+        t.arrive(u + "bill", "bill v1")
+    assert t.circling(4)
+    events = []
+    g = Guard(SimpleNamespace(emit=lambda i, kind, d: events.append(kind)), 0, SimpleNamespace(id="s"), set(), [], "",
+              stuck_after=4)
+    for p in ["a", "b", "a", "b", "a"]:
+        g.trail.arrive(u + p)
+    assert g.circling() == ""                         # three returns
+    g.trail.arrive(u + "b")
+    assert g.circling() == "warn" and g.trail.circled(4) == ["s.example.test/a", "s.example.test/b"]
+    assert g.circling() == ""                         # told once
+    g.trail.arrive(u + "c")                           # a page it hadn't been on: getting somewhere again
+    assert g.circling() == "" and g.warned_at is None
+    for p in ["a", "c", "a", "c"]:
+        g.trail.arrive(u + p)
+    assert g.circling() == "warn"
+    for p in ["a", "c", "a", "c", "a"][:STUCK_GRACE]:
+        g.trail.arrive(u + p)
+    assert g.circling() == "stop" and g.stuck and g.circling() == "stop"
+    assert events.count("stuck") == 3
+
+
+def test_CO_a_subagent_that_ends_short_reports_what_it_found_whats_missing_and_the_same_dead_end(fake, monkeypatch):
+    from types import SimpleNamespace
+    from bta.browser import executor
+    from bta.engine.run_context import StopRun
+    db.init()
+    cat, role, profiles = _setup()
+    site = next(s for s in role.allowed_sites if s in profiles and not profiles[s].login_config)
+    u = "https://s.example.test/"
+
+    async def nothing(*a, **k):
+        return None
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing)
+
+    async def short(ctx, guard, task, out_model, **kw):
+        for p in ["bill", "record", "bill", "record", "bill"]:
+            guard.trail.arrive(u + p)
+        guard.stuck = True
+        guard.output = {"rows": [{"fact": "Total due: v1", "evidence": f"Bill {u}bill"}],
+                        "missing": [{"what": "the period", "why": "not shown; the record charges a fee"}]}
+        guard.succeeded = False
+        raise StopRun("executor_could_not_complete", "{}")
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(executor, "run_agent", short)
+    first = Brief(ref="site-reader-1", type="site-reader", goal="Find the bill", done_when="d", site_id=site)
+    second = first.model_copy(update={"ref": "site-reader-2", "goal": "Find the bill's period",
+                                      "given_facts": ["Total due: v1"]})
+    fake.responses["Decision"] = [_decision(launch=[first]), _decision(launch=[second]),
+                                  _decision(finish="partial", answer="did what could be done",
+                                            left_for_later=["the period: not shown"])]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    a, b = (s["report"] for s in store.subagents(run_id))
+    assert a["status"] == "stuck" and a["findings"][0]["fact"] == "Total due: v1" and a["final"] == ""
+    assert a["missing"] == [{"what": "the period", "why": "not shown; the record charges a fee"}]
+    assert a["dead_end"] == {"where": ["s.example.test/record", "s.example.test/bill"], "same_as": []}
+    assert b["dead_end"]["same_as"] == ["site-reader-1"]
+    assert rep["partly_met"] and not rep["objective_met"] and rep["left_for_later"] == ["the period: not shown"]
+    assert db.get_run(run_id)["stop_reason"] == "objective_partly_met"
+
+
+def test_CO_6_a_held_session_opened_in_a_run_can_be_read_back():
+    db.init()
+    store.open_session("r-held", _site(), "", 1, "several items on one site")
+    [h] = store.open_sessions("r-held")
+    assert h["checks"] == 0 and h["used_by"] == [] and store.held("r-held", _site())["id"] == h["id"]

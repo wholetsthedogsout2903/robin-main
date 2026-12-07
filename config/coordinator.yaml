@@ -18,9 +18,15 @@ coordinator:
   budgets:
     max_turns: 25            # coordinator turns per run
     max_subagents: 40        # subagents per run
-    browser_max_steps: 100   # steps of one browser subagent
+    # Steps of one browser subagent: its budget. At three quarters it's warned to finish with what it has; on the
+    # last step it may only finish, and reports what it found. 40 steps is about 700k tokens at high thinking.
+    browser_max_steps: 40
     service_max_steps: 8     # operations of one service subagent
-    subagent_max_seconds: 420
+    # A backstop only: stopped by time, a subagent is cut off and leaves just its last note, so steps end it first.
+    subagent_max_seconds: 900
+    # A browser subagent whose last 10 page changes all went back to pages it had been on is told once to finish;
+    # after 5 more such changes every action but finishing is refused, so it finishes with its report.
+    stuck_after: 10
     max_tokens: 3000000      # per run, in place of the agent's role limit (1M stopped a run mid-read)
 
   # What may be written. Anything not listed is never written; reading is the default. Each act subagent writes under

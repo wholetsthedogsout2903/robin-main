@@ -37,8 +37,14 @@ class Finding(BaseModel):
     evidence: str = Field(default="", description="Where: the page title and address, or the file and where in it")
 
 
+class Missing(BaseModel):
+    what: str = Field(description="A part of the goal you didn't get")
+    why: str = Field(description="Why, as the site showed it: not shown, behind a sign-in or a fee, an error, down")
+
+
 class BrowserOutput(BaseModel):
     rows: list[Finding]
+    missing: list[Missing] = Field(default=[], description="Each part of the goal you didn't get, and why")
 
 
 class ServiceStep(BaseModel):
@@ -148,7 +154,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
             session_knowledge=store.facts_text(ctx.run_id, limit=5000))
         store.set_brief_text(sub["id"], task)
         guard = Guard(ctx, sub["seq"], site, forbidden, expected, b.done_when, read_only=t.kind == "research",
-                      enforce=cat.guardrails)
+                      enforce=cat.guardrails, stuck_after=cat.budgets.stuck_after)
         attempts = 1 if t.kind == "act" else 2  # a reader restarts once after losing the browser; a writer never
         for attempt in range(attempts):
             try:
@@ -162,6 +168,9 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
                     raise
                 rows, final = [], f"{e.reason}: {e.detail}"
                 status = stop_status(e.reason)
+                if e.reason == "executor_could_not_complete" and guard.output:  # it finished, short of the goal
+                    rows = guard.output.get("rows") or []
+                    status = "partial" if rows else "not_done"
                 if hold and e.reason == "forbidden_action" and "irreversible" in e.detail:
                     status, final = "held", f"Stopped at the final submit, as writes are held for this run: {e.detail}"
                 break
@@ -186,8 +195,17 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     # read), and on each, the actions that led on. A later subagent on the same site can be handed it.
     route = guard.trail.route([f.get("evidence", "") for f in findings]) if guard else ""
     extra = {}
-    if status == "done":
-        final = ""  # its findings already say it
+    if guard and guard.stuck and status in ("partial", "not_done"):  # met its test anyway: done
+        status = "stuck"
+    if guard and guard.output and guard.output.get("missing"):
+        extra["missing"] = [{k: scrub(str(m.get(k, "")))[:200] for k in ("what", "why")}
+                            for m in guard.output["missing"]][:10]
+    if guard and (guard.stuck or guard.warned_at is not None):
+        # Where it went around in circles, from its own page changes: a later subagent ending on the same pages is
+        # at the same dead end.
+        extra["dead_end"] = {"where": guard.trail.circled(cat.budgets.stuck_after)}
+    if status == "done" or (guard and guard.output is not None):
+        final = ""  # it finished with its own report: its findings and what's missing say it
     elif guard and guard.last_note:
         # Stopped before finishing: its own running note from its last step, unchecked, so the coordinator knows
         # what it had seen and what it still lacked.
