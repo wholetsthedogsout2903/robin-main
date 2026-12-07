@@ -37,12 +37,17 @@ def _action(action) -> dict:
     return _clean({name: params for name, params in dump.items() if params is not None})
 
 
-def record(item, tokens: int | None = None, screenshot_ref: str | None = None, plan=None) -> dict:
-    """One step: the agent's reasoning, its actions and their results, the page, time and tokens."""
+def record(item, tokens: int | None = None, screenshot_ref: str | None = None, plan=None,
+           told: list[str] | None = None) -> dict:
+    """One step: the agent's reasoning, its actions and their results, the page, time and tokens. `told` is what the
+    browser library added to the step's prompt on its own (a nudge about repeating itself, a warning that steps are
+    running out, an order to finish), as the model saw it."""
     out = getattr(item, "model_output", None)
     meta = getattr(item, "metadata", None)
     state = getattr(item, "state", None)
     data = {}
+    if told:
+        data["told"] = [_text(t) for t in told]
     if out is not None:
         for key in ("thinking", "evaluation_previous_goal", "memory", "next_goal"):
             if getattr(out, key, None):

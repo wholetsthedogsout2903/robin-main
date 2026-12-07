@@ -73,7 +73,8 @@
 <details><summary>Browser steps ({{ ss|length }}; {{ ss|sum(attribute='tokens', start=0) if ss[0].tokens is not none else '?' }} tokens; {{ '%.0f'|format(ss|selectattr('seconds')|sum(attribute='seconds', start=0)) }}s)</summary>
 <table>{% for st in ss %}{% set d = st.data %}<tr><td class="muted">{{ st.step or loop.index }}<br>{{ st.seconds or '' }}s<br>{{ st.tokens or '' }} tok</td>
 <td style="white-space:pre-wrap"><span class="muted">{{ st.title or '' }} {{ st.url or '' }}</span>
-{% if d.thinking %}<b>Thinking:</b> {{ d.thinking }}
+{% for t in d.told or [] %}<b>Told by the browser library:</b> {{ t }}
+{% endfor %}{% if d.thinking %}<b>Thinking:</b> {{ d.thinking }}
 {% endif %}{% if d.evaluation_previous_goal %}<b>Last step:</b> {{ d.evaluation_previous_goal }}
 {% endif %}{% if d.memory %}<b>Memory:</b> {{ d.memory }}
 {% endif %}{% if d.next_goal %}<b>Next:</b> {{ d.next_goal }}

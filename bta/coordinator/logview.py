@@ -41,6 +41,7 @@ def collect(run_id: str) -> dict:
 def _step_text(st: dict) -> str:
     d = st["data"] or {}
     out = [f"step {st['step']} · {st['seconds'] or '?'}s · {st['tokens'] or '?'} tokens · {st['title'] or ''} {st['url'] or ''}"]
+    out += [f"  Told by the browser library: {t}" for t in d.get("told") or []]
     for k, label in (("thinking", "Thinking"), ("evaluation_previous_goal", "Last step"), ("memory", "Memory"),
                      ("next_goal", "Next")):
         if d.get(k):

@@ -2,6 +2,7 @@
 step ends, scrubbed of secrets, and removed with the run's other logs (NF-2)."""
 
 import asyncio
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -53,16 +54,22 @@ def test_UO_1_2b_long_text_is_cut_and_a_step_with_no_model_output_still_keeps_it
 class FakeAgent:
     """Stands in for Browser Use: calls the step hooks and grows its history the way the real loop does."""
     script: list = []
+    told: dict = {}
 
     def __init__(self, **kw):
         self.history = SimpleNamespace(history=[])
         self.state = SimpleNamespace(plan=None)
         self.meter = None
+        self._message_manager = SimpleNamespace(state=SimpleNamespace(history=SimpleNamespace(context_messages=[])))
 
     async def run(self, max_steps, on_step_start, on_step_end):
         for n, then in enumerate(self.script, start=1):
             await on_step_start(self)
             FakeAgent.ctx.meter.used += 100
+            told = FakeAgent.told.get(n, [])  # the library adds these to the step's prompt, cleared each step
+            self._message_manager.state.history.context_messages = [SimpleNamespace(text=t) for t in told]
+            if told:
+                logging.getLogger("browser_use.Agent").warning("repeated an action %d times", n)
             self.history.history.append(history_item(n))
             if then == "stop":
                 raise StopRun("user_stop", "stopped mid-step")
@@ -110,6 +117,23 @@ def test_UO_1_2b_a_run_that_stops_mid_step_keeps_every_step_including_the_last(f
     with pytest.raises(StopRun):
         asyncio.run(executor.run_agent(ctx, guard, "read the list", None))
     assert [s["step"] for s in db.agent_steps(ctx.run_id)] == [1, 2]
+
+
+def test_UO_1_2b_what_the_browser_library_tells_the_model_is_kept_with_its_step_and_its_warnings_as_events(
+        fake_browser_use):
+    ctx, guard = fake_browser_use
+    FakeAgent.script, FakeAgent.told = ["ok", "ok"], {2: ["Heads up: you have repeated a similar action 5 times"]}
+    try:
+        asyncio.run(executor.run_agent(ctx, guard, "read the list", None))
+    finally:
+        FakeAgent.told = {}
+    kept = db.agent_steps(ctx.run_id)
+    assert "told" not in kept[0]["data"]
+    assert kept[1]["data"]["told"] == ["Heads up: you have repeated a similar action 5 times"]
+    warned = [e for e in db.events(ctx.run_id) if e["type"] == "browser_library"]
+    assert [(e["subtask_index"], e["detail"]) for e in warned] == [(0, "warning: repeated an action 2 times")]
+    logging.getLogger("browser_use.Agent").warning("from no agent of this run")  # outside a step: not kept
+    assert len([e for e in db.events(ctx.run_id) if e["type"] == "browser_library"]) == 1
 
 
 def test_UO_1_2b_NF_2_steps_are_removed_with_the_runs_other_logs(make_ctx):

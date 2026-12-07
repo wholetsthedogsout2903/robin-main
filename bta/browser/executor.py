@@ -2,7 +2,9 @@
 context (TE-3.1). Every action passes through GuardedTools.act, which enforces the guardrails in doc 05."""
 
 import asyncio
+import contextvars
 import json
+import logging
 import re
 import tempfile
 
@@ -396,6 +398,38 @@ def safe_field_name(name: str) -> str:
     return re.sub(r"\W+", "_", name.strip().lower()).strip("_") or "value"
 
 
+def _told(agent) -> list[str]:
+    """What the browser library added to this step's prompt on its own, kept until the next step starts: nudges when
+    the agent repeats itself or stops making progress, a warning that steps are running out, an order to finish."""
+    try:
+        return [m.text for m in agent._message_manager.state.history.context_messages]
+    except AttributeError:
+        return []
+
+
+# The browser agent running in this task, so the library's warnings land in that agent's run log and no other.
+_listener: contextvars.ContextVar[dict | None] = contextvars.ContextVar("browser_listener", default=None)
+LIBRARY_WARNINGS = 200  # per agent, so a flood of warnings can't fill the log
+
+
+class _LibraryWarnings(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        to = _listener.get()
+        if to is None or to["count"] >= LIBRARY_WARNINGS:
+            return
+        to["count"] += 1
+        try:
+            to["ctx"].emit(to["idx"], "browser_library", f"{record.levelname.lower()}: {record.getMessage()}")
+        except Exception:  # keeping the log must never stop the run
+            pass
+
+
+def _listen_to_library() -> None:
+    log = logging.getLogger("browser_use")
+    if not any(isinstance(h, _LibraryWarnings) for h in log.handlers):
+        log.addHandler(_LibraryWarnings(logging.WARNING))
+
+
 async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[BaseModel] | None,
                     max_seconds: int | None = None, max_steps: int | None = None, thinking: str | None = None):
     """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text).
@@ -418,17 +452,19 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         if stop:
             guard.stop = guard.stop or stop
         shot = await ctx.snapshot(guard.idx, "Live view")
-        keep_step(agent, shot)
+        keep_step(agent, shot, _told(agent))
 
-    def keep_step(agent, shot: str | None) -> None:
-        """UO-1.2b: the step's reasoning, actions, results, page, time and tokens, saved as it ends."""
+    def keep_step(agent, shot: str | None, told: list[str] | None = None) -> None:
+        """UO-1.2b: the step's reasoning, actions, results, page, time and tokens, saved as it ends, with what the
+        library told the model on that step."""
         try:
             items = agent.history.history
             if len(items) <= kept["steps"]:
                 return
-            for item in items[kept["steps"]:]:
+            new = items[kept["steps"]:]
+            for i, item in enumerate(new):
                 step = steps.record(item, tokens=ctx.meter.used - kept["tokens"], screenshot_ref=shot,
-                                    plan=getattr(agent.state, "plan", None))
+                                    plan=getattr(agent.state, "plan", None), told=told if i == len(new) - 1 else None)
                 db.add_agent_step(ctx.run_id, guard.idx, step)
                 guard.last_note = step["data"].get("memory") or guard.last_note
             kept["steps"] = len(items)
@@ -461,6 +497,8 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         generate_gif=False,
         enable_signal_handler=False,
     )
+    _listen_to_library()
+    listening = _listener.set({"ctx": ctx, "idx": guard.idx, "count": 0})
     try:
         history = await asyncio.wait_for(  # TE-3.5: time budget
             agent.run(max_steps=max_steps, on_step_start=on_step_start, on_step_end=on_step_end),
@@ -471,6 +509,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
     except llm.BudgetExceeded:
         raise StopRun("budget_tokens", f"token ceiling of {ctx.meter.ceiling} reached")
     finally:
+        _listener.reset(listening)
         ctx.save_flags()
         keep_step(agent, None)  # a step that ended in a stop or timeout, before the hook ran
         if notes:
