@@ -269,6 +269,15 @@ class Consult(BaseModel):
 KNOWLEDGE_ACTIONS = {"recall", "look_up", "remember", "consult"}
 
 
+def _downloaded(g: Guard, name: str) -> bool:
+    """Whether a file the agent asks to read is one the site downloaded rather than its own notes: reading a whole
+    export through the page model sees only part of it, and costs the most."""
+    if "/" in name or "\\" in name:
+        return True
+    folder = getattr(g.ctx.runtime, "downloads_dir", None)
+    return bool(folder) and any(p.name == name for p in folder.iterdir())
+
+
 class GuardedTools(Tools):
     def __init__(self, guard: Guard, **kwargs):
         notes = NOTE_ACTIONS if guard.read_only else []
@@ -331,6 +340,10 @@ class GuardedTools(Tools):
         if name in KNOWLEDGE_ACTIONS:  # BK-9: records and the inbox, not the browser; code checks both
             return await super().act(action, browser_session, *args, **kwargs)
         if name in NOTE_ACTIONS and g.read_only:  # GA-3.5a: scratch notes, not the browser
+            if name == "read_file" and _downloaded(g, str(params.get("file_name") or "")):
+                return ActionResult(error="A file the site downloaded isn't read here: it's saved to the file store, "
+                                          "where it's worked on whole, in code. Say in a finding what you downloaded, "
+                                          "with which filters, and finish.")
             result = await super().act(action, browser_session, *args, **kwargs)
             g.ctx.emit(g.idx, "action", scrub(_describe(name, params, "")))
             return result

@@ -537,3 +537,31 @@ def test_CO_2_15_a_learners_lessons_are_kept_for_later_runs_whatever_the_coordin
     assert kept == ["lesson from L: x goes with y in 9 of 10 rows"]
     notes = inbox.run_notes(run_id)
     assert [n["fact"] for n in notes] == kept and "learned by L" in notes[0]["evidence"]
+
+
+def test_CO_2_15_a_fact_that_restates_a_learners_lesson_isnt_kept_twice_and_lessons_go_first(fake):
+    from bta.knowledge import inbox
+    lesson = "Rows from payee alpha are always labeled K-a and belong to place P-1 (9 of 9 rows)"
+    assert loop.restates("Payee alpha rows are labeled K-a and belong to place P-1", [lesson])
+    assert not loop.restates("Payee alpha rows are labeled K-a, and the manager signs off on each month", [lesson])
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    sub = store.new_subagent(run_id, 1, "L", "learner", "research", {}, [])
+    store.end_subagent(sub["id"], "done", {"ref": "L", "status": "done", "findings": [
+        {"fact": lesson, "evidence": "f.csv, columns payee and kind"}]}, 0)
+    co = loop.Coordinator(run_id)
+    rep = co._finish(_decision(finish="done", answer="a", keep=[
+        "Payee alpha rows are labeled K-a and belong to place P-1", "Exports of f are found under its reports page"]),
+        None)
+    assert rep["kept_for_later"] == [lesson, "Exports of f are found under its reports page"]
+    assert [n["fact"] for n in inbox.run_notes(run_id)] == rep["kept_for_later"]
+
+
+def test_CO_a_browser_subagent_never_reads_a_downloaded_file_only_its_own_notes(tmp_path):
+    from types import SimpleNamespace
+
+    from bta.browser.executor import _downloaded
+    (tmp_path / "export.csv").write_text("a,b\n")
+    g = SimpleNamespace(ctx=SimpleNamespace(runtime=SimpleNamespace(downloads_dir=tmp_path)))
+    assert _downloaded(g, "export.csv") and _downloaded(g, str(tmp_path / "export.csv"))
+    assert not _downloaded(g, "todo.md")

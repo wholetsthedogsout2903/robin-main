@@ -425,7 +425,7 @@ class Coordinator:
     def _keep_lessons(self, already: list[str]) -> list[str]:
         """What subagents of a learning type found, kept for later runs whatever the coordinator keeps: learning that
         ends with the run isn't learning."""
-        kept = []
+        kept: list[str] = []
         for s in store.subagents(self.run_id):
             t = self.cat.types.get(s["type"])
             report = s["report"] if isinstance(s["report"], dict) else {}
@@ -447,10 +447,10 @@ class Coordinator:
     def _finish(self, d: Decision | None, stop: StopRun | None) -> dict:
         for h in store.open_sessions(self.run_id):
             store.close_session(h["id"], "the run ended")
-        kept = []
+        kept = self._keep_lessons([])  # first, so the run's limit on notes goes to lessons
         if d is not None:
             for fact in d.keep:
-                if find_secrets(fact):
+                if find_secrets(fact) or restates(fact, kept):
                     continue
                 try:
                     inbox.push(self.ctx.agent.customer_id, self.ctx.agent.id, self.run_id, None, "business", fact,
@@ -458,7 +458,6 @@ class Coordinator:
                     kept.append(fact)
                 except Exception as e:
                     self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
-        kept += self._keep_lessons(kept)
         met = d is not None and d.finish == "done"
         partly = d is not None and d.finish == "partial"
         rep = {"engine": "coordinator", "objective": self.ctx.flags.get("objective"),
@@ -480,6 +479,17 @@ class Coordinator:
         self.ctx.emit(None, "stopped" if stop else "finished",
                       f"Run {'stopped (' + stop.reason + '): ' + stop.detail if stop else 'finished: ' + ('objective met' if met else 'objective partly met' if partly else 'objective not met')}")
         return rep
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9%]+", text.lower()) if len(w) > 2}
+
+
+def restates(fact: str, lessons: list[str], share: float = 0.8) -> bool:
+    """Whether a fact the coordinator keeps only says again what a learner's lesson already says: nearly all its words
+    are in one lesson. A fact that adds something keeps its own note."""
+    words = _words(fact)
+    return bool(words) and any(len(words & _words(x)) >= share * len(words) for x in lessons)
 
 
 def submit(prompt: str, user_id: str, hold_writes: bool = False) -> str:

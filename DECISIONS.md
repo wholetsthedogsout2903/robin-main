@@ -1110,4 +1110,8 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   (CO-2.15). It reads only, sees the industry's glossary, has a larger operations limit (16), and code sends its
   findings to the knowledge inbox when the run ends, so learning doesn't depend on the coordinator choosing to keep.
 - The user stated as industry knowledge that nearly everything relates back to a property (pack v23, glossary).
-
+- After run 82c019ca0d97 (the learner learned property from tenant names, but from part of the export): a browser
+  subagent never reads a downloaded file (code refuses Browser Use's read_file on downloads; its own notes still
+  work), so a learner on a site exports and hands the file back for a learner on the file. Lessons are kept once:
+  the learner's go to the inbox first, and the coordinator's keep drops a fact whose words are nearly all in one
+  lesson (80%), since 13 of 30 notes were rewordings that filled the run's limit.
