@@ -48,7 +48,8 @@ it turn by turn.
   site-editor with the same row.
 - **Turn 7.** Verified. The objective is met: the coordinator closes the held session and finishes with the three
   bills and their sources. The BS&A account goes to the knowledge inbox; the next filing run adds it to the records
-  under "keep records", so next month's run settles it in turn 1.
+  under "keep records", so next month's run settles it in turn 1. The route the BS&A site-reader took to the bill PDF and the page that
+  was a dead end go to the inbox as site notes; the filing run adds them to the BS&A site map under "keep site notes".
 
 Subagents never talk to each other or to the requester. The coordinator reaches a subagent only through its brief and a
 stop; a subagent answers only through its report. The session knowledge is what they share.
@@ -72,11 +73,12 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-2.2 | Kinds: **research** (read only: a site, a web search, a file, a sheet, a service read), **act** (one write on one item, under one of the coordinator's write permissions, CO-4), **compute** (a stored formula or expression, run by code, TE-2.7). Each kind needs a role that grants it (GA-1.13) | Proposed |
 | CO-2.3 | Its scope is a subset of the coordinator's read scope that the coordinator picks: the sites, services and login it may use. Code refuses a brief that reaches outside it | Proposed |
 | CO-2.4 | It never reads the business's knowledge, never launches another subagent, and never asks the requester. What it needs and doesn't have, it reports | Proposed |
-| CO-2.5 | It ends with a **report**: done, not done, or blocked; each finding with its evidence (the page, URL, file or screenshot); what's left; and what it would do next. Its findings go into the session knowledge | Proposed |
+| CO-2.5 | It ends with a **report**: done, not done, or blocked; each finding with its evidence (the page, URL, file or screenshot); what's left; and what it would do next. A browser subagent's report also has its route, kept by code from its actions. Its findings go into the session knowledge | Proposed |
 | CO-2.6 | The coordinator can stop a subagent at any time. What it found before it stopped is kept, marked as from a stopped subagent | Proposed |
 | CO-2.7 | **One site per subagent.** A site-reader, site-editor or site-remover works on exactly one site, named in its brief; code refuses a brief naming two. It starts on that site and may follow the site to any domain it leads to (a payment provider, a document host): a site's hand-offs change too often to list. Sign-in details are typed only on the site's own domains. Work across sites is one subagent per site, joined by the coordinator in the session knowledge | Proposed |
 | CO-2.8 | **The web-finder is the exception:** it may open any public page, to find where something is, but it never signs in, never fills anything but a search box, and never writes. It reports where (the site and the page); a site-reader then reads it there | Proposed |
-| CO-2.9 | **Site maps.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. Code records each subagent step into the map as it happens, so a later subagent of the same run starts from what an earlier one saw. Site notes in the knowledge inbox are filed into the map by the scheduled filing run; they need no write permission | Proposed |
+| CO-2.9 | **Site maps: read during a run, changed only after it.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. A subagent only reads the map; nothing it does changes it. Code keeps each subagent's trail in the run's log (the pages it reached, the actions on each, the route to what it found) and puts the route in its report. Within the run, the coordinator hands a route that worked to the next subagent on that site as a given fact | Proposed |
+| CO-2.10 | **Site notes.** When it finishes, the coordinator proposes what later runs should know about a site: a route that worked, a page that was a dead end, each with the page it's about and the subagent whose route showed it. They go to the knowledge inbox as site notes; the scheduled filing run adds them to the site map under the write permission "keep site notes", with the run that saw them. The site map changes in this one place, never during a run | Proposed |
 
 ## Working session knowledge
 | ID | Requirement | Priority |
@@ -151,3 +153,5 @@ where each guardrail is defined, and how a subagent gets its own set.
 - Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or
   whether the site map and profile are always enough.
 - Evals: a case per subagent type (a brief and its expected report) beside the end-to-end cases (EV-7).
+- Whether the manager reviews site notes before the filing run adds them to a site map, or they're added at once and
+  can be removed.

@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, Field
 
-from bta import config, prompts
+from bta import config, db, prompts
 from bta.browser import executor as browser
 from bta.browser import login, site_map
 from bta.browser.executor import Guard
@@ -68,6 +68,13 @@ def stop_status(reason: str) -> str:
     return "not_done" if reason in ("executor_could_not_complete", "budget_steps", "budget_time") else "blocked"
 
 
+def _sign_in_report(run_id: str) -> str:
+    """What the sign-in agent last said it saw, such as a site down for maintenance until a given time."""
+    row = db.one("SELECT detail FROM events WHERE run_id = ? AND type = 'login' AND detail LIKE ? "
+                 "ORDER BY ts DESC LIMIT 1", run_id, "Browser Use sign-in report:%")
+    return scrub(row["detail"].split(":", 1)[1].strip())[:NOTES_CHARS] if row else ""
+
+
 def _keep_findings(run_id: str, sub: dict, b: Brief, findings: list[dict]) -> None:
     for f in findings:
         store.add_fact(run_id, f.get("fact", ""), by=b.ref, evidence=f.get("evidence", ""), from_report=sub["id"])
@@ -113,7 +120,13 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         if not web:
             hs = store.held(ctx.run_id, site.id) if b.use_held_session else None
             if site.login_config:
-                await login.ensure_session(ctx, site, b.login or (hs["login"] if hs and hs["login"] else None))
+                try:
+                    await login.ensure_session(ctx, site, b.login or (hs["login"] if hs and hs["login"] else None))
+                except StopRun as e:  # this subagent can't start; the run and the coordinator go on
+                    if e.reason in RUN_STOPS:
+                        raise
+                    return _report(b, "blocked", [], final=f"couldn't sign in to {site.name}: {e.detail}",
+                                   notes=_sign_in_report(ctx.run_id), tokens=ctx.meter.used - tokens0)
             if hs:
                 store.use_session(hs["id"], b.ref)
         start = b.start_url if b.start_url and (web or browser.domain_allowed(b.start_url, site.allowed_domains)) \

@@ -1022,3 +1022,9 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   stop reason otherwise. A coordinated run's token budget is the coordinator's own (3M), not the agent's role limit.
 - Subagents are named for their type and a number ("site-reader-1"), not "A" (user, 2026-12-06). The coordinator is
   asked to name them so; code renames any other name to the next free number and the report keeps what it was called.
+- Site maps change only after a run, never during one (user, 2026-12-06: "if subagents can change things it becomes
+  chaotic really fast"). Design (CO-2.9, CO-2.10): subagents only read the site map; code keeps each subagent's route
+  in the run's log and its report; the coordinator hands a working route to the next subagent of the same run, and at
+  its finish proposes site notes (a route that worked, a dead end) to the knowledge inbox; the scheduled filing run
+  adds them to the map under a new write permission, "keep site notes". Open: whether the manager reviews site notes
+  first. The built code still records pages into the map as subagents act; changing it is the next build step.

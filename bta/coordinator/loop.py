@@ -305,10 +305,13 @@ class Coordinator:
                 else:
                     rep = workers.calculate(self, sub, b)
             except StopRun as e:
-                rep = {"ref": b.ref, "type": b.type, "status": "stopped", "final": f"{e.reason}: {e.detail}"}
-                store.end_subagent(sub["id"], "stopped", rep, self.ctx.meter.used - tokens0,
-                                   ended_by="the run's stop" if e.reason in workers.RUN_STOPS else "a guard")
-                raise
+                if e.reason in workers.RUN_STOPS:  # the run's own stop ends the run
+                    rep = {"ref": b.ref, "type": b.type, "status": "stopped", "final": f"{e.reason}: {e.detail}"}
+                    store.end_subagent(sub["id"], "stopped", rep, self.ctx.meter.used - tokens0,
+                                       ended_by="the run's stop")
+                    raise
+                # Anything else ends only this subagent; the coordinator decides what next
+                rep = {"ref": b.ref, "type": b.type, "status": "blocked", "final": f"{e.reason}: {e.detail}"}
             except Exception as e:
                 rep = {"ref": b.ref, "type": b.type, "status": "blocked", "final": f"error: {scrub(str(e))[:400]}"}
                 self.ctx.emit(sub["seq"], "error_trace", scrub(traceback.format_exc())[-3000:])

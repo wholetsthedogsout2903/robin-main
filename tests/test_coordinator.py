@@ -262,3 +262,27 @@ def test_CO_a_report_is_short_and_the_run_has_the_coordinators_token_budget(fake
     db.init()
     run_id = loop.submit("a task", "alice")
     assert loop.Coordinator(run_id).ctx.meter.ceiling == catalog.load().budgets.max_tokens
+
+
+def test_CO_a_subagent_that_cant_sign_in_ends_blocked_and_the_run_goes_on(fake, monkeypatch):
+    from bta.browser import login
+    from bta.engine.run_context import StopRun
+    db.init()
+    cat, role, profiles = _setup()
+    site = next(s for s in role.allowed_sites if s in profiles and profiles[s].login_config)
+
+    async def no_browser(self):
+        pass
+
+    async def refused(ctx, s, account=None):
+        ctx.emit(None, "login", "Browser Use sign-in report: the site is closed for now")
+        raise StopRun("login_blocked", "the site: unknown security challenge")
+    monkeypatch.setattr(loop.Coordinator, "site_browser", no_browser)
+    monkeypatch.setattr(login, "ensure_session", refused)
+    reader = Brief(ref="site-reader-1", type="site-reader", goal="g", done_when="d", site_id=site)
+    fake.responses["Decision"] = [_decision(launch=[reader]), _decision(finish="cannot", answer="later")]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    sub = store.subagents(run_id)[0]
+    assert sub["status"] == "blocked" and sub["report"]["notes"] == "the site is closed for now"
+    assert len(store.turns(run_id)) == 2 and rep["answer"] == "later"  # the coordinator got its next turn

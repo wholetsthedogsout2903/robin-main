@@ -224,6 +224,7 @@ flowchart LR
       <tr><td>draft emails</td><td>gmail</td><td>create draft</td><td>Drafts only, never sent</td><td>10 per run</td></tr>
       <tr><td>fill forms</td><td>pdf</td><td>edit</td><td>A copy of a stored PDF form, never the original</td><td>10 per run</td></tr>
       <tr><td>keep records</td><td>business records</td><td>create, edit</td><td>New records, and empty fields of existing ones; never overwrites a value, never changes a formula</td><td>50 per run</td></tr>
+      <tr><td>keep site notes</td><td>site maps</td><td>create</td><td>A note on a site's page from a run's site notes (a route that worked, a dead end); never removes or rewrites one</td><td>20 per run</td></tr>
     </tbody>
   </table></div>
   <p class="note">An example set. Pay, publish, change settings and sign are never a write permission. DTE, DWSD and BS&amp;A have none, so they're read only.</p>
@@ -255,7 +256,7 @@ flowchart LR
       <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
       <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
       <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
-      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records)</td></tr>
+      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records, or one note on a site map</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records); "Add this route to the bill summary page" (permission: keep site notes)</td></tr>
       <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, run by code, no model</td><td>none</td><td>"Run this split formula on these inputs"</td></tr>
     </tbody>
   </table></div>
@@ -313,7 +314,7 @@ flowchart LR
         <li>Business knowledge: <code>business_records</code> (versioned), <code>change_sets</code>, <code>knowledge_proposals</code></li>
         <li>Runs: <code>runs</code>, <code>coordinator_turns</code>, <code>plan_versions</code>, <code>subagents</code>, <code>subagent_steps</code>, <code>writes</code>, <code>events</code>, <code>questions</code></li>
         <li>Working session knowledge: <code>session_knowledge</code>, <code>session_knowledge_changes</code></li>
-        <li>Learned: <code>site_map</code></li>
+        <li>Site maps: <code>site_map</code> (changed only by the filing run, from site notes)</li>
         <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
         <li>Files index, channels, notifications</li>
       </ul>
@@ -348,8 +349,8 @@ flowchart LR
       <tr><td>What</td><td>How the business does things: procedures, formulas, defaults, definitions (e.g. "Monthly shared utilities split")</td><td>Facts as typed records: properties, units, leases, contacts, utility accounts, charge formats, playbooks, rules</td><td>How each website works: notes, sign-in; plus the learned site map</td></tr>
       <tr><td>Stored in</td><td><span class="chip sql">knowledge</span></td><td><span class="chip sql">business_records</span> · schema in <span class="chip cfg">pack.yaml</span></td><td><span class="chip cfg">sites/*.yaml</span> · <span class="chip sql">site_map</span></td></tr>
       <tr><td>Shape</td><td>Name, type (formula · procedure · default · definition), site tags, free text, optional structured formula</td><td>Collection + fields per the pack schema; links between records; external ids</td><td>YAML fields; site map = pages, menus, how reached, what was read there</td></tr>
-      <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; site map is overwritten in place</td></tr>
-      <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Writes under a records write permission, applied at once and undoable (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, every run, no review</td></tr>
+      <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; each site-map note keeps the run that saw it</td></tr>
+      <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Writes under a records write permission, applied at once and undoable (CLI or Knowledge page)</td><td>Profiles: commits. Site map: only the scheduled filing run, from site notes the coordinator proposes at the end of a run; never a subagent, never during a run</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -460,10 +461,10 @@ flowchart TB
   classDef store stroke-dasharray:1 3
 
   TAB["A tab of the held session, or sign in to its one site<br/>(section 8) · a web-finder never signs in"]:::code
-  STEP["Step · its type's prompt<br/>shown: brief, the site map, session knowledge, the page"]:::model
+  STEP["Step · its type's prompt<br/>shown: brief, the site map (read only), session knowledge, the page"]:::model
   ACT["One action: click, type, read, search, recall"]:::code
   GUARD["Starts on its one site, may follow it anywhere<br/>(web-finder: any public page, read only)<br/>guardrails: to be designed"]:::code
-  MAP[("Site map<br/>code records the step")]:::store
+  MAP[("Run log<br/>code records the step: the page,<br/>the action, the route so far")]:::store
   VER["Verifier · verifier.md<br/>editor, remover: does the page show the write?"]:::model
   LOST["Connection lost: a reader restarts once;<br/>an editor or remover stops and reports"]:::stop
   OUT["To the report"]:::code
@@ -472,6 +473,7 @@ flowchart TB
   GUARD -->|allowed| MAP --> STEP
   GUARD -->|refused| OUT
   STEP -->|"done: a reader"| OUT
+  MAP -. "the route" .-> OUT
   STEP -->|"done: a writer"| VER --> OUT
   ACT -.-> LOST --> OUT
 </pre></div>
@@ -583,7 +585,7 @@ flowchart LR
       <tr><td>4</td><td>E's result: three shares that add up to the bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills", each with the Apartments.com site map (where earlier runs saw "Add a Bill" under a property's Transactions); code checks each brief first</td></tr>
       <tr><td>5</td><td>F1, F2: done, verified. F3: clicked Save, then lost its tab; unsure whether the bill posted</td><td>Doesn't retry blind. Launches G to look at lease 3</td></tr>
       <tr><td>6</td><td>G's report: no water bill for this period on lease 3</td><td>Supersedes F3's "unsure". Launches F4 with F3's row</td></tr>
-      <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; the BS&amp;A account goes to the knowledge inbox</td></tr>
+      <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; the BS&amp;A account goes to the knowledge inbox, and D's route to the bill PDF and the dead end it hit go there as site notes</td></tr>
     </tbody>
   </table></div>
 
@@ -667,12 +669,15 @@ sequenceDiagram
   participant HS as Held session
   participant IN as Knowledge inbox
   participant BK as Business knowledge
+  participant SM as BS&A site map
   Note over CO: test for done: three verified bills,<br/>adding up to the water bill
   CO->>HS: close · cookies written back to the profile
   CO-->>U: three bills posted, with amounts, links and the bill they come from
   CO->>IN: the property's water account is on BS&A
   IN->>BK: tonight's filing run: a records-keeper adds it<br/>under "keep records"
-  Note over BK: next month, turn 1 finds the account in the records<br/>and skips A and B
+  CO->>IN: site notes: D's route to the bill PDF; a page that was a dead end
+  IN->>SM: tonight's filing run: a records-keeper adds them<br/>under "keep site notes", with this run
+  Note over BK,SM: next month, turn 1 finds the account in the records and skips A and B;<br/>the site-reader is handed the route and goes straight to the bill
 </pre></div>
 
   <h3>The session knowledge at the end</h3>
@@ -829,7 +834,7 @@ flowchart LR
 
 <section id="updates">
   <h2><span class="n">9</span>How knowledge changes</h2>
-  <p>A run's working session knowledge stays with the run. What's worth keeping goes to the knowledge inbox, and a scheduled coordinator run files it with records-keeper subagents. A change to the business's records is a write like any other: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. The site map learns on its own. Config changes by commit.</p>
+  <p>A run's working session knowledge stays with the run. What's worth keeping goes to the knowledge inbox, and a scheduled coordinator run files it with records-keeper subagents. A change to the business's records is a write like any other: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. A site map never changes during a run: subagents only read it, code keeps each subagent's route in the run's log, and when the coordinator finishes it proposes site notes (a route that worked, a dead end) that the filing run adds to the map. Config changes by commit.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   SK[("Working session knowledge<br/>one run")]
@@ -842,7 +847,9 @@ flowchart LR
   CS[("Change sets<br/>history; undo")]
   REP["Reported, not applied"]
   KP["Knowledge page (people)"] --> UK[("Requester's knowledge")]
-  RUN["Every browser subagent"] -->|"code records each step<br/>as it happens"| SM[("Site map")]
+  ROUTES["Subagents' routes<br/>kept by code in the run's log"] --> CO2["The coordinator, at its finish"]
+  CO2 -->|"site notes: routes that worked,<br/>dead ends"| INBOX
+  FILE -->|"keep site notes"| SM[("Site map")]
   GIT["Commit"] --> YAML[("config/*.yaml")]
   NEXT["Next run's coordinator"]
 
@@ -856,7 +863,7 @@ flowchart LR
   BR --> NEXT
   UK --> NEXT
   SM --> NEXT
-  SM -->|"same run"| SAME["The coordinator hands it<br/>to the next subagent on that site"]
+  ROUTES -->|"same run"| SAME["The coordinator hands a route<br/>to the next subagent on that site"]
   YAML --> NEXT
 </pre></div>
   <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or imports.</p>
@@ -873,10 +880,10 @@ flowchart LR
       <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, coordinator, onboarding checklist</td></tr>
       <tr><td class="mono">change_sets</td><td>Applied record changes as items, the write permission and run behind them, for history and undo</td><td>records-keeper subagents, imports</td><td>Manager (history, undo)</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Coordinator, from confirmed facts</td><td>Change set drafting</td></tr>
-      <tr><td class="mono">knowledge_inbox</td><td>Notes agents made while working: fact, about, evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>The scheduled filing run, Business knowledge page</td></tr>
+      <tr><td class="mono">knowledge_inbox</td><td>Notes for later runs: business facts and site notes (a route, a dead end, on which page), evidence, run; status and the change set it went into</td><td>Coordinator at the end of a run</td><td>The scheduled filing run, Business knowledge page</td></tr>
       <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td></tr>
       <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td></tr>
-      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Code, from every browser subagent's steps, as they happen</td><td>The coordinator; a browser subagent gets its one site's map in its brief</td></tr>
+      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>The scheduled filing run, from site notes in the knowledge inbox (permission: keep site notes)</td><td>The coordinator; a browser subagent gets its one site's map in its brief, read only</td></tr>
       <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td></tr>
       <tr class="group"><td colspan="4">Runs</td></tr>
       <tr><td class="mono">runs</td><td>Prompt, objective and test for done, status, answer, report, tokens</td><td>Coordinator</td><td>Run pages, CLI, metrics, robin-evals</td></tr>
@@ -943,6 +950,7 @@ flowchart LR
     <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
     <div class="gap"><span class="chip warn">coordinators</span><span>One coordinator for every kind of task, or several per business (by team or trust level), each with its own write permissions.</span></div>
     <div class="gap"><span class="chip warn">variants</span><span>Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or whether the site map and profile are always enough.</span></div>
+    <div class="gap"><span class="chip warn">site notes</span><span>Whether the manager reviews site notes before the filing run adds them to a site map, or they're added at once and can be removed.</span></div>
     <div class="gap"><span class="chip warn">limits</span><span>Whether a write permission's limits include money (the largest bill it may post) as well as counts.</span></div>
   </div>
 </section>
