@@ -1093,4 +1093,11 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   user stated as industry knowledge that every transaction gets a category, as detailed as the books allow, and a
   property; capital expense against repairs was written generically at their request (pack v22). Detailed labels
   (CL-1.7) are found from the data, not configured: in the Stessa export every sub-category sits under one category.
-- Not yet built: saving learned patterns as label rules in coordinated runs (principle 4).
+- Principle 4 rewritten as "learn by precedent" (user, 2026-12-07). Tested on the newest 20% of the Stessa export
+  after learning from the older 80%: the model shown the business's similar past rows was right 98% of the time on
+  the rows it labeled, while rules learned in code (a phrase in the payee, alone or with an amount) were right 76% to
+  88%. Code rules stay only for certain patterns. Task-specific learners (payee, amount or last-name rules) were
+  dropped: the platform gives the agent precedent, not a learner per task.
+- Not adopted: "prove it on past work before doing it at scale" (user: too strict, and unclear how it applies during
+  a run; the coordinator would have to do too much).
+- Not yet built: giving every judging subagent the business's most similar past work, not only classify's rows.

@@ -17,10 +17,13 @@ manager reviews what it did, by exception, never each step before it happens.
 3. **Ask only what it can't find out.** A question is for a private fact or a decision the evidence can't settle
    (the business's own data, past work, documents, the industry's standards). It never asks to confirm what the
    evidence already shows, and the rest of the work goes on while a question waits.
-4. **Learn from the business's own work, and keep it where it's used.** A pattern found in past work (every earlier
-   transaction from one payee got the same category) is saved as a rule that later runs apply in code, a business
-   record under the agent's permission to keep records, applied at once and undoable. A free-text note no later step
-   reads isn't learning. A learned rule never replaces one a person set: a conflict is reported.
+4. **Learn by precedent.** For any judgment (a label, a memo, which contact to text, what goes in a field), the
+   agent looks at how the business did the same work before, the most similar past items in its own systems, and
+   does it the same way unless the business's records say otherwise. A rule applied in code is only for a pattern
+   that's certain (a payee whose name repeats and always got the same label); everything else is judged with the
+   past examples in front of it. What it learns about how the business works is kept where later runs find it (a
+   business record, the site map), never in a note no later step reads. A learned rule never replaces one a person
+   set: a conflict is reported.
 5. **Know the trade.** The industry pack states what an experienced employee in the industry knows (what counts as
    a capital expense rather than a repair), and every step that judges sees it: the coordinator each turn, and
    classify with every batch (doc 10, CL-1.7). The business's own choices,
