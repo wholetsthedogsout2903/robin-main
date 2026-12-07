@@ -335,8 +335,11 @@ def test_CO_a_subagent_that_ends_short_reports_what_it_found_whats_missing_and_t
     async def nothing(*a, **k):
         return None
 
+    async def no_files(*a, **k):
+        return []
+
     async def fake_browser(self):
-        self.ctx.runtime = SimpleNamespace(goto=nothing)
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=set, new_downloads=no_files)
 
     async def short(ctx, guard, task, out_model, **kw):
         for p in ["bill", "record", "bill", "record", "bill"]:
@@ -363,6 +366,47 @@ def test_CO_a_subagent_that_ends_short_reports_what_it_found_whats_missing_and_t
     assert b["dead_end"]["same_as"] == ["site-reader-1"]
     assert rep["partly_met"] and not rep["objective_met"] and rep["left_for_later"] == ["the period: not shown"]
     assert db.get_run(run_id)["stop_reason"] == "objective_partly_met"
+
+
+def test_CO_a_file_a_site_subagent_downloads_is_kept_and_reported(fake, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from bta.browser import executor
+    from bta.tools import files
+    db.init()
+    cat, role, profiles = _setup()
+    site = next(s for s in role.allowed_sites if s in profiles and not profiles[s].login_config)
+    folder = tmp_path / "downloads"
+    folder.mkdir()
+    (folder / "before.csv").write_text("a,b\n1,2\n")  # an earlier subagent's file isn't this one's
+
+    async def nothing(*a, **k):
+        return None
+
+    def downloads():
+        return {(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in folder.iterdir()}
+
+    async def new_downloads(before, **kw):
+        return sorted(folder / n for n, _, _ in downloads() - before)
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=downloads, new_downloads=new_downloads)
+
+    async def exports(ctx, guard, task, out_model, **kw):
+        (folder / "list.csv").write_text("x,y\nv1,v2\nv3,v4\nv5,v6\n")
+        (folder / "page.html").write_text("<p>not a kept kind</p>")
+        return [{"fact": "Exported the list", "evidence": "a page"}], ""
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(executor, "run_agent", exports)
+    reader = Brief(ref="site-reader-1", type="site-reader", goal="Export the list", done_when="d", site_id=site)
+    fake.responses["Decision"] = [_decision(launch=[reader]), _decision(finish="done", answer="a")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    [sub] = store.subagents(run_id)
+    [kept] = sub["report"]["files"]
+    assert kept["rows"] == 3
+    [f] = db.query("SELECT * FROM files WHERE run_id = ?", run_id)  # only the CSV: other kinds are left out
+    assert f["name"] == kept["file"] and files.read(f).startswith(b"x,y")
+    assert any(kept["file"] in x["fact"] for x in store.facts(run_id))
 
 
 def test_CO_6_a_held_session_opened_in_a_run_can_be_read_back():

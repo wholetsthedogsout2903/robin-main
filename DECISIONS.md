@@ -1057,3 +1057,9 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   decides whether that's enough. So the brief isn't split into needed and "if shown" fields by code, and the stuck
   thresholds stay at 10 and 5 (user: it "saves only a few steps"; no more complications). Added only a prompt line:
   report back once you stop getting further, since the coordinator can always send someone again.
+- Downloads in coordinator runs (2026-12-07). A first-turn preview of "categorize transactions" on a site with an
+  export planned to read the list page by page; and had a reader exported it, the file would have stayed in the
+  browser's temporary folder: only the old engine saved downloads. Now a site subagent's PDF and CSV downloads go to
+  the file store (with the run, site and subagent), its report lists them under files with a CSV's rows, and a
+  session knowledge entry names each. The site-reader prompt says an export control is reading and to export a long
+  list once; the coordinator prompt says to ask for one export and hand the file to a file-reader.

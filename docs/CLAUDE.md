@@ -105,6 +105,12 @@ The build chat only drives the real agent. The agent must build its knowledge an
 - When a run's output looks wrong, walk through each issue and its real cause first (what the planner saw and
   wrote, the records, the code), then propose fixes and wait for the user's call. Run data can be personal: inspect
   shapes and field names, not values.
+- Every proposed fix says whether it scales at the platform level (2026-12-07): would it still be right for every
+  site, service, kind of task and customer, or does it only fix the run that showed the problem? Say so for each fix,
+  with what could break elsewhere (prompt size, cost per turn, a rule that refuses good work). A fix that only helps
+  one run isn't proposed as is: find the general behavior behind it, or say plainly that it's narrow.
+- Propose the two most valuable fixes, not a long list (2026-12-07): rank by what each saves or unblocks across runs,
+  give those two with why they're first, and name the rest in one line at most.
 - Look up public facts (a site's URL or sign-in page, which provider serves a city) yourself before asking. Ask
   only for private facts and decisions: which accounts, approvals, secrets. Never ask for a password in chat.
 - Pick sensible defaults for trivial details (wording, due dates, categories, layout) and state the choice in one

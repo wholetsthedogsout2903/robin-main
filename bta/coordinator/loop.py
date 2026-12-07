@@ -49,7 +49,7 @@ class SessionChange(BaseModel):
 class Decision(BaseModel):
     objective: str = Field(description="The objective in one sentence; on later turns repeat it unchanged")
     done_test: str = Field(description="The test for done; on later turns repeat it unchanged")
-    assessment: str = Field(description="How the session knowledge measures against the objective right now")
+    assessment: str = Field(description="How the session knowledge measures against the objective right now; and for each judgment the work needs, what settles it (a record, a finding) or that nothing does yet, so it's learned first")
     decision: str = Field(description="What you'll do this turn, and why")
     plan: list[PlanItem] = Field(description="The whole plan after this turn")
     knowledge: list[KnowledgeChange] = []

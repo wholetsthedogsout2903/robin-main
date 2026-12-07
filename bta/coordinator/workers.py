@@ -3,6 +3,8 @@ on the business's records, or by code alone. Every subagent ends with a report, 
 run's working session knowledge as reported facts."""
 
 import asyncio
+import csv
+import io
 import json
 import typing
 from decimal import Decimal, InvalidOperation
@@ -22,6 +24,7 @@ from bta.engine.run_context import StopRun
 from bta.knowledge import business
 from bta.knowledge.user import FormulaError, FormulaInput, FormulaSpec, evaluate
 from bta.safety.sensitive import scrub
+from bta.tools import files
 
 ALL_ACTIONS = set(typing.get_args(config.ActionType))
 # Stops that end the whole run, not just one subagent: the requester's stop, the kill switch, the token ceiling.
@@ -86,6 +89,31 @@ def _keep_findings(run_id: str, sub: dict, b: Brief, findings: list[dict]) -> No
         store.add_fact(run_id, f.get("fact", ""), by=b.ref, evidence=f.get("evidence", ""), from_report=sub["id"])
 
 
+async def _save_downloads(ctx, sub: dict, b: Brief, site, seen: set) -> list[dict]:
+    """A PDF or CSV file the site downloaded while the subagent worked (an export, a bill) goes to the file store, and
+    into the session knowledge and the report, so the coordinator can hand it to a file-reader. Other kinds are left
+    out."""
+    saved = []
+    for path in await ctx.runtime.new_downloads(seen):
+        try:
+            data = path.read_bytes()
+            f = files.save_output(ctx.agent.customer_id, path.name, data, ctx.run_id, None,
+                                  {"kind": "downloaded", "site": site.id, "subagent": b.ref})
+        except files.FileError as e:
+            ctx.emit(sub["seq"], "download", f"Left out a downloaded file ({path.suffix or 'no extension'}): {e}")
+            continue
+        path.unlink(missing_ok=True)  # the next download under the same name is a new file
+        item = {"file": f["name"]}
+        if f["name"].lower().endswith(".csv"):
+            item["rows"] = max(0, len(list(csv.reader(io.StringIO(data.decode("utf-8-sig", "replace"))))) - 1)
+        what = f"{item['rows']} rows" if "rows" in item else f"{f['size']} bytes"
+        store.add_fact(ctx.run_id, f"Downloaded from {site.name}: saved to the file store as {f['name']} ({what})",
+                       by=b.ref, evidence=f"file store: {f['name']}", from_report=sub["id"])
+        ctx.emit(sub["seq"], "download", f"Saved the downloaded file {f['name']} to the file store ({what})")
+        saved.append(item)
+    return saved
+
+
 def _given(b: Brief) -> str:
     return "\n".join(f"- {f}" for f in b.given_facts) or "none"
 
@@ -122,6 +150,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     tokens0 = ctx.meter.used
     task = ""
     guard = None
+    rt, seen, downloaded = None, set(), []
     try:
         if not web:
             hs = store.held(ctx.run_id, site.id) if b.use_held_session else None
@@ -138,6 +167,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         start = b.start_url if b.start_url and (web or browser.domain_allowed(b.start_url, site.allowed_domains)) \
             else site.base_url
         await ctx.runtime.goto(start)
+        rt, seen = ctx.runtime, ctx.runtime.downloads()
         task = prompts.load(
             "subagent_browser",
             type_rules=prompts.load(f"subagent_{b.type.replace('-', '_')}"),
@@ -183,6 +213,8 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
                     continue
                 rows, final = [], f"lost the browser connection: {scrub(str(e))[:300]}"
                 status = "unsure" if t.kind == "act" else "blocked"
+        if ctx.runtime is rt:  # a restarted browser starts a new downloads folder
+            downloaded = await _save_downloads(ctx, sub, b, site, seen)
     finally:
         ctx.runtime, ctx.allowed_domains = saved_runtime, saved_domains
     wrote = ctx.flags.get("irreversible", [])[before:]
@@ -204,6 +236,8 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         # Where it went around in circles, from its own page changes: a later subagent ending on the same pages is
         # at the same dead end.
         extra["dead_end"] = {"where": guard.trail.circled(cat.budgets.stuck_after)}
+    if downloaded:
+        extra["files"] = downloaded
     if status == "done" or (guard and guard.output is not None):
         final = ""  # it finished with its own report: its findings and what's missing say it
     elif guard and guard.last_note:
