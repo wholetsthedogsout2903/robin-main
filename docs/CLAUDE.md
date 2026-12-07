@@ -3,7 +3,7 @@
 This repo implements the MVP described in the `0*.md` spec documents. **Build the absolute minimal product that satisfies every P0 requirement, and nothing more.**
 
 ## Read order
-Start with 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09, 10 and 11, and finally 04, 06, and 07.
+Start with principles.md (how the agents decide; every doc follows it), then 00-overview, then 01-architecture. Then read 02 and 03, 05, 08, 09, 10 and 11, and finally 04, 06, and 07.
 
 ## Scope rules
 1. **Build P0 only.** Don't build P1 items or anything listed as out of scope, including stubs, placeholder UI, feature flags, or "future-ready" abstractions for them.

@@ -58,6 +58,7 @@
 | Doc | Contents | Requirement IDs |
 |---|---|---|
 | 00-overview.md | Product summary, scope, success criteria, launch task selection |  |
+| principles.md | Design principles: a limited employee who works on their own, and how it decides |  |
 | 01-architecture.md | Components, execution flow, model configuration, data model |  |
 | 02-task-execution-TE.md | Prompt input, planning, execution, form filling, state, verification | TE task execution |
 | 03-credentials-and-login-CR-LG.md | Credential sources, handling rules, login runner | CR credentials, LG login |
@@ -113,7 +114,7 @@ role forbids.
 
 The coordinator design (doc 12) adds how the agent works within those limits: as independently as they allow, acting
 first and reported on after, learning rules from the business's own work and keeping them, and knowing the trade
-from the industry pack (doc 12, "Design principles", 2026-12-07).
+from the industry pack (`docs/principles.md`, 2026-12-07).
 
 ## In scope (current milestone)
 - 3 launch tasks across 2–3 supported sites (first real site: Apartments.com Rental Manager, read-only)

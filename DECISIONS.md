@@ -1083,7 +1083,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
 
 ## A limited employee who works on their own (user, 2026-12-07)
 - The user: "This is a limited employee, so it should act as independently as possible, not asking for review at
-  every turn." Written as six design principles in doc 12: act then report; decide by what a mistake would cost;
+  every turn." Written as six design principles in `docs/principles.md`: act then report; decide by what a mistake would cost;
   ask only what it can't find out; keep what it learns as rules code applies; know the trade from the pack; code
   for what's settled, the model for what isn't.
 - Why now: learning run a9e18e614309 found clear payee-to-category patterns but kept them as one free-text note, so

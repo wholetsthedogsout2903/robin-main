@@ -145,12 +145,25 @@ body { margin: 0; }
     <span class="chip disk">files on disk · data/</span><span class="chip ext">outside service</span>
   </div>
   <nav class="toc" aria-label="Sections">
-    <a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Coordinator, types and roles</a><a href="#stores">3 · Where things live</a>
+    <a href="#principles">Principles</a><a href="#big-picture">1 · Big picture</a><a href="#agents">2 · Coordinator, types and roles</a><a href="#stores">3 · Where things live</a>
     <a href="#coordinator">4 · Coordinator and subagents</a><a href="#anatomy">5 · Anatomy of a run</a><a href="#example">6 · Example, end to end</a>
     <a href="#seeing">7 · What you can see</a><a href="#sessions">8 · Browser sessions</a><a href="#updates">9 · How knowledge changes</a>
     <a href="#tables">10 · Database tables</a><a href="#evals">11 · Evals</a><a href="#gaps">12 · Open questions</a>
   </nav>
 </header>
+
+<section id="principles">
+  <h2>Design principles</h2>
+  <p>The agent is a limited employee who works on its own: it acts as independently as its limits allow, and the manager reviews what it did, by exception, never each step before it happens. In full in <code>docs/principles.md</code>.</p>
+  <ol>
+    <li><b>Act, then report.</b> No step waits for a person; within its write permissions it acts, verifies, logs and reports, and what can be undone can be undone.</li>
+    <li><b>Decide by what a mistake would cost.</b> A cheap, undoable call it makes itself and marks when unsure; sending, paying, signing and deleting only under an explicit permission, never on a guess.</li>
+    <li><b>Ask only what it can't find out.</b> Questions are for private facts and decisions the evidence can't settle; the rest of the work goes on.</li>
+    <li><b>Learn from the business's own work, and keep it where it's used.</b> Not in a note no later step reads.</li>
+    <li><b>Know the trade.</b> The industry pack's terms are seen by every step that judges; the business's own choices win.</li>
+    <li><b>Code for what's settled, the model for what isn't.</b></li>
+  </ol>
+</section>
 
 <section id="big-picture">
   <h2><span class="n">1</span>Big picture</h2>
