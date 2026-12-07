@@ -15,7 +15,7 @@ from bta import db, prompts
 from bta.accounts import credentials
 from bta.browser import login, site_map
 from bta.browser.runtime import Runtime
-from bta.config import agent_and_role, service_profiles, site_profiles
+from bta.config import agent_and_role, industry_pack, service_profiles, site_profiles
 from bta.coordinator import catalog, store, workers
 from bta.coordinator.brief import Brief, check, repeats
 from bta.engine import llm
@@ -149,8 +149,11 @@ class Coordinator:
         entries = user_knowledge.latest(self.ctx.user_id)
         uk = [f"- {e['name']} ({e['type']}): {e['content'] or ''}"
               + (f" formula: {json.dumps(e['formula_spec'])}" if e.get("formula_spec") else "") for e in entries]
+        pack = industry_pack()
+        terms = [f"- {k}: {v}" for k, v in (pack.glossary if pack else {}).items()]
         return ("Business records:\n" + ("\n".join(lines) or "none") + "\n\nThe requester's knowledge:\n"
-                + ("\n".join(uk) or "none"))
+                + ("\n".join(uk) or "none") + "\n\nThe industry's terms (what they mean, and how its work is done):\n"
+                + ("\n".join(terms) or "none"))
 
     def _sites_text(self, logins: dict[str, list[str]]) -> str:
         out = []

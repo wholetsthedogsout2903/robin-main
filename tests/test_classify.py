@@ -133,7 +133,7 @@ def test_CL_1_6_only_missing_labels_only_rows_without_a_value(agent, fake_llm, t
 
 
 def test_CL_1_6_a_label_a_row_already_has_is_kept_not_suggested(agent, fake_llm):
-    files.save_output(agent.customer_id, "half.csv", "Payee,Ref,Amount,Group,Kind\nBeta Ltd,r2,-2,G-1,\n".encode(),
+    files.save_output(agent.customer_id, "half.csv", "Payee,Ref,Amount,Group,Kind\nBeta Ltd,r2,-2,G-2,\n".encode(),
                       None, None)
     rows = run(agent, file="half.csv", only_missing="yes")["rows"]
     assert rows[0]["group"] == "" and rows[0]["group_source"] == "kept"  # not rewritten
@@ -153,3 +153,25 @@ def test_CL_1_1_a_batch_whose_answer_is_cut_off_is_split_and_retried(agent, fake
     fake_llm.responses["_Batch"] = answer
     rows = run(agent, history="")["rows"]
     assert all(r["group"] == "G-1" for r in rows) and sizes[0] == 5 and sizes.count(1) == 5
+
+
+def test_CL_a_detailed_label_brings_its_parent_and_never_sits_under_another(agent, fake_llm):
+    # In the history file each Kind sits under one Group, and there are fewer Groups: Kind is the detailed level.
+    given = {"Gamma Inc": [("Kind", "K-z"), ("Group", "unsure")], "Delta LLC": [("Group", "G-2"), ("Kind", "K-a")]}
+    fake_llm.responses["_Batch"] = lambda text: classify._Batch(rows=[
+        classify._Row(index=r["index"], reason="r",
+                      values=[classify._Value(label=k, value=v) for k, v in given.get(r["payee"], [])])
+        for r in json.loads(text[text.index("{"):])["rows"]])
+    rows = {r["payee"]: r for r in run(agent)["rows"]}
+    assert [rows["Gamma Inc"][k] for k in ("group", "group_source", "kind")] == ["G-1", "model", "K-z"]
+    assert [rows["Delta LLC"][k] for k in ("group", "kind")] == ["G-2", ""]  # K-a sits under G-1, not G-2
+    assert "doesn't sit under" in rows["Delta LLC"]["reason"]
+    sent = _body(fake_llm)
+    assert sent["levels"]["kind"] == {"under": "group", "values_by_parent": {"G-1": ["K-a", "K-z"], "G-2": ["K-b"]}}
+    assert sent["industry"]                                     # the pack's terms go with every batch
+
+
+def test_CL_labels_from_different_files_or_one_to_one_columns_have_no_levels(agent):
+    files.save_output(agent.customer_id, "pairs.csv", b"A,B\na1,b1\na2,b2\n", None, None)
+    assert classify.levels(agent.customer_id, {"A": ["file:pairs.csv.A"], "B": ["file:pairs.csv.B"]}) == {}
+    assert classify.levels(agent.customer_id, {"Group": ["file:history.csv.Group"], "B": ["file:pairs.csv.B"]}) == {}

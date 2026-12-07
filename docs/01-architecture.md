@@ -119,7 +119,7 @@ never relied on as fact: the site map (SP-1.8), observations with valid-until da
 | Knowledge inbox (BK-9) | Filed daily (BK-9.3) | Any agent, while it works | The knowledge agent |
 | User knowledge (doc 08) | By its owner | The user | Brief, planner (index), each step's relevant entries, calculations |
 | Site profiles (doc 04) | Yes: config, or an admin's edit (SP-1.9) | Builders and admins; notes cite the run that saw them | Brief, planner, discover, browse steps, login runner, guardrails |
-| Industry pack (doc 11) | Yes: config | Builders | Brief, planner, discover (glossary), record checks, onboarding |
+| Industry pack (doc 11) | Yes: config | Builders | Coordinator, classify, brief, planner, discover (glossary), record checks, onboarding |
 | Site map (SP-1.8) | No; never relied on as fact | Code, during every run; site notes from the inbox (BK-9.3) | Brief, planner, discover, browse steps (the notes) |
 | Observations (BK-7) | No | Not built | |
 | Run notebook (TE-2.16a) | No; lasts one run | The discover controller | The discover controller |

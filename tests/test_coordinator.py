@@ -496,3 +496,11 @@ def test_CO_6_a_held_session_opened_in_a_run_can_be_read_back():
     store.open_session("r-held", _site(), "", 1, "several items on one site")
     [h] = store.open_sessions("r-held")
     assert h["checks"] == 0 and h["used_by"] == [] and store.held("r-held", _site())["id"] == h["id"]
+
+
+def test_CO_the_coordinator_sees_the_industrys_terms(fake):
+    from bta.config import industry_pack
+    db.init()
+    co = loop.Coordinator(loop.submit("a task", "alice"))
+    text = co._knowledge_text()
+    assert all(f"- {k}: {v}" in text for k, v in industry_pack().glossary.items())

@@ -304,7 +304,7 @@ flowchart LR
         <li><code>agent.yaml</code>: the coordinator (identity, read scope, write permissions, budget), subagent types, general roles</li>
         <li><code>sites/*.yaml</code>: site profiles: URLs, sign-in, notes</li>
         <li><code>services/*.yaml</code>: service profiles and their operations</li>
-        <li><code>industries/property_management/pack.yaml</code>: collection schemas, glossary, rule templates, onboarding checklist</li>
+        <li><code>industries/property_management/pack.yaml</code>: collection schemas, glossary (what the industry's terms mean, seen by the coordinator and classify), rule templates, onboarding checklist</li>
         <li><code>settings.yaml</code>: models, budgets, thresholds</li>
         <li><code>users.yaml</code>: bootstrap users</li>
       </ul>
@@ -368,7 +368,7 @@ flowchart LR
       <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one row under a write permission, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
       <tr><td>Sites</td><td>Every site in its read scope, and their maps; opens held sessions</td><td>At most one, named in its brief (a web-finder: public pages, read only)</td><td></td></tr>
       <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
-      <tr><td>Sees</td><td>Business knowledge, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, its site's map, scope, budget) and the session knowledge</td><td></td></tr>
+      <tr><td>Sees</td><td>Business knowledge, the industry pack's glossary, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, its site's map, scope, budget) and the session knowledge</td><td></td></tr>
       <tr><td>Ends with</td><td>The answer, with sources; partly met, with what's left for later and why; or a stop with why</td><td>A report: done, partial, stuck, not done or blocked; findings with evidence; what it didn't get and why; its dead end if it went in circles</td><td>Facts worth keeping go to the knowledge inbox</td></tr>
     </tbody>
   </table></div>

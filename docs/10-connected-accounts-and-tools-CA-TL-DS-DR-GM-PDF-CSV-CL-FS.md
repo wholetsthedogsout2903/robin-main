@@ -160,6 +160,7 @@ sets and the rules; the service knows nothing about what the rows are.
 | CL-1.4 | `history` also returns the key column values that were labeled consistently (the CL-1.1 test) as proposed label rules, for the manager to review as one import (BK-3.4, BK-1.6a). `rules` defaults to the industry pack's label rule collection, so rules apply and are proposed even when the plan leaves it out | P0 |
 | CL-1.5 | The result is the subtask's output; it changes nothing. Writing the labels anywhere is a later subtask, usually after review (TE-2.13) | P0 |
 | CL-1.6 | `only_missing`: only the rows still missing a value for a label are labeled and output; a label a row already has is kept (output empty, source "kept", so nothing rewrites it); rows that have every label are left out, so a pass over a site's export never suggests changing a value someone already set | P0 (8h) |
+| CL-1.7 | **As detailed as the labels allow.** When two labels take their values from columns of one file and each value of one always sits under a single value of the other (a sub-category under its category), the finer one is a detailed level: the model is shown its values grouped by parent and gives the most detailed value that fits, code fills in the parent from it, and a detailed value under another parent than the row's is dropped. The model also sees the industry pack's glossary, so it labels by the industry's terms (what counts as one kind of cost or another); the business's own examples win where they differ | P0 (8h) |
 
 ## File store
 | ID | Requirement | Priority |

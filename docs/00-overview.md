@@ -111,6 +111,10 @@ With no human in the loop, safety comes from three places:
 Answering an agent's questions isn't an approval: answers are data, like the prompt, and can't grant anything the
 role forbids.
 
+The coordinator design (doc 12) adds how the agent works within those limits: as independently as they allow, acting
+first and reported on after, learning rules from the business's own work and keeping them, and knowing the trade
+from the industry pack (doc 12, "Design principles", 2026-12-07).
+
 ## In scope (current milestone)
 - 3 launch tasks across 2–3 supported sites (first real site: Apartments.com Rental Manager, read-only)
 - Tasks of up to roughly 5 subtasks; data may be included inline in the prompt (e.g., a list of rows)

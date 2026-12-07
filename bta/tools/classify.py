@@ -13,7 +13,7 @@ from collections import Counter
 from pydantic import BaseModel
 
 from bta import prompts
-from bta.config import Agent
+from bta.config import Agent, industry_pack
 from bta.engine import llm
 from bta.knowledge import business
 from bta.tools import csv_rows, files
@@ -104,6 +104,32 @@ def allowed_values(customer_id: str, sources: list[str]) -> list[str]:
         else:
             values.append(src)
     return sorted({v.strip() for v in values if v and v.strip()})
+
+
+def levels(customer_id: str, spec: dict) -> dict[str, tuple[str, dict[str, str]]]:
+    """Labels that are a more detailed level of another: both take their values from columns of one file, and in
+    that file each value of one always sits under a single value of the other, which has fewer values (a
+    sub-category under its category). Returns each detailed label -> (its parent label, value -> parent value)."""
+    cols = {}
+    for k, v in spec.items():
+        found = [str(s)[5:].rpartition(".") for s in (v if isinstance(v, list) else [v]) if str(s).startswith("file:")]
+        if len(found) == 1 and found[0][0]:
+            cols[csv_rows._field_name(k)] = (found[0][0], csv_rows._field_name(found[0][2]))
+    out: dict[str, tuple[str, dict[str, str]]] = {}
+    for child, (name, cc) in cols.items():
+        for parent, (pname, pc) in cols.items():
+            if parent == child or pname != name:
+                continue
+            under: dict[str, set] = {}
+            for r in _read(customer_id, name):
+                c, p = str(r.get(cc, "")).strip(), str(r.get(pc, "")).strip()
+                if c and p:
+                    under.setdefault(c, set()).add(p)
+            up = {c: next(iter(ps)) for c, ps in under.items() if len(ps) == 1}
+            if under and len(up) == len(under) and len(set(up.values())) < len(up) \
+                    and len(set(up.values())) > len(set(out.get(child, ("", {}))[1].values())):
+                out[child] = (parent, up)  # the nearest level up: the parent with the most values
+    return out
 
 
 def _rules(customer_id: str, collection: str) -> list[dict]:
@@ -231,6 +257,27 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
         if label not in values[i] and value in allowed[label]:  # CL-1.2: only allowed values
             values[i][label], sources[i][label] = value, source
 
+    nested = {c: v for c, v in levels(cid, spec).items() if c in labels and v[0] in labels}
+
+    def settle_levels() -> None:
+        """A detailed value brings its parent's value; a detailed value under another parent than the row's is
+        dropped, so the two never disagree."""
+        for i in range(len(rows)):
+            for child, (parent, up) in nested.items():
+                v = values[i].get(child)
+                if not v or v not in up:
+                    continue
+                if parent not in values[i]:
+                    give(i, parent, up[v], sources[i][child])
+                    continue
+                have = str(rows[i].get(parent, "")).strip() if sources[i].get(parent) == "kept" \
+                    else values[i][parent]
+                if have != up[v]:
+                    del values[i][child]
+                    sources[i].pop(child, None)
+                    why = f"its {child} doesn't sit under its {parent}"
+                    reasons[i] = f"{why}; {reasons[i]}" if reasons[i] else why
+
     if str(args.get("rules") or "").strip():  # (1) label rules
         rules = _rules(cid, args["rules"].strip())
         for i, r in enumerate(rows):
@@ -267,6 +314,7 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
                 if (k, label) in learned:
                     give(i, label, learned[(k, label)], "history")
 
+    settle_levels()
     todo = [i for i in range(len(rows)) if any(lb not in values[i] for lb in labels)]  # a conflict stays unlabeled
     if todo:  # (4) the model, in batches, for what's left
         extra = [c for c in shown if c not in key]  # examples show what the rows show (an amount that recurs)
@@ -274,12 +322,18 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
                                  + [str(r.get(lb, "")).strip() for lb in labels])
                            for r in history_rows if any(str(r.get(lb, "")).strip() for lb in labels))
         system = prompts.load("classify")
+        pack = industry_pack()
+        detail = {c: {"under": p, "values_by_parent": {
+            pv: sorted(v for v, x in up.items() if x == pv and v in allowed[c]) for pv in sorted(set(up.values()))}}
+            for c, (p, up) in nested.items()}
         pending = [todo[b:b + BATCH] for b in range(0, len(todo), BATCH)]
         while pending:
             batch = pending.pop(0)
             body = json.dumps({
                 "goal": args.get("goal", ""),
                 "labels": {lb: sorted(allowed[lb]) for lb in labels},
+                **({"levels": detail} if detail else {}),
+                **({"industry": pack.glossary} if pack and pack.glossary else {}),
                 "examples": [dict(zip(["key"] + extra + labels, e))
                              for e in similar_examples(examples, [key_text(rows[i], key) for i in batch])],
                 "rows": [{"index": i, **{c: rows[i].get(c, "") for c in shown}} for i in batch],
@@ -300,6 +354,7 @@ async def _classify(agent: Agent, args: dict, meter: llm.TokenMeter) -> dict:
                     if label in labels and v.value.strip().lower() != UNSURE:
                         give(out.index, label, v.value.strip(), "model")
                 reasons[out.index] = reasons[out.index] or out.reason[:300]
+        settle_levels()
 
     out_rows, summary = [], {lb: Counter() for lb in labels}
     for i, r in enumerate(rows):

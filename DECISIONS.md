@@ -1080,3 +1080,17 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   notified the manager. Now a named login the site doesn't have means its only one; a one-login site is never signed
   out to switch; a held session that can't open is a problem the coordinator sees next turn; and only a rejected or
   expired password marks a credential failing (the manager is still notified of any failed sign-in).
+
+## A limited employee who works on their own (user, 2026-12-07)
+- The user: "This is a limited employee, so it should act as independently as possible, not asking for review at
+  every turn." Written as six design principles in doc 12: act then report; decide by what a mistake would cost;
+  ask only what it can't find out; keep what it learns as rules code applies; know the trade from the pack; code
+  for what's settled, the model for what isn't.
+- Why now: learning run a9e18e614309 found clear payee-to-category patterns but kept them as one free-text note, so
+  the next categorize run would start over. Under principle 4 they'd be label rule records, applied at once under
+  "keep records" and undoable.
+- Principle 5 built: the coordinator sees the pack's glossary each turn and classify sends it with every batch. The
+  user stated as industry knowledge that every transaction gets a category, as detailed as the books allow, and a
+  property; capital expense against repairs was written generically at their request (pack v22). Detailed labels
+  (CL-1.7) are found from the data, not configured: in the Stessa export every sub-category sits under one category.
+- Not yet built: saving learned patterns as label rules in coordinated runs (principle 4).
