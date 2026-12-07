@@ -21,7 +21,7 @@ class Budgets(BaseModel):
     browser_max_steps: int = 40   # warned at three quarters; on the last step it may only finish, with what it found
     service_max_steps: int = 8
     subagent_max_seconds: int = 900  # a backstop: stopped by time, a subagent leaves only its last note
-    stuck_after: int = 10   # page changes, all back to pages it had been on, before a browser subagent is told to finish
+    stuck_after: int = 10   # page changes, all back to pages it had been on, before a browser subagent must finish
     max_tokens: int = 0     # per run; 0: the agent's role limit
 
 
@@ -36,9 +36,11 @@ class WritePermission(BaseModel):
 class SubagentType(BaseModel):
     name: str = ""
     kind: Literal["research", "act", "compute"]
-    works_on: Literal["web", "site", "service", "records", "code"]
+    works_on: Literal["web", "site", "service", "records", "code", "source"]  # source: one site or one service
     roles: list[str]
     does: str
+    learns: bool = False        # sees the industry's terms, and its findings are kept for later runs
+    service_max_steps: int | None = None  # its own operations limit through a service; the budget's when unset
 
     @model_validator(mode="after")
     def _small(self):
@@ -59,6 +61,12 @@ class Catalog(BaseModel):
 
     def permission(self, name: str) -> WritePermission | None:
         return next((p for p in self.write_permissions if p.name.lower() == (name or "").strip().lower()), None)
+
+    def works_on(self, type_name: str, site_id: str) -> str:
+        """Where a subagent of this type works: its type's place; for a type that works on a source, the site its
+        brief names, or else the service."""
+        w = self.types[type_name].works_on
+        return ("site" if site_id else "service") if w == "source" else w
 
     def granted(self, type_name: str) -> set[str]:
         """The action types a subagent type's roles grant together."""

@@ -28,11 +28,12 @@ class Brief(BaseModel):
     goal: str = Field(description="The one question to research, or the one action to take")
     done_when: str = Field(description="What counts as done")
     given_facts: list[str] = Field(default=[], description="The facts it needs, handed over from your knowledge")
-    site_id: str = Field(default="", description="Site types: the one site. Leave empty for every other type")
+    site_id: str = Field(default="", description="Site types, and a learner working on a site: the one site. "
+                                                 "Leave empty for every other type")
     login: str = Field(default="", description="The login label to use on the site, when it has several")
     start_url: str = Field(default="", description="Optional: the page to start from")
     use_held_session: bool = Field(default=False, description="Work in the held session open for its site")
-    service_id: str = Field(default="", description="Service types: the one service")
+    service_id: str = Field(default="", description="Service types, and a learner working on a file: the one service")
     write_permission: str = Field(default="", description="Act types: the one write permission, by name")
     row: list[Named] = Field(default=[], description="Act types: the one row to write, as name and value pairs")
     expression: str = Field(default="", description="Calculator: an arithmetic expression over input names")
@@ -57,7 +58,10 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
     if not b.goal.strip() or not b.done_when.strip():
         errors.append("a brief needs a goal and what counts as done")
 
-    if t.works_on == "site":
+    on = cat.works_on(b.type, b.site_id)
+    if t.works_on == "source" and bool(b.site_id) == bool(b.service_id):
+        errors.append(f"a {b.type} works on one site or one service, named in its brief: give exactly one")
+    if on == "site":
         if not b.site_id or "," in b.site_id or " " in b.site_id.strip():
             errors.append(f"a {b.type} works on exactly one site, named in its brief")
         elif b.site_id not in role.allowed_sites or b.site_id not in profiles:
@@ -70,10 +74,10 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
                 errors.append(f"no held session is open for {site.name}")
     elif b.site_id:
         errors.append(f"a {b.type} doesn't work on a site; leave site_id empty")
-    if t.works_on == "web" and (b.login or b.use_held_session):
+    if on == "web" and (b.login or b.use_held_session):
         errors.append("a web-finder never signs in")
 
-    if t.works_on == "service":
+    if on == "service":
         if not b.service_id:
             errors.append(f"a {b.type} needs the one service it works through")
         elif b.service_id not in role.allowed_services or b.service_id not in service_profiles():
@@ -85,7 +89,7 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
             errors.append(f"an act subagent writes under one of the coordinator's write permissions; "
                           f"'{b.write_permission}' isn't one")
         else:
-            target = {"site": b.site_id, "service": b.service_id, "records": "business_knowledge"}.get(t.works_on)
+            target = {"site": b.site_id, "service": b.service_id, "records": "business_knowledge"}.get(on)
             if p.target != target:
                 errors.append(f"'{p.name}' is for {p.target}, not {target or 'this type'}")
             if not set(p.actions) & cat.granted(b.type):

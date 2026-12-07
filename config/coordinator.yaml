@@ -80,7 +80,8 @@ roles:
   records-keeper: [read, create_draft, edit]
 
 # Subagent types: general, one kind of research or one kind of write, at most three roles each.
-# works_on: web (any public page, never signed in), site (exactly one site), service, records, code.
+# works_on: web (any public page, never signed in), site (exactly one site), service, records, code, source (one site
+# or one service, as its brief names). learns: it sees the industry's terms and what it finds is kept for later runs.
 types:
   web-finder:
     kind: research
@@ -104,6 +105,16 @@ types:
     does: >-
       Works on a whole CSV or XLSX file in code through the tables service: its shape, counts by column, filtered
       copies, labels for each row; hands back new files and their shape, never all the rows
+  learner:
+    kind: research
+    works_on: source
+    roles: [web-reader, document-handler]
+    learns: true
+    service_max_steps: 16
+    does: >-
+      Finds out as much as it can about how the business does its work from one site or one file (a file through the
+      service that reads it): what decides how each kind of item is labeled, filled in or handled, and what it
+      relates to; reports each lesson with how strong it is, and its lessons are kept for later runs
   site-editor:
     kind: act
     works_on: site

@@ -1101,3 +1101,13 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
 - Not adopted: "prove it on past work before doing it at scale" (user: too strict, and unclear how it applies during
   a run; the coordinator would have to do too much).
 - Not yet built: giving every judging subagent the business's most similar past work, not only classify's rows.
+
+## A learner subagent type (user, 2026-12-07)
+- The user: "build out a specialized learner as a subagent whose job is to figure out as much knowledge as possible
+  from a given site/document. The coordinator seems like it's doing some of the learning too." In two learning runs
+  the coordinator briefed a file-processor for top counts and wrote the rules itself, once at category level only.
+- One type, not one per source: a learner works on a source, one site or one service (a file), as its brief names
+  (CO-2.15). It reads only, sees the industry's glossary, has a larger operations limit (16), and code sends its
+  findings to the knowledge inbox when the run ends, so learning doesn't depend on the coordinator choosing to keep.
+- The user stated as industry knowledge that nearly everything relates back to a property (pack v23, glossary).
+

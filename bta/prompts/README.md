@@ -47,6 +47,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `subagent_site_remover.md` | (inserted) | `coordinator/workers.py` | The site-remover type's rules, inserted as `$type_rules` |
 | `subagent_file_reader.md` | (inserted) | `coordinator/workers.py` | The file-reader type's rules, inserted as `$type_rules` |
 | `subagent_file_processor.md` | (inserted) | `coordinator/workers.py` | The file-processor type's rules, inserted as `$type_rules` |
+| `subagent_learner.md` | (inserted) | `coordinator/workers.py` | The learner type's rules (on a site or a file), inserted as `$type_rules` |
 | `subagent_service_writer.md` | (inserted) | `coordinator/workers.py` | The service-writer type's rules, inserted as `$type_rules` |
 | `subagent_records_keeper.md` | (inserted) | `coordinator/workers.py` | The records-keeper type's rules, inserted as `$type_rules` |
 

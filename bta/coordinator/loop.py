@@ -328,7 +328,7 @@ class Coordinator:
                 pending[b.write_permission] = pending.get(b.write_permission, 0) + 1
             self.ctx.emit(sub["seq"], "subagent", f"{b.ref} ({b.type}) launched: {b.goal}")
             tokens0 = self.ctx.meter.used
-            works_on = self.cat.types[b.type].works_on
+            works_on = self.cat.works_on(b.type, b.site_id)
             try:
                 if works_on in ("web", "site"):
                     rep = await workers.browser_task(self, sub, b, self.cat)
@@ -422,6 +422,28 @@ class Coordinator:
         self.ctx.emit(None, "questions", f"Turn {turn}: asked the requester {len(items)} question(s)")
         return {"status": "waiting_for_answers", "questions": items}
 
+    def _keep_lessons(self, already: list[str]) -> list[str]:
+        """What subagents of a learning type found, kept for later runs whatever the coordinator keeps: learning that
+        ends with the run isn't learning."""
+        kept = []
+        for s in store.subagents(self.run_id):
+            t = self.cat.types.get(s["type"])
+            report = s["report"] if isinstance(s["report"], dict) else {}
+            if not t or not t.learns or s["status"] != "done":
+                continue
+            for f in report.get("findings") or []:
+                fact = str(f.get("fact") or "").strip()
+                if not fact or fact in already or find_secrets(fact):
+                    continue
+                try:
+                    inbox.push(self.ctx.agent.customer_id, self.ctx.agent.id, self.run_id, None, "business", fact,
+                               evidence=f"learned by {s['ref']} in run {self.run_id}: "
+                                        f"{f.get('evidence') or 'its report'}")
+                    kept.append(fact)
+                except Exception as e:
+                    self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
+        return kept
+
     def _finish(self, d: Decision | None, stop: StopRun | None) -> dict:
         for h in store.open_sessions(self.run_id):
             store.close_session(h["id"], "the run ended")
@@ -436,6 +458,7 @@ class Coordinator:
                     kept.append(fact)
                 except Exception as e:
                     self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
+        kept += self._keep_lessons(kept)
         met = d is not None and d.finish == "done"
         partly = d is not None and d.finish == "partial"
         rep = {"engine": "coordinator", "objective": self.ctx.flags.get("objective"),

@@ -43,8 +43,9 @@ The whole design is doc 12 and the architecture page (`docs/architecture.html`).
 - **Capabilities are dropped as a setting.** What a subagent uses (browser, tools, channels) follows from its roles.
 - **A write** is allowed only when the brief names one of the coordinator's write permissions, the type's roles grant
   that kind of action, and the row is within the permission's target and limits. Nothing waits for review.
-- **The catalog:** web-finder, site-reader, file-reader, file-processor (research); site-editor, site-remover,
-  service-writer, records-keeper (act); calculator (compute).
+- **The catalog:** web-finder, site-reader, file-reader, file-processor, learner (research); site-editor,
+  site-remover, service-writer, records-keeper (act); calculator (compute). A learner finds out how the business does
+  its work from one site or file; its lessons are kept for later runs, so the coordinator never learns by itself.
 - **Files are worked on in code.** Site subagents download (an export, a bill) into the file store; a file-processor
   works on a whole CSV or XLSX file through the tables service (shape, counts by column, filtered and labeled copies),
   each result a new file whose name and shape the coordinator sees, never all its rows. A file-reader reads PDFs,

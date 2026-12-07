@@ -48,9 +48,9 @@ def test_CO_7_4_a_type_with_a_fourth_role_is_refused_when_config_loads():
         catalog.load()
 
 
-def test_CO_7_the_catalog_has_nine_general_types_of_at_most_three_roles():
+def test_CO_7_the_catalog_has_ten_general_types_of_at_most_three_roles():
     cat = catalog.load()
-    assert len(cat.types) == 9
+    assert len(cat.types) == 10
     assert all(len(t.roles) <= 3 for t in cat.types.values())
     assert {t.kind for t in cat.types.values()} == {"research", "act", "compute"}
 
@@ -504,3 +504,36 @@ def test_CO_the_coordinator_sees_the_industrys_terms(fake):
     co = loop.Coordinator(loop.submit("a task", "alice"))
     text = co._knowledge_text()
     assert all(f"- {k}: {v}" in text for k, v in industry_pack().glossary.items())
+
+
+def test_CO_2_15_a_learner_works_on_one_site_or_one_service_named_in_its_brief():
+    base = dict(ref="A", type="learner", goal="learn how x is done", done_when="lessons are reported")
+    assert _check(Brief(**base, site_id=_site())) == []
+    assert _check(Brief(**base, service_id="tables")) == []
+    assert any("exactly one" in e for e in _check(Brief(**base)))
+    assert any("exactly one" in e for e in _check(Brief(**base, site_id=_site(), service_id="tables")))
+    cat = catalog.load()
+    assert cat.works_on("learner", _site()) == "site" and cat.works_on("learner", "") == "service"
+
+
+def test_CO_2_15_a_learner_sees_the_industrys_terms_and_other_types_dont():
+    from bta.config import industry_pack
+    cat = catalog.load()
+    term = next(iter(industry_pack().glossary))
+    assert term in workers._given(Brief(ref="A", type="learner", goal="g", done_when="d"), cat)
+    assert term not in workers._given(Brief(ref="B", type="file-processor", goal="g", done_when="d"), cat)
+
+
+def test_CO_2_15_a_learners_lessons_are_kept_for_later_runs_whatever_the_coordinator_keeps(fake):
+    from bta.knowledge import inbox
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    for ref, type_, status in (("L", "learner", "done"), ("P", "file-processor", "done"), ("M", "learner", "not_done")):
+        sub = store.new_subagent(run_id, 1, ref, type_, "research", {}, [])
+        store.end_subagent(sub["id"], status, {"ref": ref, "status": status, "findings": [
+            {"fact": f"lesson from {ref}: x goes with y in 9 of 10 rows", "evidence": "f.csv, columns x and y"}]}, 0)
+    co = loop.Coordinator(run_id)
+    kept = co._keep_lessons([])
+    assert kept == ["lesson from L: x goes with y in 9 of 10 rows"]
+    notes = inbox.run_notes(run_id)
+    assert [n["fact"] for n in notes] == kept and "learned by L" in notes[0]["evidence"]

@@ -269,6 +269,7 @@ flowchart LR
       <tr><td class="mono">site-reader</td><td>research</td><td>Reads facts or a list from one site, signed in or not</td><td>web-reader</td><td>"List the active leases at 932 Marywood Dr on Apartments.com"</td></tr>
       <tr><td class="mono">file-reader</td><td>research</td><td>Reads one PDF, Google Sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
       <tr><td class="mono">file-processor</td><td>research</td><td>Works on a whole CSV or XLSX file in code: shape, counts, filtered and labeled copies, each a new file</td><td>document-handler</td><td>"How was each payee in this export categorized before?"</td></tr>
+      <tr><td class="mono">learner</td><td>research</td><td>Finds out how the business does its work from one site or one file: what decides how each kind of item is labeled or handled, and what it relates to; lessons with their strength, kept for later runs</td><td>web-reader, document-handler</td><td>"Learn from this export how transactions were categorized"</td></tr>
       <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
       <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
       <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
@@ -392,7 +393,7 @@ flowchart TB
   S1["web-finder (research)<br/>does the city have its own water portal?"]
   S2["web-finder (research)<br/>is the water billed on BS&amp;A?"]
   S3["site-editor (act)<br/>post one bill, under a write permission"]
-  S4["file-processor (research)<br/>count how past rows were labeled,<br/>in a whole exported file, in code"]
+  S4["learner (research)<br/>how past rows were labeled,<br/>from a whole exported file"]
   SK[("Working session knowledge")]
   BK -->|"only the coordinator reads it"| C
   C -->|"brief + the facts it needs"| S1
@@ -554,6 +555,7 @@ flowchart LR
       <tr><td class="mono">site-remover</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one delete, under its permission</td><td>Verifier reads the page</td></tr>
       <tr><td class="mono">file-reader</td><td>A service: PDFs, Google Sheets, email</td><td>yes</td><td>a connected account</td><td>never</td><td>Evidence: the file and where in it</td></tr>
       <tr><td class="mono">file-processor</td><td>The tables service: CSV and XLSX files, in code</td><td>yes: picks operations; labels a row no rule or history settles</td><td>never</td><td>never</td><td>New files and their shape, never all the rows</td></tr>
+      <tr><td class="mono">learner</td><td>One site in the browser, or one file through its service</td><td>yes: what to look at, and the lessons</td><td>if the site needs it</td><td>never</td><td>Each lesson's strength and evidence; lessons go to the knowledge inbox</td></tr>
       <tr><td class="mono">service-writer</td><td>A service: texts, email drafts, forms, sheets, signatures</td><td>yes</td><td>a connected account</td><td>one write, under its permission</td><td>Code reads back the service's answer</td></tr>
       <tr><td class="mono">records-keeper</td><td>The business's records</td><td>yes</td><td>none</td><td>one change, under its permission</td><td>Code: the new record version; the manager can undo</td></tr>
       <tr><td class="mono">calculator</td><td>Code</td><td>no</td><td>none</td><td>never</td><td>Code: the inputs, a worked example</td></tr>
