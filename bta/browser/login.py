@@ -114,7 +114,8 @@ async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds
 
 def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str, account: str | None = None) -> StopRun:
     """LG-1.7: a failed login or expired credentials sends a notice to the manager, naming site and failure."""
-    credentials.set_status(ctx.agent.id, credentials.key(site.id, account), "login_failing")
+    if kind in ("invalid_credentials", "credentials_expired"):  # only what the password itself caused
+        credentials.set_status(ctx.agent.id, credentials.key(site.id, account), "login_failing")
     who = f" ({account})" if account else ""
     message = f"Login to {site.name}{who} failed: {kind.replace('_', ' ')}. Run {ctx.run_id} stopped."
     db.notify(ctx.agent.manager_id, ctx.run_id, "login_failure", message)
@@ -235,7 +236,10 @@ async def ensure_session(ctx: RunContext, site: SiteProfile, account: str | None
     who = f" as {account}" if account else ""
     await ctx.runtime.goto(lc.check_url)
     if await _signed_in(ctx, lc.logged_in_selector):
-        if not account or ctx.signed_in.get(site.id) == account:
+        # A site with one login: whatever session the profile holds is that login, so there's nothing to switch.
+        if not account or ctx.signed_in.get(site.id) == account \
+                or credentials.accounts(ctx.agent.id, site.id) == [account]:
+            ctx.signed_in[site.id] = account
             ctx.emit(None, "session", f"Already signed in to {site.name}{who}")
             return
         await _sign_out(ctx, site)

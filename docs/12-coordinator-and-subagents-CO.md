@@ -81,7 +81,8 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-2.10 | **Site notes.** When it finishes, the coordinator proposes what later runs should know about a site: a route that worked, a page that was a dead end, each with the page it's about and the subagent whose route showed it. They go to the knowledge inbox as site notes; the scheduled filing run adds them to the site map under the write permission "keep site notes", with the run that saw them. The site map changes in this one place, never during a run | Proposed |
 | CO-2.11 | **A browser subagent's budget is steps**, with a time limit only as a backstop. The browser library warns it at three quarters of its steps and allows only finishing on its last step, asking for everything it found. Everything the library tells the model (its loop nudges, budget warnings and forced finish) is kept with the step in the subagent's record | Proposed |
 | CO-2.12 | **Going in circles.** Code watches what a browser subagent's pages show. When its last page changes all went back to pages it had already seen, it's told once; if it keeps circling, only finishing is allowed and it ends **stuck** with what it found. A second try at the same thing is allowed; one that ends at the same dead end is reported as such, and the coordinator takes what it has | Proposed |
-| CO-2.13 | **Downloads are kept.** A PDF or CSV file a site subagent downloads (an export, a bill) goes to the file store with the run, the site and the subagent; its report lists it (with the rows of a CSV) and the session knowledge notes it, so the coordinator can hand it to a file-reader. For a long list a site can export, one export is read instead of the pages | Proposed |
+| CO-2.13 | **Downloads are kept.** A PDF, CSV or XLSX file a site subagent downloads (an export, a bill) goes to the file store with the run, the site and the subagent; its report lists it (with the rows of a CSV) and the session knowledge notes it, so the coordinator can hand it to a file-processor (CSV, XLSX) or a file-reader (PDF). For a long list a site can export, one export is read instead of the pages | Proposed |
+| CO-2.14 | **Files are worked on in code.** A file-processor works on a whole CSV or XLSX file through the tables service: its shape (columns, rows, blanks per column, a few example rows), counts by column (how rows already done were labeled), filtered copies, and a label for each row. Each result is a new file with its shape, never all its rows, so a file of any size stays a file. A file a service subagent makes is listed under files in its report and noted in the session knowledge. A file-reader reads PDFs, Google Sheets and email | Proposed |
 
 ## Working session knowledge
 | ID | Requirement | Priority |
@@ -109,6 +110,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-6.3 | Before handing a held session to a subagent, code checks it's still signed in and signs in again if it has expired. A subagent that loses its tab loses only its tab: the session stays open for the next one | Proposed |
 | CO-6.4 | The coordinator closes a held session when no planned work needs it, and every held session closes when the run ends or waits; its cookies are written back to the agent's profile. A site used once gets no held session: its one subagent signs in as usual | Proposed |
 | CO-6.5 | Held sessions are logged: when each was opened and closed and why, each sign-in, and which subagents used it | Proposed |
+| CO-6.6 | A held session that can't be opened (a blocker, a sign-out that didn't take) doesn't stop the run: the coordinator is told why on its next turn and decides. A login the coordinator names that the site doesn't have means the site's only login when it has one, and a site with one login is never signed out to switch. Only a password the site rejects or reports expired marks the credential as failing | Proposed |
 
 ## Subagent types
 | ID | Requirement | Priority |
@@ -124,7 +126,8 @@ The catalog:
 |---|---|---|---|
 | web-finder | research | Finds where something is on the web: which address a name means, which site holds an account | web-searcher, web-reader |
 | site-reader | research | Reads facts or a list from one site, signed in or not | web-reader |
-| file-reader | research | Reads one file, PDF, sheet or email | document-handler |
+| file-reader | research | Reads one PDF, Google Sheet or email | document-handler |
+| file-processor | research | Works on a whole CSV or XLSX file in code: shape, counts, filtered and labeled copies, each a new file | document-handler |
 | site-editor | act | One create, edit or submit on one item on one site | web-reader, web-editor |
 | site-remover | act | One delete on one item on one site; apart from site-editor because deleting is riskier | web-reader, web-remover |
 | service-writer | act | One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature | text-communicator, email-drafter, document-handler |

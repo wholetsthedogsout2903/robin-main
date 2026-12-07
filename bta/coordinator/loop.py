@@ -133,6 +133,14 @@ class Coordinator:
                 out[site_id] = labels
         return out
 
+    def _site_login(self, site_id: str, label: str) -> str:
+        """The login to use: the label given when the site has it; the site's only login when it has one, whatever
+        it was called (so naming it never makes code sign out to switch)."""
+        have = credentials.accounts(self.ctx.agent.id, site_id)
+        if label in have or len(have) != 1:
+            return label
+        return have[0]
+
     def _knowledge_text(self) -> str:
         records = business.latest(self.ctx.agent.customer_id, self.ctx.role.knowledge_collections)
         index = business.by_id(business.latest(self.ctx.agent.customer_id))
@@ -232,9 +240,17 @@ class Coordinator:
                 continue
             await self.site_browser()
             self.ctx.allowed_domains = list(site.allowed_domains) if self.cat.guardrails else ["*"]
+            label = self._site_login(o.site_id, o.login)
             if site.login_config:
-                await login.ensure_session(self.ctx, site, o.login or None)
-            store.open_session(self.run_id, o.site_id, o.login, turn, o.reason)
+                try:
+                    await login.ensure_session(self.ctx, site, label or None)
+                except StopRun as e:  # the coordinator hears it and decides; the run goes on
+                    if e.reason in workers.RUN_STOPS:
+                        raise
+                    problems.append(f"couldn't open a held session on {site.name}: {e.detail}. Briefs can't use "
+                                    "one there; a subagent sent to the site signs in on its own")
+                    continue
+            store.open_session(self.run_id, o.site_id, label, turn, o.reason)
             self.ctx.emit(None, "session", f"Held session opened on {site.name}: {o.reason}")
         return problems
 
@@ -286,6 +302,8 @@ class Coordinator:
         for b in d.launch:
             self.ctx.check_controls()
             called, b = b.ref, self._named(b, refs)
+            if b.site_id and b.login:
+                b = b.model_copy(update={"login": self._site_login(b.site_id, b.login)})
             if len(store.subagents(self.run_id)) >= self.cat.budgets.max_subagents:
                 reports.append({"ref": b.ref, "status": "refused", "reasons": ["the run's subagent limit is reached"]})
                 break

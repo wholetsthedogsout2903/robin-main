@@ -373,7 +373,7 @@ def download_file(request: Request, file_id: str):
         raise HTTPException(status_code=404)
     if f["run_id"]:
         _run_or_404(f["run_id"], user)
-    return FileResponse(f["path"], media_type="text/csv" if f["name"].lower().endswith(".csv") else "application/pdf",
+    return FileResponse(f["path"], media_type={".csv": "text/csv", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}.get(Path(f["name"]).suffix.lower(), "application/pdf"),
                         filename=f["name"])
 
 

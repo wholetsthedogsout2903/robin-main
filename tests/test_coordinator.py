@@ -48,9 +48,9 @@ def test_CO_7_4_a_type_with_a_fourth_role_is_refused_when_config_loads():
         catalog.load()
 
 
-def test_CO_7_the_catalog_has_eight_general_types_of_at_most_three_roles():
+def test_CO_7_the_catalog_has_nine_general_types_of_at_most_three_roles():
     cat = catalog.load()
-    assert len(cat.types) == 8
+    assert len(cat.types) == 9
     assert all(len(t.roles) <= 3 for t in cat.types.values())
     assert {t.kind for t in cat.types.values()} == {"research", "act", "compute"}
 
@@ -289,6 +289,67 @@ def test_CO_a_subagent_that_cant_sign_in_ends_blocked_and_the_run_goes_on(fake, 
     assert len(store.turns(run_id)) == 2 and rep["answer"] == "later"  # the coordinator got its next turn
 
 
+def test_CO_a_held_session_that_cant_open_is_reported_and_a_made_up_login_means_the_sites_only_one(fake, monkeypatch):
+    from bta.accounts import credentials
+    from bta.browser import login
+    from bta.engine.run_context import StopRun
+    db.init()
+    cat, role, profiles = _setup()
+    site = next(s for s in role.allowed_sites if s in profiles and profiles[s].login_config)
+    credentials.save(cat.agent_id, site, "u", "fake-pass", None, "store", "test")  # one login, no label
+    asked = []
+
+    async def no_browser(self):
+        pass
+
+    async def refused(ctx, s, account=None):
+        asked.append(account)
+        raise StopRun("login_blocked", "the site: sign out failed")
+    monkeypatch.setattr(loop.Coordinator, "site_browser", no_browser)
+    monkeypatch.setattr(login, "ensure_session", refused)
+    fake.responses["Decision"] = [_decision(open_sessions=[loop.SessionChange(site_id=site, login="made-up",
+                                                                              reason="r")]),
+                                  _decision(finish="cannot", answer="later")]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert asked == [None]  # the site's only login, not a label it doesn't have
+    turns = store.turns(run_id)
+    assert len(turns) == 2 and "couldn't open a held session" in turns[1]["shown_user"]
+    assert rep["answer"] == "later" and store.open_sessions(run_id) == []
+
+
+def test_CO_one_login_is_never_signed_out_to_switch_and_only_a_password_problem_marks_it_failing(monkeypatch):
+    from types import SimpleNamespace
+    from bta.accounts import credentials
+    from bta.browser import login
+    db.init()
+    cat, role, profiles = _setup()
+    site = profiles[next(s for s in role.allowed_sites if s in profiles and profiles[s].login_config)]
+    credentials.save(cat.agent_id, credentials.key(site.id, "only"), "u", "fake-pass", None, "store", "test")
+    events = []
+
+    async def goto(url):
+        pass
+
+    async def signed_in(ctx, selector):
+        return True
+
+    async def sign_out(ctx, s):
+        events.append("signed out")
+    monkeypatch.setattr(login, "_signed_in", signed_in)
+    monkeypatch.setattr(login, "_sign_out", sign_out)
+    agent, _ = agent_and_role(cat.agent_id)
+    ctx = SimpleNamespace(runtime=SimpleNamespace(goto=goto), signed_in={}, agent=agent, run_id="r1",
+                          emit=lambda *a: events.append(a[2]))
+    asyncio.run(login.ensure_session(ctx, site, "only"))
+    assert "signed out" not in events and ctx.signed_in[site.id] == "only"
+    monkeypatch.setattr(db, "notify", lambda *a: None)
+    login._fail(ctx, site, "sign_out_failed", "login_blocked", "only")
+    assert credentials.ref(cat.agent_id, credentials.key(site.id, "only"))["status"] != "login_failing"
+    login._fail(ctx, site, "invalid_credentials", "login_failed", "only")
+    assert credentials.ref(cat.agent_id, credentials.key(site.id, "only"))["status"] == "login_failing"
+
+
 def test_CO_a_subagent_going_around_the_same_pages_is_told_once_then_may_only_finish():
     from types import SimpleNamespace
     from bta.browser.executor import STUCK_GRACE, Guard
@@ -407,6 +468,27 @@ def test_CO_a_file_a_site_subagent_downloads_is_kept_and_reported(fake, monkeypa
     [f] = db.query("SELECT * FROM files WHERE run_id = ?", run_id)  # only the CSV: other kinds are left out
     assert f["name"] == kept["file"] and files.read(f).startswith(b"x,y")
     assert any(kept["file"] in x["fact"] for x in store.facts(run_id))
+
+
+def test_CO_2_14_a_file_processor_reports_the_files_it_made_and_never_their_rows(fake):
+    from bta.tools import files
+    db.init()
+    agent, _ = agent_and_role(catalog.load().agent_id)
+    files.save_output(agent.customer_id, "rows.csv", b"K,L\n" + b"k,l\n" * 50, None, None)
+    proc = Brief(ref="P", type="file-processor", goal="count by K", done_when="counts are in a file",
+                 service_id="tables")
+    fake.responses["ServiceStep"] = [
+        workers.ServiceStep(thinking="t", operation="count_by",
+                            args=[Named(name="file", value="rows.csv"), Named(name="columns", value="K")]),
+        workers.ServiceStep(thinking="t", done=True, findings=[workers.Finding(fact="one group", evidence="count_by")]),
+    ]
+    fake.responses["Decision"] = [_decision(launch=[proc]),
+                                  _decision(decision="finish", finish="done", answer="a", sources=["P"])]
+    run_id = loop.submit("count the rows", "alice")
+    asyncio.run(loop.execute(run_id))
+    rep = next(s for s in store.subagents(run_id) if s["ref"] == "file-processor-1")["report"]
+    assert rep["status"] == "done" and rep["files"] == [{"file": "rows (counts).csv"}]
+    assert any("rows (counts).csv" in k["fact"] for k in store.facts(run_id))
 
 
 def test_CO_6_a_held_session_opened_in_a_run_can_be_read_back():

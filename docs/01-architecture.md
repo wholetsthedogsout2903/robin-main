@@ -31,7 +31,7 @@ between them; a task agent's mismatch reaches the knowledge agent as a proposal 
 another agent's site logins (`logins_from`, CR-1.1b), so one site account serves both while each role keeps its own
 limits.
 
-### Proposed: coordinator, subagent types and roles (2026-12-05, brainstorming, not built)
+### Coordinator, subagent types and roles (2026-12-05; built on the co-coordinator-subagents branch)
 The whole design is doc 12 and the architecture page (`docs/architecture.html`). In short:
 
 | | Coordinator (the agent) | Subagent type | Role |
@@ -43,8 +43,12 @@ The whole design is doc 12 and the architecture page (`docs/architecture.html`).
 - **Capabilities are dropped as a setting.** What a subagent uses (browser, tools, channels) follows from its roles.
 - **A write** is allowed only when the brief names one of the coordinator's write permissions, the type's roles grant
   that kind of action, and the row is within the permission's target and limits. Nothing waits for review.
-- **The catalog:** web-finder, site-reader, file-reader (research); site-editor, site-remover, service-writer,
-  records-keeper (act); calculator (compute).
+- **The catalog:** web-finder, site-reader, file-reader, file-processor (research); site-editor, site-remover,
+  service-writer, records-keeper (act); calculator (compute).
+- **Files are worked on in code.** Site subagents download (an export, a bill) into the file store; a file-processor
+  works on a whole CSV or XLSX file through the tables service (shape, counts by column, filtered and labeled copies),
+  each result a new file whose name and shape the coordinator sees, never all its rows. A file-reader reads PDFs,
+  Google Sheets and email.
 - **One site per subagent,** given that site's map in its brief; the web-finder alone may open any public page, read
   only and never signed in.
 

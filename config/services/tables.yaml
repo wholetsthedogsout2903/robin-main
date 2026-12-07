@@ -1,0 +1,52 @@
+# Tables: work on a whole CSV or XLSX file in code, a local service on the customer's file store. Every operation
+# reads; one that makes something saves it as a new CSV file, and a stored file never changes. Bump `version` on
+# every change.
+id: tables
+name: Tables
+version: 1   # v1: describe, count_by, filter_rows, classify_rows on CSV and XLSX files
+provider: local
+automation_status: approved        # Python's csv module and openpyxl; runs in-process
+notes: |
+  Works on a whole file in code, so its size doesn't matter: results give a file's shape (columns, row count, blanks
+  per column, a few example rows), never all its rows. Files are referred to by their name in the file store. An
+  XLSX file is read one sheet at a time (sheet: its name; the first sheet when left out), saved once as its own CSV.
+  describe: a file's shape. count_by: how many rows share each combination of values in the columns, most common
+  first, saved as a new file (for example a name column with a category column shows how each name was labeled
+  before). filter_rows: a new file with only the rows that match (dated within `days`, blank in `empty` columns,
+  containing `include` or not `exclude` text: "<column>:<text>|<text>"). classify_rows: a new file with a value per
+  label for each row, from label rules, records, rows already labeled (history) and then a model; its arguments are
+  as for the classify service, and a row it isn't sure of stays unlabeled.
+operations:
+  describe:
+    action_type: read
+    args:
+      file: "CSV or XLSX file name in the file store"
+      sheet: "XLSX: the sheet's name; optional"
+  count_by:
+    action_type: read              # a new file in the store; the original never changes
+    args:
+      file: "CSV or XLSX file name in the file store"
+      columns: "comma-separated columns to count by, as in the header"
+      sheet: "XLSX: the sheet's name; optional"
+  filter_rows:
+    action_type: read              # a new file in the store; the original never changes
+    args:
+      file: "CSV or XLSX file name in the file store"
+      days: "keep rows dated within this many days before today; optional"
+      date_column: "the column holding each row's date (needed with days); optional"
+      empty: "comma-separated columns that must be blank; optional"
+      include: "keep only rows whose column contains a text: <column>:<text>|<text>, ...; optional"
+      exclude: "drop rows whose column contains a text: <column>:<text>|<text>, ...; optional"
+      sheet: "XLSX: the sheet's name; optional"
+  classify_rows:
+    action_type: read              # a new file in the store; nothing is written anywhere else
+    args:
+      file: "CSV or XLSX file name of the rows to label"
+      labels: "JSON object: label -> list of allowed value sources (file:<name>.<column>, records:<collection>, or values)"
+      key: "comma-separated column(s) that identify what a row is about"
+      columns: "comma-separated columns a model may see; empty for the key; optional"
+      history: "CSV or XLSX file of rows already labeled; optional"
+      rules: "collection of label rules (the pack's label rule collection by default); optional"
+      goal: "what the labels are for, in a sentence; optional"
+      only_missing: "yes: only rows still missing a label; optional"
+      sheet: "XLSX: the sheet's name; optional"

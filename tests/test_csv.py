@@ -24,7 +24,7 @@ def test_FS_1_4_csv_files_are_stored_and_other_kinds_refused(agent, tmp_path):
     name = _store(agent, "export.csv", "A,B\n1,2\n")
     assert files.read(files.resolve(agent.customer_id, name)) == b"A,B\n1,2\n"
     assert files.resolve(agent.customer_id, name)["path"].endswith(".csv")
-    with pytest.raises(files.FileError, match="only PDF and CSV"):
+    with pytest.raises(files.FileError, match="only PDF, CSV and XLSX"):
         files.save_output(agent.customer_id, "notes.txt", b"x", None, None)
 
 
@@ -50,7 +50,7 @@ def test_FS_1_1_BK_5_a_manager_adds_a_list_from_a_file_and_the_knowledge_agent_r
         assert run["agent_id"] == keeper.id and run["prompt"] == "Add these (the file list.csv)"
         again = c.post("/knowledge/business/file", files={"file": ("list.csv", b"x")}, data={"what": "Add"})
         assert "already has a file named" in again.text
-        assert "only PDF and CSV" in c.post("/knowledge/business/file", files={"file": ("notes.txt", b"x")},
+        assert "only PDF, CSV and XLSX" in c.post("/knowledge/business/file", files={"file": ("notes.txt", b"x")},
                                             data={"what": "Add"}).text
         assert c.get(f"/files/{files.resolve(agent.customer_id, 'list.csv')['id']}").headers["content-type"].startswith("text/csv")
 

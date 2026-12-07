@@ -96,7 +96,14 @@ types:
     kind: research
     works_on: service
     roles: [document-handler]
-    does: Reads one file, PDF, sheet or email
+    does: Reads one PDF, Google Sheet or email
+  file-processor:
+    kind: research
+    works_on: service
+    roles: [document-handler]
+    does: >-
+      Works on a whole CSV or XLSX file in code through the tables service: its shape, counts by column, filtered
+      copies, labels for each row; hands back new files and their shape, never all the rows
   site-editor:
     kind: act
     works_on: site

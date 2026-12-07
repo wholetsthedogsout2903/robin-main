@@ -117,6 +117,7 @@ The build chat only drives the real agent. The agent must build its knowledge an
   line. Still confirm consequential things: an outward-facing action going live the first time, permission or role
   changes, unsettled money amounts.
 - Ask before committing, and before restarting the user's running `bta serve`.
+- Commit messages are at most two sentences (2026-12-07): the user reads them all.
 - One repo (2026-12-04): this repo is the platform. `~/Development/browser-task-agent` is no longer kept in step.
   The platform rules above still hold: customer, site and industry specifics live only in config.
 

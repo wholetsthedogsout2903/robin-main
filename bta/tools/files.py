@@ -19,19 +19,20 @@ def _dir(customer_id: str) -> Path:
     return d
 
 
-KINDS = (".pdf", ".csv")  # FS-1.4
+KINDS = (".pdf", ".csv", ".xlsx")  # FS-1.4
 
 
 def _check(name: str, size: int) -> None:
     if not name.lower().endswith(KINDS):
-        raise FileError("only PDF and CSV files can be stored for now (FS-1.4)")
+        raise FileError("only PDF, CSV and XLSX files can be stored for now (FS-1.4)")
     if size > settings().max_file_mb * 1024 * 1024:
         raise FileError(f"files can be at most {settings().max_file_mb} MB (FS-1.4)")
 
 
 def _unique(customer_id: str, name: str) -> str:
     """FS-1.2: a run's output never takes an existing file's name."""
-    stem, suffix = name[:-4], name[-4:]
+    suffix = Path(name).suffix
+    stem = name[:-len(suffix)] if suffix else name
     candidate, n = name, 2
     while find(customer_id, candidate):
         candidate, n = f"{stem} ({n}){suffix}", n + 1
@@ -41,7 +42,7 @@ def _unique(customer_id: str, name: str) -> str:
 def _save(customer_id: str, name: str, data: bytes, origin: dict, run_id: str | None, subtask: int | None) -> dict:
     _check(name, len(data))
     fid = db.new_id()
-    path = _dir(customer_id) / f"{fid}{name[-4:].lower()}"
+    path = _dir(customer_id) / f"{fid}{Path(name).suffix.lower()}"
     path.write_bytes(data)
     db.execute("INSERT INTO files (id, customer_id, name, sha256, path, size, origin, run_id, subtask_index, created_at) "
                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", fid, customer_id, name, hashlib.sha256(data).hexdigest(),
@@ -75,7 +76,7 @@ def add_edited(customer_id: str, name: str, data: bytes, source: dict, by: str) 
         raise FileError(f"the store already has a file named '{name}'; save it under another name")
     if found:
         _check(name, len(data))
-        path = _dir(customer_id) / f"{db.new_id()}{name[-4:].lower()}"
+        path = _dir(customer_id) / f"{db.new_id()}{Path(name).suffix.lower()}"
         path.write_bytes(data)
         db.execute("UPDATE files SET sha256 = ?, path = ?, size = ?, origin = ?, created_at = ? WHERE id = ?",
                    hashlib.sha256(data).hexdigest(), str(path), len(data),

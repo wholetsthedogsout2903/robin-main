@@ -162,6 +162,7 @@ flowchart TB
   COORD["Coordinator, one per run<br/>keeps the objective, decides, does no work"]
   SUBS["Subagents, small and many<br/>research · act · compute"]
   SK[("Working session knowledge<br/>shared within the run")]
+  FS[("File store<br/>exports a site downloads · new files<br/>a file-processor makes (counts, filtered,<br/>labeled copies) · uploads")]
   WP[("Write permissions<br/>explicit, set by an admin")]
   POL["Guardrails<br/>(to be designed)"]
   EXE["Browser · tools · channels"]
@@ -172,12 +173,13 @@ flowchart TB
   COORD -->|"answer, or a question"| P
   BK -->|"only the coordinator reads it"| COORD
   COORD -->|"brief: goal, done-when, given facts,<br/>its site's map, scope, budget"| SUBS
-  SUBS -->|"report: done, partial, stuck or not,<br/>findings with evidence, what's missing and why"| COORD
+  SUBS -->|"report: done, partial, stuck or not,<br/>findings with evidence, what's missing and why,<br/>files it saved"| COORD
   SUBS <-->|"read, add findings"| SK
   COORD <-->|"confirm, supersede"| SK
   WP -->|"what may be written"| COORD
   SUBS --> POL --> EXE --> OUT
   SK -->|"facts worth keeping"| INBOX --> BK
+  SUBS <-->|"download, work on whole files in code;<br/>the coordinator sees each file's name and shape"| FS
 </pre></div>
   <h3>Around a run</h3>
   <div class="diagram"><pre class="mermaid">
@@ -207,7 +209,7 @@ flowchart LR
       <div class="who"><h3>The coordinator</h3><span class="id">one per business, for now · config/agent.yaml</span></div>
       <dl class="kv">
         <dt>Identity</dt><dd>Name, email channel, manager (<span class="mono">mgr</span>), its Chrome profile and site logins.</dd>
-        <dt>Reads</dt><dd>Sites: Apartments.com, DTE, DWSD, BS&amp;A, Stessa, ledger, billing, admin-added sites. Services: sheets, drive, pdf, csv, gmail, classify, docusign, texts. Records: all twelve collections.</dd>
+        <dt>Reads</dt><dd>Sites: Apartments.com, DTE, DWSD, BS&amp;A, Stessa, ledger, billing, admin-added sites. Services: sheets, drive, pdf, csv, tables, gmail, classify, docusign, texts. Records: all twelve collections.</dd>
         <dt>Budget</dt><dd class="mono">tokens · time · subagents per run and at once · writes per run</dd>
       </dl>
     </article>
@@ -239,7 +241,7 @@ flowchart LR
       <tr><td class="mono">web-searcher</td><td>search the web and read results</td><td>Browser (a search site)</td></tr>
       <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts)</td></tr>
       <tr><td class="mono">email-drafter</td><td>read email and draft, never send</td><td>Tools (gmail)</td></tr>
-      <tr><td class="mono">document-handler</td><td>read and fill documents, sheets and files; send for signature</td><td>Tools (pdf, csv, sheets, drive, docusign, classify)</td></tr>
+      <tr><td class="mono">document-handler</td><td>read and fill documents, sheets and files; send for signature</td><td>Tools (pdf, csv, tables, sheets, drive, docusign, classify)</td></tr>
       <tr><td class="mono">records-keeper</td><td>change the business's records</td><td>Tools (business_knowledge)</td></tr>
     </tbody>
   </table></div>
@@ -252,7 +254,8 @@ flowchart LR
     <tbody>
       <tr><td class="mono">web-finder</td><td>research</td><td>Finds where something is on the web: which address a name means, which site holds an account</td><td>web-searcher, web-reader</td><td>"Is the water for 932 Marywood Dr billed on BS&amp;A Online?"</td></tr>
       <tr><td class="mono">site-reader</td><td>research</td><td>Reads facts or a list from one site, signed in or not</td><td>web-reader</td><td>"List the active leases at 932 Marywood Dr on Apartments.com"</td></tr>
-      <tr><td class="mono">file-reader</td><td>research</td><td>Reads one file, PDF, sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
+      <tr><td class="mono">file-reader</td><td>research</td><td>Reads one PDF, Google Sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
+      <tr><td class="mono">file-processor</td><td>research</td><td>Works on a whole CSV or XLSX file in code: shape, counts, filtered and labeled copies, each a new file</td><td>document-handler</td><td>"How was each payee in this export categorized before?"</td></tr>
       <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
       <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
       <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
@@ -323,7 +326,7 @@ flowchart LR
     <div class="layer disk">
       <h3>Files on disk · data/</h3>
       <ul>
-        <li><code>files/&lt;customer&gt;/</code>: the file store (uploads, downloads, CSV outputs)</li>
+        <li><code>files/&lt;customer&gt;/</code>: the file store: PDF, CSV and XLSX files (uploads, site downloads, files a run makes)</li>
         <li><code>screenshots/&lt;run&gt;/</code>: per-step screenshots (kept 30 days)</li>
         <li><code>browser/&lt;agent&gt;/</code>: persistent Chromium profile per agent (cookies, sessions)</li>
         <li><code>secrets.enc</code> + <code>secrets.key</code>: encrypted site passwords and tokens</li>
@@ -376,6 +379,7 @@ flowchart TB
   S1["web-finder (research)<br/>does the city have its own water portal?"]
   S2["web-finder (research)<br/>is the water billed on BS&amp;A?"]
   S3["site-editor (act)<br/>post one bill, under a write permission"]
+  S4["file-processor (research)<br/>count how past rows were labeled,<br/>in a whole exported file, in code"]
   SK[("Working session knowledge")]
   BK -->|"only the coordinator reads it"| C
   C -->|"brief + the facts it needs"| S1
@@ -384,6 +388,8 @@ flowchart TB
   S1 -->|"report"| C
   S2 -->|"report"| C
   S3 -->|"report"| C
+  C -->|"brief + the file's name"| S4
+  S4 -->|"report: new files and their shape"| C
   S1 <-->|"reads, adds findings"| SK
   S2 <-->|"reads, adds findings"| SK
   S3 <-->|"reads"| SK
@@ -407,7 +413,7 @@ flowchart TB
   MET(["Objective met?"]):::code
   OWN(["Can its own knowledge settle the next question?<br/>records, requester's knowledge, session knowledge"]):::code
   HOLD(["Several subagents will work on the same site and login?"]):::code
-  SESS["Open a held session<br/>code signs in once, keeps it signed in"]:::code
+  SESS["Open a held session<br/>code signs in once, keeps it signed in;<br/>if it can't, the coordinator is told next turn"]:::code
   LAUNCH["Launch subagents<br/>code checks each brief against the type, the coordinator's<br/>read scope and write permissions; a brief may name a held session"]:::code
   WAIT["Wait for reports<br/>(several subagents may run at once)"]:::code
   STOPSUB["Stop subagents no longer needed;<br/>close held sessions no planned work needs"]:::code
@@ -444,13 +450,15 @@ flowchart TB
   CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; budget set; brief logged exactly as given"]:::code
   WORK["Works its one task<br/>on a site · through a service · by code"]
   SK[("Working session knowledge")]:::store
-  REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left"]:::code
+  REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left,<br/>files it saved (name, rows)"]:::code
+  FS[("File store<br/>downloads and new files,<br/>each noted in the session knowledge")]:::store
   STOPPED["Stopped by the coordinator<br/>or the requester: findings so far kept"]:::stop
 
   BRIEF --> CHECK --> WORK --> REP
   WORK -. "findings as it goes" .-> SK
   SK -. "what's relevant" .-> WORK
   WORK -.-> STOPPED
+  WORK -. "a file it downloads or makes" .-> FS
 </pre></div>
 
   <h3>On a site: web-finder, site-reader, site-editor, site-remover</h3>
@@ -470,6 +478,7 @@ flowchart TB
   LOST["Connection lost: a reader restarts once;<br/>an editor or remover stops and reports"]:::stop
   OUT["To the report"]:::code
   CIRC(["Its last page changes all went back<br/>to pages it had seen? (code compares what they show)"]):::code
+  DL[("File store<br/>a PDF, CSV or XLSX it downloaded (an export, a bill),<br/>noted in the session knowledge")]:::store
 
   TAB --> STEP --> ACT --> GUARD
   GUARD -->|allowed| MAP --> CIRC
@@ -481,9 +490,10 @@ flowchart TB
   MAP -. "the route" .-> OUT
   STEP -->|"done: a writer"| VER --> OUT
   ACT -.-> LOST --> OUT
+  ACT -. "a download" .-> DL -. "listed under files" .-> OUT
 </pre></div>
 
-  <h3>Through a service: file-reader, service-writer, records-keeper</h3>
+  <h3>Through a service: file-reader, file-processor, service-writer, records-keeper</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef model stroke-width:3px
@@ -492,7 +502,8 @@ flowchart TB
   classDef store stroke-dasharray:1 3
 
   STEP["Step · its type's prompt<br/>shown: brief, the file, sheet or record, session knowledge"]:::model
-  OP["One operation from the service's profile<br/>read a file or sheet · fill a form copy · send a text ·<br/>draft an email · send for signature · add or fill a record"]:::code
+  OP["One operation from the service's profile<br/>read a PDF, sheet or email · fill a form copy · send a text ·<br/>draft an email · send for signature · add or fill a record ·<br/>tables (file-processor): describe, count, filter or label a whole CSV or XLSX"]:::code
+  NEW[("File store<br/>a new file it made (counts, a filtered or labeled copy),<br/>noted in the session knowledge; the result shown is its shape")]:::store
   HOOK["Checks<br/>reads: within the brief's sources<br/>writes: only under its write permission, within its limits,<br/>to the recipient or record the brief names<br/>other guardrails: to be designed"]:::code
   BACK["Code checks the write took<br/>the message id, the filled copy, the envelope,<br/>the new record version"]:::code
   LOG[("Logged with its permission and row,<br/>counted against the limits · records: a change set the manager can undo")]:::store
@@ -501,6 +512,7 @@ flowchart TB
   STEP --> OP --> HOOK
   HOOK -->|"refused"| OUT
   HOOK -->|"a read"| STEP
+  HOOK -. "a read that makes a file" .-> NEW -. "listed under files" .-> OUT
   HOOK -->|"a write"| BACK --> LOG --> OUT
   STEP -->|"done"| OUT
 </pre></div>
@@ -527,7 +539,8 @@ flowchart LR
       <tr><td class="mono">site-reader</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>never</td><td>Evidence: the page, screenshot</td></tr>
       <tr><td class="mono">site-editor</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one row, under its permission</td><td>Verifier reads the page</td></tr>
       <tr><td class="mono">site-remover</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one delete, under its permission</td><td>Verifier reads the page</td></tr>
-      <tr><td class="mono">file-reader</td><td>A service: files, PDFs, sheets, email</td><td>yes</td><td>a connected account</td><td>never</td><td>Evidence: the file and where in it</td></tr>
+      <tr><td class="mono">file-reader</td><td>A service: PDFs, Google Sheets, email</td><td>yes</td><td>a connected account</td><td>never</td><td>Evidence: the file and where in it</td></tr>
+      <tr><td class="mono">file-processor</td><td>The tables service: CSV and XLSX files, in code</td><td>yes: picks operations; labels a row no rule or history settles</td><td>never</td><td>never</td><td>New files and their shape, never all the rows</td></tr>
       <tr><td class="mono">service-writer</td><td>A service: texts, email drafts, forms, sheets, signatures</td><td>yes</td><td>a connected account</td><td>one write, under its permission</td><td>Code reads back the service's answer</td></tr>
       <tr><td class="mono">records-keeper</td><td>The business's records</td><td>yes</td><td>none</td><td>one change, under its permission</td><td>Code: the new record version; the manager can undo</td></tr>
       <tr><td class="mono">calculator</td><td>Code</td><td>no</td><td>none</td><td>never</td><td>Code: the inputs, a worked example</td></tr>

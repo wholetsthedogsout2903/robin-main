@@ -1063,3 +1063,20 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   the file store (with the run, site and subagent), its report lists them under files with a CSV's rows, and a
   session knowledge entry names each. The site-reader prompt says an export control is reading and to export a long
   list once; the coordinator prompt says to ask for one export and hand the file to a file-reader.
+- A file-processor subagent type and a tables service (2026-12-07). In the Stessa run, file-readers asked to list an
+  export's rows, hit the 4,000-character cut on each result and retried blind, and learning how transactions were
+  labeled before was done by searching the site payee by payee (about 2M of 3M tokens) though the full history had
+  been exported twice. The user: a csv-processor that "works on the file programmatically instead of via the
+  browser"; site subagents only download (and, later, upload). Built as the file-processor type through a new tables
+  service (describe, count_by, filter_rows, classify_rows on CSV and XLSX), all reads that save what they make as a
+  new file and return its shape, never all its rows. It's a new service rather than new csv operations so the old
+  engine's csv service (filter_rows is an edit there) is unchanged. XLSX (asked for by the user) is read one sheet at
+  a time into its own CSV with openpyxl, kept once per sheet; the file store takes .xlsx (FS-1.4) and no longer
+  assumes a four-character extension. A file any service subagent makes is listed in its report and noted in the
+  session knowledge. PDF tables come later.
+- A held session that can't open (2026-12-07). Run 8e465acfa4a0 stopped on turn 1: the coordinator named Stessa's
+  only (unlabeled) login "default", code took a session it hadn't opened as possibly another login and signed out,
+  cookies alone didn't sign Stessa out, and the "sign out failed" stopped the run, marked the credential failing and
+  notified the manager. Now a named login the site doesn't have means its only one; a one-login site is never signed
+  out to switch; a held session that can't open is a problem the coordinator sees next turn; and only a rejected or
+  expired password marks a credential failing (the manager is still notified of any failed sign-in).

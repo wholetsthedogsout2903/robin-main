@@ -155,6 +155,11 @@ def run(agent: Agent, service_id: str, operation: str, args: dict, run_id: str |
         from bta.engine.llm import TokenMeter
         from bta.tools import classify
         return asyncio.run(classify.run(agent, args, TokenMeter(10 ** 9)))
+    if service_id == "tables":  # by hand; in a run the orchestrator calls it on the run's meter
+        import asyncio
+        from bta.engine.llm import TokenMeter
+        from bta.tools import tables
+        return asyncio.run(tables.run(agent, operation, args, run_id, TokenMeter(10 ** 9)))
     if service_id == "csv":
         from bta.tools import csv_rows
         return csv_rows.run(agent, operation, args, run_id)
