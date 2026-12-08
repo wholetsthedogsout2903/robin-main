@@ -1115,3 +1115,25 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   work), so a learner on a site exports and hands the file back for a learner on the file. Lessons are kept once:
   the learner's go to the inbox first, and the coordinator's keep drops a fact whose words are nearly all in one
   lesson (80%), since 13 of 30 notes were rewordings that filled the run's limit.
+
+## A learner on files works in a coding agent (user, 2026-12-08)
+- The user asked to wrap the learner around a coding agent like opencode, try it locally first, and use the current
+  Gemini model (a Gemini 4 model only if needed). Why: a service subagent with fixed table operations forgot its
+  results, never read real rows and couldn't test a lesson (run 6355784cb68a ended with no lessons).
+- Local trial (opencode 2.4.4, Gemini 3.5 Flash on Vertex, the learner's brief, the 3,404-row export): 19 lessons on
+  category, sub-category and property (unit to property, place names in the description), each tested on the
+  newest fifth of the rows; spot checks by hand agreed (one overstated its coverage: 232 of 289, all right). About
+  18 minutes, 81 steps, 3.9M tokens, nearly all read back from cache (about $1.50). Not found: tenant names to
+  property. Gemini 4 wasn't needed.
+- Built (CO-2.16): a type that works on `files` (a learner whose brief names files) runs the coding agent in
+  `data/work/<run>/<subagent>/` with read-only copies of the files, a Python of its own (`data/tools/python`, pandas
+  and openpyxl, no platform code), a private home, and an environment holding only the model provider's settings.
+  Its tools are its folder and its shell; network, install and version-control commands are refused, and no write
+  permission is ever carried out through it. It ends by writing report.json; stopped by time (25 minutes), it
+  reports its notes.md. Copies of the files are deleted when it ends; its scripts, notes and events stay.
+- Tokens toward the run's ceiling: a cached token counts a tenth, as it's priced; the trial counted 3.9M otherwise,
+  over the run's 3M ceiling.
+- Known gap, before any pilot: the shell isn't sandboxed by the operating system. The refused commands are patterns,
+  and the model credentials' file is readable from the shell. TODO: run the coding agent in an OS sandbox or
+  container with no network but the model's.
+- The tables service and file-processor stay for counts, filtered copies and labels; only learning moved.

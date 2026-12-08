@@ -6,8 +6,9 @@ import re
 from pydantic import BaseModel, Field
 
 from bta import db
-from bta.config import Role, SiteProfile, service_profiles
+from bta.config import Role, SiteProfile, agent_and_role, service_profiles
 from bta.coordinator.catalog import Catalog
+from bta.tools import files
 
 
 class Named(BaseModel):
@@ -33,7 +34,9 @@ class Brief(BaseModel):
     login: str = Field(default="", description="The login label to use on the site, when it has several")
     start_url: str = Field(default="", description="Optional: the page to start from")
     use_held_session: bool = Field(default=False, description="Work in the held session open for its site")
-    service_id: str = Field(default="", description="Service types, and a learner working on a file: the one service")
+    service_id: str = Field(default="", description="Service types: the one service")
+    files: list[str] = Field(default=[], description="Types that work on files, and a learner working on files: "
+                                                     "the files it works on, by their names in the file store")
     write_permission: str = Field(default="", description="Act types: the one write permission, by name")
     row: list[Named] = Field(default=[], description="Act types: the one row to write, as name and value pairs")
     expression: str = Field(default="", description="Calculator: an arithmetic expression over input names")
@@ -58,9 +61,9 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
     if not b.goal.strip() or not b.done_when.strip():
         errors.append("a brief needs a goal and what counts as done")
 
-    on = cat.works_on(b.type, b.site_id)
-    if t.works_on == "source" and bool(b.site_id) == bool(b.service_id):
-        errors.append(f"a {b.type} works on one site or one service, named in its brief: give exactly one")
+    on = cat.works_on(b.type, b.site_id, b.files)
+    if t.works_on == "source" and sum(map(bool, (b.site_id, b.service_id, b.files))) != 1:
+        errors.append(f"a {b.type} works on one site, one service or its files, named in its brief: give exactly one")
     if on == "site":
         if not b.site_id or "," in b.site_id or " " in b.site_id.strip():
             errors.append(f"a {b.type} works on exactly one site, named in its brief")
@@ -102,6 +105,20 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
     elif b.write_permission or b.row:
         errors.append(f"a {b.type} doesn't write; leave write_permission and row empty")
 
+    if on == "files":
+        if t.kind != "research":
+            errors.append(f"a {b.type} can't write: work on files in code only reads")
+        if not b.files:
+            errors.append(f"a {b.type} needs the files it works on, by their names in the file store")
+        customer_id = agent_and_role(cat.agent_id)[0].customer_id
+        for name in b.files:
+            try:
+                files.resolve(customer_id, name)
+            except files.FileError as e:
+                errors.append(str(e))
+    elif b.files:
+        errors.append(f"a {b.type} doesn't work on files; leave files empty")
+
     if t.kind == "compute" and not b.expression.strip():
         errors.append("a calculator needs an expression")
     return errors
@@ -114,7 +131,8 @@ def _words(text: str) -> set[str]:
 def repeats(new: Brief, old: Brief) -> bool:
     """A brief that tries nothing new: the same type, place, sign-in, start page, write and goal as an earlier one,
     and no fact the earlier one wasn't handed. Rewording the test for done doesn't make it new."""
-    same = ("type", "site_id", "login", "start_url", "use_held_session", "service_id", "write_permission", "expression")
+    same = ("type", "site_id", "login", "start_url", "use_held_session", "service_id", "files", "write_permission",
+            "expression")
     return (all(getattr(new, f) == getattr(old, f) for f in same) and new.row_dict() == old.row_dict()
             and _words(new.goal) == _words(old.goal)
             and _words(" ".join(new.given_facts)) <= _words(" ".join(old.given_facts)))

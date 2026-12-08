@@ -2,6 +2,7 @@
 calculator, and the coordinator's loop with everything it was shown and decided kept. Values are opaque."""
 
 import inspect
+import json
 import asyncio
 
 import pytest
@@ -565,3 +566,94 @@ def test_CO_a_browser_subagent_never_reads_a_downloaded_file_only_its_own_notes(
     g = SimpleNamespace(ctx=SimpleNamespace(runtime=SimpleNamespace(downloads_dir=tmp_path)))
     assert _downloaded(g, "export.csv") and _downloaded(g, str(tmp_path / "export.csv"))
     assert not _downloaded(g, "todo.md")
+
+
+FAKE_CODER = '''#!{python}
+"""A stand-in for the coding agent: it says what it saw, as events, and writes its report or only its notes."""
+import json, os, sys, time
+print(json.dumps({{"type": "tool_use", "part": {{"tool": "shell", "state": {{"input": {{"command": "describe"}}}}}}}}),
+      flush=True)
+print(json.dumps({{"type": "step_finish", "part": {{"tokens": {{"input": 50, "output": 5}}}}}}), flush=True)
+open("seen.json", "w").write(json.dumps({{"files": sorted(os.listdir(".")), "env": dict(os.environ),
+                                          "task": sys.argv[-1]}}))
+open("notes.md", "w").write("so far: column K goes with L")
+if "{mode}" == "slow":
+    time.sleep(30)
+else:
+    open("report.json", "w").write(json.dumps({{"done": True, "findings": [
+        {{"fact": "K decides L in 50 of 50 rows", "evidence": "rows.csv, columns K and L"}}], "left": ""}}))
+'''
+
+
+def _fake_coder(tmp_path, mode="done", max_seconds=60):
+    import sys
+    script = tmp_path / "fake_coder"
+    script.write_text(FAKE_CODER.format(python=sys.executable, mode=mode))
+    script.chmod(0o755)
+    path = config.CONFIG_DIR / "coordinator.yaml"
+    raw = yaml.safe_load(path.read_text())
+    raw["coordinator"]["coding_agent"] = {"command": str(script), "python": sys.executable, "max_seconds": max_seconds}
+    path.write_text(yaml.safe_dump(raw, sort_keys=False))
+
+
+def _learn_from_file(fake, name="rows.csv"):
+    from bta.tools import files
+    db.init()
+    agent, _ = agent_and_role(catalog.load().agent_id)
+    files.save_output(agent.customer_id, "rows.csv", b"K,L\n" + b"k,l\n" * 50, None, None)
+    learner = Brief(ref="L", type="learner", goal="learn what decides L", done_when="lessons are tested",
+                    files=[name])
+    fake.responses["Decision"] = [_decision(launch=[learner]), _decision(finish="done", answer="a")]
+    run_id = loop.submit("learn from the rows", "alice")
+    asyncio.run(loop.execute(run_id))
+    return run_id, next(s for s in store.subagents(run_id) if s["ref"] == "learner-1")
+
+
+def test_CO_2_16_a_learner_on_files_works_in_the_coding_agent_on_copies_and_its_lessons_are_kept(fake, tmp_path,
+                                                                                                   monkeypatch):
+    from bta.coordinator import coder
+    from bta.knowledge import inbox
+    _fake_coder(tmp_path)
+    monkeypatch.setenv("SOME_SECRET_TOKEN", "opaque-value-1")
+    run_id, sub = _learn_from_file(fake)
+    rep = sub["report"]
+    assert rep["status"] == "done" and rep["findings"][0]["fact"] == "K decides L in 50 of 50 rows"
+    assert any(f["fact"] == "K decides L in 50 of 50 rows" for f in store.facts(run_id))
+    assert [n["fact"] for n in inbox.run_notes(run_id)] == ["K decides L in 50 of 50 rows"]  # a lesson, kept
+    ws = coder.workspace(run_id, "learner-1")
+    seen = json.loads((ws / "seen.json").read_text())
+    assert "rows.csv" in seen["files"] and not (ws / "rows.csv").exists()  # it had a copy; the copy isn't kept
+    assert "SOME_SECRET_TOKEN" not in seen["env"] and seen["env"]["HOME"].startswith(str(ws))
+    assert "learn what decides L" in seen["task"] and "rows.csv" in seen["task"]
+    assert rep["tokens"] >= 55
+
+
+def test_CO_2_16_a_coding_agent_stopped_by_time_reports_its_own_notes(fake, tmp_path):
+    _fake_coder(tmp_path, mode="slow", max_seconds=3)
+    _, sub = _learn_from_file(fake)
+    rep = sub["report"]
+    assert rep["status"] == "not_done" and "time" in rep["final"] and "K goes with L" in rep["notes"]
+
+
+def test_CO_2_16_a_brief_on_files_names_files_in_the_store_and_only_a_reader_works_on_them(fake):
+    from bta.tools import files
+    db.init()
+    agent, _ = agent_and_role(catalog.load().agent_id)
+    files.save_output(agent.customer_id, "rows.csv", b"K\nk\n", None, None)
+    base = dict(goal="learn", done_when="d")
+    assert _check(Brief(ref="A", type="learner", files=["rows.csv"], **base)) == []
+    assert any("no file named" in e for e in _check(Brief(ref="A", type="learner", files=["other.csv"], **base)))
+    assert any("exactly one" in e for e in _check(Brief(ref="A", type="learner", files=["rows.csv"],
+                                                        site_id=_site(), **base)))
+    assert any("doesn't work on files" in e for e in _check(Brief(ref="A", type="file-reader", service_id="tables",
+                                                                  files=["rows.csv"], **base)))
+    assert catalog.load().works_on("learner", "", ["rows.csv"]) == "files"
+
+
+def test_CO_2_16_without_the_coding_agent_set_up_a_learner_on_files_ends_blocked(fake):
+    path = config.CONFIG_DIR / "coordinator.yaml"
+    raw = yaml.safe_load(path.read_text())
+    raw["coordinator"]["coding_agent"] = {"command": "missing/program", "python": "missing/python"}
+    path.write_text(yaml.safe_dump(raw, sort_keys=False))
+    _, sub = _learn_from_file(fake)
+    assert sub["report"]["status"] == "blocked" and "isn't set up" in sub["report"]["final"]

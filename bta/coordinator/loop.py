@@ -16,7 +16,7 @@ from bta.accounts import credentials
 from bta.browser import login, site_map
 from bta.browser.runtime import Runtime
 from bta.config import agent_and_role, industry_pack, service_profiles, site_profiles
-from bta.coordinator import catalog, store, workers
+from bta.coordinator import catalog, coder, store, workers
 from bta.coordinator.brief import Brief, check, repeats
 from bta.engine import llm
 from bta.engine.run_context import RunContext, StopRun
@@ -328,9 +328,11 @@ class Coordinator:
                 pending[b.write_permission] = pending.get(b.write_permission, 0) + 1
             self.ctx.emit(sub["seq"], "subagent", f"{b.ref} ({b.type}) launched: {b.goal}")
             tokens0 = self.ctx.meter.used
-            works_on = self.cat.works_on(b.type, b.site_id)
+            works_on = self.cat.works_on(b.type, b.site_id, b.files)
             try:
-                if works_on in ("web", "site"):
+                if works_on == "files":
+                    rep = await coder.code_task(self, sub, b, self.cat, workers._report)
+                elif works_on in ("web", "site"):
                     rep = await workers.browser_task(self, sub, b, self.cat)
                 elif works_on in ("service", "records"):
                     rep = await workers.service_task(self, sub, b, self.cat)

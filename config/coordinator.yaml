@@ -29,6 +29,18 @@ coordinator:
     stuck_after: 10
     max_tokens: 3000000      # per run, in place of the agent's role limit (1M stopped a run mid-read)
 
+  # The coding agent a subagent working on files runs (a learner on an export): opencode, an open-source coding
+  # agent, pinned and installed in the data folder, with a Python of its own for the code it writes:
+  #   npm install --prefix data/tools @opencode/cli@2.4.4
+  #   uv venv data/tools/python && uv pip install --python data/tools/python/bin/python pandas openpyxl
+  # It uses the subagents' model from settings.yaml. 2026-12-08, a local trial on a 3,400-row export with Gemini 3.5
+  # Flash: 19 lessons on category, sub-category and property, each tested on the newest fifth of the rows, in about
+  # 18 minutes and 80 steps (3.8M tokens, nearly all read back from the model's cache).
+  coding_agent:
+    command: data/tools/node_modules/.bin/opencode
+    python: data/tools/python/bin/python
+    max_seconds: 1500
+
   # What may be written. Anything not listed is never written; reading is the default. Each act subagent writes under
   # exactly one of these, named in its brief, for one row.
   write_permissions:
@@ -80,8 +92,9 @@ roles:
   records-keeper: [read, create_draft, edit]
 
 # Subagent types: general, one kind of research or one kind of write, at most three roles each.
-# works_on: web (any public page, never signed in), site (exactly one site), service, records, code, source (one site
-# or one service, as its brief names). learns: it sees the industry's terms and what it finds is kept for later runs.
+# works_on: web (any public page, never signed in), site (exactly one site), service, records, code, files (copies of
+# files from the file store, in the coding agent), source (one site, one service or files, as its brief names).
+# learns: it sees the industry's terms and what it finds is kept for later runs.
 types:
   web-finder:
     kind: research
@@ -112,9 +125,10 @@ types:
     learns: true
     service_max_steps: 16
     does: >-
-      Finds out as much as it can about how the business does its work from one site or one file (a file through the
-      service that reads it): what decides how each kind of item is labeled, filled in or handled, and what it
-      relates to; reports each lesson with how strong it is, and its lessons are kept for later runs
+      Finds out as much as it can about how the business does its work from one site, or from files in the file
+      store (named in its brief, learned from whole in code, each lesson tested on rows it wasn't learned from): what
+      decides how each kind of item is labeled, filled in or handled, and what it relates to; reports each lesson with
+      how strong it is, and its lessons are kept for later runs
   site-editor:
     kind: act
     works_on: site

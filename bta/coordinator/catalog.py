@@ -25,6 +25,14 @@ class Budgets(BaseModel):
     max_tokens: int = 0     # per run; 0: the agent's role limit
 
 
+class CodingAgent(BaseModel):
+    """The program a subagent working on files runs: an open-source coding agent, and a Python of its own (with no
+    access to the platform's code) for the code it writes. Paths are relative to the repo unless absolute."""
+    command: str
+    python: str
+    max_seconds: int = 900   # a backstop: stopped by time, it reports its own running notes
+
+
 class WritePermission(BaseModel):
     name: str
     target: str                 # a site id, a service id, or business_knowledge
@@ -36,7 +44,8 @@ class WritePermission(BaseModel):
 class SubagentType(BaseModel):
     name: str = ""
     kind: Literal["research", "act", "compute"]
-    works_on: Literal["web", "site", "service", "records", "code", "source"]  # source: one site or one service
+    # source: one site, one service, or files (in the coding agent), as its brief names
+    works_on: Literal["web", "site", "service", "records", "code", "files", "source"]
     roles: list[str]
     does: str
     learns: bool = False        # sees the industry's terms, and its findings are kept for later runs
@@ -55,6 +64,7 @@ class Catalog(BaseModel):
     guardrails: bool = False   # off: subagents' page actions are classified and logged, never refused
     thinking: Literal["minimal", "low", "medium", "high"] | None = None  # subagents' model; none: config's
     budgets: Budgets
+    coding_agent: CodingAgent | None = None
     write_permissions: list[WritePermission]
     roles: dict[str, list[str]]
     types: dict[str, SubagentType]
@@ -62,11 +72,13 @@ class Catalog(BaseModel):
     def permission(self, name: str) -> WritePermission | None:
         return next((p for p in self.write_permissions if p.name.lower() == (name or "").strip().lower()), None)
 
-    def works_on(self, type_name: str, site_id: str) -> str:
+    def works_on(self, type_name: str, site_id: str, files: list[str] | None = None) -> str:
         """Where a subagent of this type works: its type's place; for a type that works on a source, the site its
-        brief names, or else the service."""
+        brief names, or else its files, or else the service."""
         w = self.types[type_name].works_on
-        return ("site" if site_id else "service") if w == "source" else w
+        if w != "source":
+            return w
+        return "site" if site_id else ("files" if files else "service")
 
     def granted(self, type_name: str) -> set[str]:
         """The action types a subagent type's roles grant together."""
@@ -89,5 +101,6 @@ def load() -> Catalog:
     c = raw["coordinator"]
     return Catalog(agent_id=c["agent_id"], guardrails=bool(c.get("guardrails", False)), thinking=c.get("thinking"),
                    budgets=Budgets(**(c.get("budgets") or {})),
+                   coding_agent=CodingAgent(**c["coding_agent"]) if c.get("coding_agent") else None,
                    write_permissions=[WritePermission(**p) for p in c.get("write_permissions") or []],
                    roles=roles, types=types)
