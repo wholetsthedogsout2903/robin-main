@@ -203,22 +203,35 @@ async def code_task(co, sub: dict, b: Brief, cat: Catalog, report) -> dict:
     step, stopped = 0, ""
     log = (own_dir(ws) / "events.jsonl").open("w")
 
-    async def read_events():
+    def on_line(line: bytes) -> None:
         nonlocal step
-        async for line in proc.stdout:
-            log.write(line.decode("utf-8", "replace"))
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            ctx.meter.used += _tokens(e)
-            text = _event_text(e)
-            if e.get("type") == "tool_use":
-                step += 1
-                store.add_call(ctx.run_id, sub["id"], step, "", {"action": text}, "")
-            if text:
-                ctx.emit(sub["seq"], "action" if e.get("type") == "tool_use" else "note", text)
-            ctx.check_controls()  # the stop button, the kill switch and the token ceiling stop it too
+        log.write(line.decode("utf-8", "replace") + "\n")
+        try:
+            e = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(e, dict):
+            return
+        ctx.meter.used += _tokens(e)
+        text = _event_text(e)
+        if e.get("type") == "tool_use":
+            step += 1
+            store.add_call(ctx.run_id, sub["id"], step, "", {"action": text}, "")
+        if text:
+            ctx.emit(sub["seq"], "action" if e.get("type") == "tool_use" else "note", text)
+        ctx.check_controls()  # the stop button, the kill switch and the token ceiling stop it too
+
+    async def read_events():
+        # Read in chunks, not lines: one event can be as long as a command's whole output.
+        pending = b""
+        while chunk := await proc.stdout.read(1 << 16):
+            pending += chunk
+            *lines, pending = pending.split(b"\n")
+            for line in lines:
+                if line.strip():
+                    on_line(line)
+        if pending.strip():
+            on_line(pending)
 
     try:
         await asyncio.wait_for(read_events(), timeout=cat.coding_agent.max_seconds)
@@ -228,6 +241,8 @@ async def code_task(co, sub: dict, b: Brief, cat: Catalog, report) -> dict:
     except StopRun:
         proc.kill()
         raise
+    except Exception as e:  # its output couldn't be read: what it wrote in its folder still stands
+        stopped = f"its output couldn't be read: {scrub(str(e))[:200]}"
     finally:
         if proc.returncode is None:
             proc.kill()

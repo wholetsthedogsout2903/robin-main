@@ -35,8 +35,9 @@ class Brief(BaseModel):
     start_url: str = Field(default="", description="Optional: the page to start from")
     use_held_session: bool = Field(default=False, description="Work in the held session open for its site")
     service_id: str = Field(default="", description="Service types: the one service")
-    files: list[str] = Field(default=[], description="Types that work on files, and a learner working on files: "
-                                                     "the files it works on, by their names in the file store")
+    files: list[str] = Field(default=[], description="A learner working on files only: the files it learns from, "
+                                                     "by their names in the file store. Other types name a file in "
+                                                     "their goal or given facts")
     write_permission: str = Field(default="", description="Act types: the one write permission, by name")
     row: list[Named] = Field(default=[], description="Act types: the one row to write, as name and value pairs")
     expression: str = Field(default="", description="Calculator: an arithmetic expression over input names")

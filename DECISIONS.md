@@ -1146,3 +1146,8 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   learned no property though the industry's terms say every transaction gets both. A learner now learns every label
   the industry's terms say an item gets, even when its goal names one (the learner's own rules, so every learning
   task gets it, not only transactions).
+- Run 9ddf0e33c716 (the rerun after fix 1) learned nothing: the coding agent's output was read line by line with
+  asyncio's 64 KB line limit, and one event (a command's whole output) was longer, so each learner ended blocked
+  and its work was lost (four learners, 2.9M tokens). Its output is now read in chunks with no line limit, an
+  output that can't be read still leaves what it wrote in its folder (report or notes), and the brief's files field
+  says it's for a learner only (the coordinator had handed files to file-processors, which were refused).

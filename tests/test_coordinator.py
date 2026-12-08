@@ -576,6 +576,8 @@ import json, os, sys, time
 print(json.dumps({{"type": "tool_use", "part": {{"tool": "shell", "state": {{"input": {{"command": "describe"}}}}}}}}),
       flush=True)
 print(json.dumps({{"type": "step_finish", "part": {{"tokens": {{"input": 50, "output": 5}}}}}}), flush=True)
+print(json.dumps({{"type": "tool_use", "part": {{"tool": "shell", "state": {{"input": {{"command": "show"}},
+                                                                            "output": "x" * 300000}}}}}}), flush=True)
 open("seen.json", "w").write(json.dumps({{"files": sorted(os.listdir(".")), "env": dict(os.environ),
                                           "task": sys.argv[-1]}}))
 open("notes.md", "w").write("so far: column K goes with L")
@@ -630,6 +632,7 @@ def test_CO_2_16_a_learner_on_files_works_in_the_coding_agent_on_copies_and_its_
     assert settings["shell"] == str(coder.own_dir(ws) / "shell") and not (ws / "opencode.json").exists()
     assert "learn what decides L" in seen["task"] and "rows.csv" in seen["task"]
     assert rep["tokens"] >= 55
+    assert len(store.calls(sub["id"])) == 2  # a 300 KB event is read too
 
 
 def test_CO_2_16_a_coding_agent_stopped_by_time_reports_its_own_notes(fake, tmp_path):
