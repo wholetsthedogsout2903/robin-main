@@ -27,7 +27,11 @@ PERMISSIONS = ([{"action": "*", "resource": "*", "effect": "deny"}]
                + [{"action": a, "resource": "*", "effect": "allow"} for a in ("read", "glob", "grep", "edit", "shell")]
                + [{"action": "shell", "resource": c, "effect": "deny"} for c in DENIED_COMMANDS]
                + [{"action": a, "resource": "*", "effect": "deny"}
-                  for a in ("webfetch", "websearch", "subagent", "external_directory")])
+                  for a in ("webfetch", "websearch", "subagent", "external_directory")]
+               + [{"action": "edit", "resource": r, "effect": "deny"} for r in ("*opencode.json*", "*.opencode*")])
+# Its own settings, which it may never write: they'd change what it's allowed to do.
+OWN_SETTINGS = ("opencode.json", "opencode.jsonc", ".opencode")
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
 
 class CoderMissing(Exception):
@@ -59,18 +63,56 @@ def workspace(run_id: str, ref: str) -> Path:
     return config.settings().data_path / "work" / run_id / ref
 
 
+def own_dir(ws: Path) -> Path:
+    """The coding agent's own folder, beside its workspace: its settings, shell, home and logs."""
+    return ws.parent / f"{ws.name}.agent"
+
+
+def _sb(path: Path) -> str:
+    return json.dumps(str(path))
+
+
+def sandbox(ws: Path, own: Path, python: Path) -> Path:
+    """The shell every command of the coding agent runs in: an operating-system sandbox with no network, that can't
+    read the home folder, the platform's code or its data (credentials, other runs, the file store) and writes only
+    in the workspace, never the agent's own settings. Its Python is readable. Returns the shell's path, kept outside
+    the workspace so the agent can't change it. Without a sandbox on this machine the agent doesn't run."""
+    if not Path(SANDBOX_EXEC).exists():
+        raise CoderMissing("there's no sandbox for the coding agent's shell on this machine (sandbox-exec), so it "
+                           "isn't run")
+    readable = {ws, python.parent.parent, Path(os.path.realpath(python)).parent.parent}
+    profile = "\n".join([
+        "(version 1)", "(allow default)", "(deny network*)",
+        f"(deny file-read* (subpath {_sb(Path.home())}) (subpath {_sb(config.ROOT)}) "
+        f"(subpath {_sb(config.settings().data_path)}))",
+        "(allow file-read* " + " ".join(f"(subpath {_sb(p)})" for p in sorted(readable)) + ")",
+        "(deny file-write*)",
+        f"(allow file-write* (subpath {_sb(ws)}) (subpath \"/private/tmp\") (subpath \"/private/var/folders\") "
+        "(subpath \"/dev\"))",
+        "(deny file-write* " + " ".join(f"(subpath {_sb(ws / n)})" for n in OWN_SETTINGS) + ")"])
+    (own / "shell.sb").write_text(profile + "\n")
+    shell = own / "shell"
+    shell.write_text(f'#!/bin/sh\nexec {SANDBOX_EXEC} -f "{own / "shell.sb"}" /bin/sh "$@"\n')
+    shell.chmod(0o555)
+    return shell
+
+
 def prepare(ws: Path, customer_id: str, names: list[str], cat: Catalog) -> tuple[list[str], dict]:
-    """The workspace: read-only copies of the brief's files, the coding agent's settings, and a private home, so it
-    reads no one's own settings. Returns the copies' names and the environment it runs with."""
+    """The workspace: read-only copies of the brief's files; beside it, the coding agent's own folder with its
+    settings, its sandboxed shell and a private home, so it reads no one's own settings. Returns the copies' names
+    and the environment it runs with."""
     c = cat.coding_agent
     if not c or not _path(c.command).exists() or not _path(c.python).exists():
         raise CoderMissing("the coding agent isn't set up: config/coordinator.yaml's coding_agent names a program "
                            "or Python that isn't there")
-    if ws.exists():
-        shutil.rmtree(ws)
-    home = ws / ".home"
-    for d in ("config", "data", "state", "cache"):
-        (home / d).mkdir(parents=True, exist_ok=True)
+    own = own_dir(ws)
+    for d in (ws, own):
+        if d.exists():
+            shutil.rmtree(d)
+    ws.mkdir(parents=True)
+    for d in ("config/opencode", "data", "state", "cache"):
+        (own / d).mkdir(parents=True, exist_ok=True)
+    shell = sandbox(ws, own, _path(c.python))
     copies = []
     for name in names:
         f = files.resolve(customer_id, name)
@@ -79,13 +121,13 @@ def prepare(ws: Path, customer_id: str, names: list[str], cat: Catalog) -> tuple
         dest.chmod(0o444)
         copies.append(dest.name)
     model, providers, provider_env = _model()
-    (ws / "opencode.json").write_text(json.dumps({
-        "$schema": "https://opencode.ai/config.json", "model": model, "providers": providers,
+    (own / "config" / "opencode" / "opencode.json").write_text(json.dumps({
+        "$schema": "https://opencode.ai/config.json", "model": model, "providers": providers, "shell": str(shell),
         "autoupdate": False, "share": "disabled", "permissions": PERMISSIONS}, indent=2))
     python_dir = str(_path(c.python).parent)
-    env = {"PATH": f"{python_dir}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(home), "LANG": "en_US.UTF-8",
-           "XDG_CONFIG_HOME": str(home / "config"), "XDG_DATA_HOME": str(home / "data"),
-           "XDG_STATE_HOME": str(home / "state"), "XDG_CACHE_HOME": str(home / "cache"), **provider_env}
+    env = {"PATH": f"{python_dir}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(own), "LANG": "en_US.UTF-8",
+           "XDG_CONFIG_HOME": str(own / "config"), "XDG_DATA_HOME": str(own / "data"),
+           "XDG_STATE_HOME": str(own / "state"), "XDG_CACHE_HOME": str(own / "cache"), **provider_env}
     return copies, env
 
 
@@ -154,12 +196,12 @@ async def code_task(co, sub: dict, b: Brief, cat: Catalog, report) -> dict:
         session_knowledge=store.facts_text(ctx.run_id, limit=4000))
     store.set_brief_text(sub["id"], task)
     (ws / ".venv").symlink_to(_path(cat.coding_agent.python).parent.parent)  # so ./.venv/bin/python works there
-    errors = (ws / ".stderr.log").open("wb")
+    errors = (own_dir(ws) / "stderr.log").open("wb")
     proc = await asyncio.create_subprocess_exec(
         str(_path(cat.coding_agent.command)), "run", "--standalone", "--format", "json", "--title", b.ref, task,
         cwd=str(ws), env=env, stdout=asyncio.subprocess.PIPE, stderr=errors)
     step, stopped = 0, ""
-    log = (ws / ".events.jsonl").open("w")
+    log = (own_dir(ws) / "events.jsonl").open("w")
 
     async def read_events():
         nonlocal step
@@ -197,7 +239,7 @@ async def code_task(co, sub: dict, b: Brief, cat: Catalog, report) -> dict:
     rep = read_report(ws)
     tokens = ctx.meter.used - tokens0
     if rep is None:
-        err = (ws / ".stderr.log").read_text(errors="replace")
+        err = (own_dir(ws) / "stderr.log").read_text(errors="replace")
         final = stopped or f"it ended without writing its report{': ' + scrub(err)[-300:] if err.strip() else ''}"
         return report(b, "not_done", [], final=final, notes=_notes(ws), tokens=tokens)
     findings = _clean(rep.get("findings"), ("fact", "evidence"), 1000)

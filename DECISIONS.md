@@ -1133,7 +1133,16 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   reports its notes.md. Copies of the files are deleted when it ends; its scripts, notes and events stay.
 - Tokens toward the run's ceiling: a cached token counts a tenth, as it's priced; the trial counted 3.9M otherwise,
   over the run's 3M ceiling.
-- Known gap, before any pilot: the shell isn't sandboxed by the operating system. The refused commands are patterns,
-  and the model credentials' file is readable from the shell. TODO: run the coding agent in an OS sandbox or
-  container with no network but the model's.
+- The shell is sandboxed by the operating system (user, 2026-12-08, closing the gap the first build left): opencode
+  runs every command through a shell set in its settings, `sandbox-exec` with no network, no reading of the home
+  folder, the repo or the data folder (model credentials, secrets key, other runs, the file store), and writes only
+  in the workspace, never its own settings. The coding agent itself keeps the network and the model's credentials;
+  its settings, shell, home and logs sit beside the workspace, where neither its tools nor its shell can change
+  them. Without a sandbox on the machine it doesn't run (blocked). TODO: the VM is Linux, where the same shell would
+  use bubblewrap; until then a learner on files is blocked there.
 - The tables service and file-processor stay for counts, filtered copies and labels; only learning moved.
+
+- Fix 1 after run c6d1c6290bed (user, 2026-12-08): the coordinator briefed the learner on categories only, and it
+  learned no property though the industry's terms say every transaction gets both. A learner now learns every label
+  the industry's terms say an item gets, even when its goal names one (the learner's own rules, so every learning
+  task gets it, not only transactions).

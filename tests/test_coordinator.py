@@ -3,6 +3,8 @@ calculator, and the coordinator's loop with everything it was shown and decided 
 
 import inspect
 import json
+import os
+from pathlib import Path
 import asyncio
 
 import pytest
@@ -623,7 +625,9 @@ def test_CO_2_16_a_learner_on_files_works_in_the_coding_agent_on_copies_and_its_
     ws = coder.workspace(run_id, "learner-1")
     seen = json.loads((ws / "seen.json").read_text())
     assert "rows.csv" in seen["files"] and not (ws / "rows.csv").exists()  # it had a copy; the copy isn't kept
-    assert "SOME_SECRET_TOKEN" not in seen["env"] and seen["env"]["HOME"].startswith(str(ws))
+    assert "SOME_SECRET_TOKEN" not in seen["env"] and seen["env"]["HOME"] == str(coder.own_dir(ws))
+    settings = json.loads((coder.own_dir(ws) / "config" / "opencode" / "opencode.json").read_text())
+    assert settings["shell"] == str(coder.own_dir(ws) / "shell") and not (ws / "opencode.json").exists()
     assert "learn what decides L" in seen["task"] and "rows.csv" in seen["task"]
     assert rep["tokens"] >= 55
 
@@ -657,3 +661,27 @@ def test_CO_2_16_without_the_coding_agent_set_up_a_learner_on_files_ends_blocked
     path.write_text(yaml.safe_dump(raw, sort_keys=False))
     _, sub = _learn_from_file(fake)
     assert sub["report"]["status"] == "blocked" and "isn't set up" in sub["report"]["final"]
+
+
+@pytest.mark.skipif(not os.path.exists("/usr/bin/sandbox-exec"), reason="the sandbox this machine has")
+def test_CO_2_16_the_coding_agents_shell_has_no_network_and_reads_only_its_workspace_and_python(tmp_path):
+    import subprocess
+    import sys
+    from bta.coordinator import coder
+    data = config.settings().data_path
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "kept.txt").write_text("opaque-value-2")   # the platform's data: never readable
+    ws = coder.workspace("r1", "learner-1")
+    own = coder.own_dir(ws)
+    ws.mkdir(parents=True)
+    own.mkdir(parents=True)
+    (ws / "rows.csv").write_text("K\nk\n")
+    shell = str(coder.sandbox(ws, own, Path(sys.executable)))
+
+    def ok(cmd):
+        return subprocess.run([shell, "-c", cmd], cwd=ws, capture_output=True).returncode == 0
+    assert ok("cat rows.csv") and ok("echo x > made.txt")
+    assert ok(f"{sys.executable} -c 'print(1)'")
+    assert not ok(f"cat {data / 'kept.txt'}") and not ok(f"cat {config.ROOT / 'pyproject.toml'}")
+    assert not ok("echo x > opencode.json") and not ok(f"echo x > {own / 'shell'}")
+    assert not ok(f"{sys.executable} -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), 3)'")
