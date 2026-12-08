@@ -54,6 +54,11 @@ coordinator:
       actions: [edit]
       applies_to: A transaction's category and labels
       per_run: 200
+    - name: add transactions
+      target: stessa
+      actions: [submit]
+      applies_to: New transactions, through the site's add-transaction form only
+      per_run: 20
     - name: trash transactions
       target: stessa
       actions: [delete]
