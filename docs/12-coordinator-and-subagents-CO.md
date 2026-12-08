@@ -40,11 +40,14 @@ it turn by turn.
   web-finder, and starts a site-reader on BS&A with the account number. It reads the BS&A page the web-finder left in
   the session knowledge and starts there.
 - **Turn 3.** The leases (three) and the bill (amount, period, due date, its PDF) come back; both are confirmed. A
-  **calculator** runs the split formula by code.
+  **calculator** runs the split formula by code. A site-reader in the held session reads each lease's own earlier
+  water bills: the charge each new one will follow (CO-4.7).
 - **Turn 4.** Three shares that add up to the bill. Three **site-editors** start, one row each, under the write
   permission "post one-time bills", each in its own tab of the held session, each with the Apartments.com site map
-  (where earlier runs saw "Add a Bill" under a property's Transactions). Code checks each brief first: the
-  permission is the coordinator's, the type may submit, the rows are within its limits.
+  (where earlier runs saw "Add a Bill" under a property's Transactions). Each row follows its lease's last water bill,
+  with this bill's period and amount in place of the old ones. Code checks each brief first: the permission is the
+  coordinator's, the type may submit, the rows are within its limits, the past charge it follows is named and was
+  found on the lease itself, and no part that changes from bill to bill was copied or dropped.
 - **Turn 5.** Two bills are posted and verified. The third site-editor lost its tab after clicking Save and can't tell
   whether the bill posted; it stops and reports. The coordinator doesn't retry blind: a site-reader looks at that
   lease.
@@ -107,6 +110,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-4.4 | Every write is verified on the page or by the service, logged with its permission and row, and counted against its limits; reaching a limit stops the run. Pay, publish, change settings and sign are never a write permission | Proposed |
 | CO-4.5 | Changes to the business's records are writes too: allowed only by an explicit permission (add records, fill empty fields, edit named fields), applied at once, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued: it's reported | Proposed |
 | CO-4.6 | If an act subagent loses the browser connection or ends unsure whether its write happened, it stops and reports; the coordinator checks the site with a research subagent before any retry, so nothing is written twice (TE-4) | Proposed |
+| CO-4.7 | **A write follows the closest past item of its kind** (principle 4). Before a write, a reader finds the past item it follows, closest first: earlier entries of the same kind on the very item the write goes to; then other items under what that item belongs to; then any item. A business record or a learned lesson that says how it's done comes first. The write's brief names where the past item was found and gives its values by the row's names. Code refuses the brief when it doesn't say where its past item came from; when it follows one from a farther place without naming the subagents of the run that looked closer and found none; when a part of the past item that changes from item to item (a date, a period, an amount, a number) is dropped from the row's value, or a text with a date in it is copied unchanged, instead of filled from this item's own facts; or when a value of the row is a date before today and the brief doesn't say why that's right. A delete follows no past item | Proposed |
 
 ## Browser sessions the coordinator holds
 | ID | Requirement | Priority |

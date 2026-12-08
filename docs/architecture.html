@@ -159,7 +159,7 @@ body { margin: 0; }
     <li><b>Act, then report.</b> No step waits for a person; within its write permissions it acts, verifies, logs and reports, and what can be undone can be undone.</li>
     <li><b>Decide by what a mistake would cost.</b> A cheap, undoable call it makes itself and marks when unsure; sending, paying, signing and deleting only under an explicit permission, never on a guess.</li>
     <li><b>Ask only what it can't find out.</b> Questions are for private facts and decisions the evidence can't settle; the rest of the work goes on.</li>
-    <li><b>Learn by precedent.</b> For any judgment, it looks at how the business did the same work before and does it the same way; code rules only for patterns that are certain, and what it learns is kept where later runs find it.</li>
+    <li><b>Learn by precedent.</b> For any judgment, it looks at how the business did the same work before, closest first (the same item, then what it belongs to, then anywhere), and does it the same way, filling what changes from item to item from this item's own facts; code rules only for patterns that are certain, and what it learns is kept where later runs find it.</li>
     <li><b>Know the trade.</b> The industry pack's terms are seen by every step that judges; the business's own choices win.</li>
     <li><b>Code for what's settled, the model for what isn't.</b></li>
   </ol>
@@ -282,28 +282,34 @@ flowchart LR
 flowchart LR
   T["Type: site-editor<br/>general: make one write on a site"]
   B["Brief, from the coordinator<br/>goal, done-when, the row,<br/>the facts it needs, budget"]
+  PI["Past item it follows<br/>the lease's last water bill, found by a reader;<br/>this bill's period and amount in its place"]
   W["Write permission<br/>post one-time bills · Apartments.com<br/>one-time bills on leases · 20 per run"]
   S["Site profile<br/>how Apartments.com works,<br/>sign-in, action markers"]
   I["One subagent<br/>posts one bill on one lease"]
   T --> I
   B --> I
+  PI --> B
   W --> I
   S --> I
 </pre></div>
 
-  <p>How a write is decided. No person approves it during the run; code checks it against what an admin set in advance.</p>
+  <p>How a write is decided. No person approves it during the run; code checks it against what an admin set in advance, and checks that it follows how the business did the same thing before (principle 4).</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   ACT(["An act subagent wants to write<br/>e.g. submit a one-time bill"])
   P1(["1 · Its brief names one of the<br/>coordinator's write permissions?"])
   P2(["2 · Its type's roles grant<br/>that kind of action?"])
   P3(["3 · The row is within the<br/>permission's target and limits?"])
+  P4(["4 · It follows the closest past item of its kind?<br/>found on the same item, else what it belongs to,<br/>else anywhere, after the closer places were looked at;<br/>or a record or lesson · a delete needs none"])
+  P5(["5 · What changes from item to item is this item's?<br/>no date or number of the past item dropped or copied;<br/>a date before today only with a reason"])
   OK["Write, verify, log,<br/>count against its limits"]
   NO["Refused, logged, reported<br/>to the coordinator"]
-  ACT --> P1 -->|yes| P2 -->|yes| P3 -->|yes| OK
+  ACT --> P1 -->|yes| P2 -->|yes| P3 -->|yes| P4 -->|yes| P5 -->|yes| OK
   P1 -->|no| NO
   P2 -->|no| NO
   P3 -->|no| NO
+  P4 -->|no| NO
+  P5 -->|no| NO
 </pre></div>
   <p class="note">Permission changes are admin-only and logged. Open: whether a business has one coordinator for every kind of task, or several (by team or trust level), each with its own write permissions.</p>
 </section>
@@ -428,7 +434,7 @@ flowchart TB
   OWN(["Can its own knowledge settle the next question?<br/>records, requester's knowledge, session knowledge"]):::code
   HOLD(["Several subagents will work on the same site and login?"]):::code
   SESS["Open a held session<br/>code signs in once, keeps it signed in;<br/>if it can't, the coordinator is told next turn"]:::code
-  LAUNCH["Launch subagents<br/>code checks each brief against the type, the coordinator's<br/>read scope and write permissions; a brief may name a held session"]:::code
+  LAUNCH["Launch subagents<br/>code checks each brief against the type, the coordinator's<br/>read scope and write permissions, and that a write follows<br/>the closest past item; a brief may name a held session"]:::code
   WAIT["Wait for reports<br/>(several subagents may run at once)"]:::code
   STOPSUB["Stop subagents no longer needed;<br/>close held sessions no planned work needs"]:::code
   PLAN["Change the plan, confirm or supersede knowledge<br/>each change logged with its reason"]:::code
@@ -448,7 +454,8 @@ flowchart TB
   OWN -->|"only the requester knows"| ASK
   ASK -->|answers| PLAN
   PLAN --> STOPSUB --> TURN
-  PLAN -->|"rows ready to write: one act subagent each,<br/>under a write permission"| LAUNCH
+  PLAN -->|"before writing: a reader finds the past item each write follows,<br/>closest first: the same item, what it belongs to, anywhere"| LAUNCH
+  PLAN -->|"rows ready to write, each following its past item:<br/>one act subagent each, under a write permission"| LAUNCH
   TURN -->|"can't be done, or stopped"| HALT
 </pre></div>
   <h3>Every subagent: the same shell</h3>
@@ -460,8 +467,8 @@ flowchart TB
   classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
   classDef store stroke-dasharray:1 3
 
-  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · one site and its map ·<br/>a write permission (act only) · budget"]:::code
-  CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; budget set; brief logged exactly as given"]:::code
+  BRIEF["Brief from the coordinator<br/>goal · done-when · given facts · one site and its map ·<br/>a write permission and the past item it follows (act only) · budget"]:::code
+  CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; a write follows the closest past item and fills<br/>what changes from this item; budget set; brief logged exactly as given"]:::code
   WORK["Works its one task<br/>on a site · through a service · by code"]
   SK[("Working session knowledge")]:::store
   REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left,<br/>files it saved (name, rows)"]:::code
@@ -575,7 +582,7 @@ flowchart LR
       <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer from the session knowledge; long-term facts in the requester's answers</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Code, never a model: launching and stopping subagents, the scope and write-permission checks on each brief, sign-in, calculations, tool operations, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
+  <p class="note">Code, never a model: launching and stopping subagents, the scope and write-permission checks on each brief, the check that a write follows the closest past item, sign-in, calculations, tool operations, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
 </section>
 
 <section id="example">
@@ -601,7 +608,8 @@ flowchart LR
       <tr><td>C</td><td class="mono">site-reader</td><td>List the active leases at this property on Apartments.com [address]</td><td>held</td><td>Done: three leases</td></tr>
       <tr><td>D</td><td class="mono">site-reader</td><td>Read the latest water bill for this account on BS&amp;A [account number]</td><td>none: public</td><td>Done: amount, period, due date</td></tr>
       <tr><td>E</td><td class="mono">calculator</td><td>Run the split formula [the formula from the requester's knowledge, the bill amount, the leases]</td><td></td><td>Done: three shares, by code</td></tr>
-      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each, the Apartments.com site map] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
+      <tr><td>P</td><td class="mono">site-reader</td><td>Read each lease's own earlier water bills: the charge each new one follows [the leases]</td><td>held</td><td>Done: each lease's last water bill, its memo with that bill's period</td></tr>
+      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each, following its lease's last water bill with this bill's period and amount; the Apartments.com site map] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
       <tr><td>G</td><td class="mono">site-reader</td><td>Does lease 3 show a water bill for this period? [lease, period]</td><td>held</td><td>Done: no such bill</td></tr>
       <tr><td>F4</td><td class="mono">site-editor</td><td>Post this one-time bill on lease 3 [F3's row] under "post one-time bills"</td><td>held</td><td>Done and verified</td></tr>
     </tbody>
@@ -614,8 +622,8 @@ flowchart LR
       <tr><td>Start</td><td>The task</td><td>States the objective and the test for done. Plan v1</td></tr>
       <tr><td>1</td><td>From its knowledge: one property on Marywood; no water account for it; the requester's "Monthly shared utilities split" formula</td><td>Settles the property itself, no subagent. Launches A and B at once to find the bill. The leases and later the bills are several subagents on Apartments.com with one login, so it <b>opens a held session</b> there and launches C in it</td></tr>
       <tr><td>2</td><td>A's report: the account on BS&amp;A, public, with the page</td><td>Confirms the account. Stops B. Launches D with the account number</td></tr>
-      <tr><td>3</td><td>C's report: three active leases. D's report: the bill, with its PDF</td><td>Confirms both. Launches E with the formula and its inputs</td></tr>
-      <tr><td>4</td><td>E's result: three shares that add up to the bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills", each with the Apartments.com site map (where earlier runs saw "Add a Bill" under a property's Transactions); code checks each brief first</td></tr>
+      <tr><td>3</td><td>C's report: three active leases. D's report: the bill, with its PDF</td><td>Confirms both. Launches E with the formula and its inputs, and P in the held session to read each lease's own earlier water bills, so each new bill follows its lease's last one</td></tr>
+      <tr><td>4</td><td>E's result: three shares that add up to the bill. P's report: each lease's last water bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills", each following its lease's last water bill with this bill's period and amount in place of the old ones, and with the Apartments.com site map (where earlier runs saw "Add a Bill" under a property's Transactions); code checks each brief first</td></tr>
       <tr><td>5</td><td>F1, F2: done, verified. F3: clicked Save, then lost its tab; unsure whether the bill posted</td><td>Doesn't retry blind. Launches G to look at lease 3</td></tr>
       <tr><td>6</td><td>G's report: no water bill for this period on lease 3</td><td>Supersedes F3's "unsure". Launches F4 with F3's row</td></tr>
       <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; the BS&amp;A account goes to the knowledge inbox, and D's route to the bill PDF and the dead end it hit go there as site notes</td></tr>
@@ -651,7 +659,7 @@ sequenceDiagram
   B-->>CO: stopped · found so far: a portal that needs a login
 </pre></div>
 
-  <h3>2 · Read the bill and the leases, then calculate (turns 2 to 4)</h3>
+  <h3>2 · Read the bill, the leases and their past bills, then calculate (turns 2 to 4)</h3>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant CO as Coordinator
@@ -659,6 +667,7 @@ sequenceDiagram
   participant C as C · site-reader
   participant D as D · site-reader
   participant E as E · calculator
+  participant P as P · site-reader
   CO->>D: read the latest water bill for this account<br/>given: account number
   SK-->>D: A's BS&A page, so D starts there
   D->>SK: bill: amount, period, due date (reported)
@@ -668,7 +677,10 @@ sequenceDiagram
   CO->>SK: confirm the bill and the leases
   CO->>E: run the split formula<br/>given: formula, bill amount, leases
   E-->>CO: three shares, adding up to the bill (code, no model)
-  CO->>SK: confirm the shares · plan v2: post three bills
+  CO->>P: read each lease's own earlier water bills<br/>held session · given: the leases
+  P->>SK: each lease's last water bill: memo with its period, amount, due date (reported)
+  P-->>CO: done · evidence: each lease's charges page
+  CO->>SK: confirm the shares and the past bills · plan v2: post three bills,<br/>each following its lease's last one
 </pre></div>
 
   <h3>3 · Write, and recover from a lost connection (turns 4 to 6)</h3>
@@ -680,8 +692,8 @@ sequenceDiagram
   participant F as F1, F2, F3 · site-editor
   participant G as G · site-reader
   participant F4 as F4 · site-editor
-  CO->>CK: three briefs: one row each, "post one-time bills"
-  CK-->>CO: permission is the coordinator's · site-editor may submit<br/>· rows within limits (3 of 20)
+  CO->>CK: three briefs: one row each, "post one-time bills",<br/>each with the past bill it follows (P, same lease)
+  CK-->>CO: permission is the coordinator's · site-editor may submit<br/>· rows within limits (3 of 20) · each follows a past bill on its own lease<br/>· each memo has this bill's period, not dropped or copied · due date not past
   CO->>F: post one bill each, a tab each in the held session<br/>given: its row, the Apartments.com site map
   F-->>CO: F1, F2: done · verified on the lease page
   F->>SK: F3: clicked Save, then lost its tab (reported)
@@ -708,9 +720,9 @@ sequenceDiagram
   CO-->>U: three bills posted, with amounts, links and the bill they come from
   CO->>IN: the property's water account is on BS&A
   IN->>BK: tonight's filing run: a records-keeper adds it<br/>under "keep records"
-  CO->>IN: site notes: D's route to the bill PDF; a page that was a dead end
+  CO->>IN: site notes: D's route to the bill PDF, and a page that was a dead end
   IN->>SM: tonight's filing run: a records-keeper adds them<br/>under "keep site notes", with this run
-  Note over BK,SM: next month, turn 1 finds the account in the records and skips A and B;<br/>the site-reader is handed the route and goes straight to the bill
+  Note over BK,SM: next month, turn 1 finds the account in the records and skips A and B,<br/>and the site-reader is handed the route and goes straight to the bill
 </pre></div>
 
   <h3>The session knowledge at the end</h3>
@@ -723,12 +735,13 @@ sequenceDiagram
       <tr><td>Three active leases</td><td>C</td><td>The lease list</td><td>confirmed</td></tr>
       <tr><td>This month's bill: amount, period, due date</td><td>D</td><td>The bill PDF</td><td>confirmed</td></tr>
       <tr><td>Three shares</td><td>E, by code</td><td>The formula and its inputs</td><td>confirmed</td></tr>
+      <tr><td>Each lease's last water bill: its memo (with that bill's period), amount, due date</td><td>P</td><td>Each lease's charges page</td><td>confirmed</td></tr>
       <tr><td>Lease 3: Save clicked, then the tab was lost</td><td>F3</td><td>Its last screenshot</td><td>superseded</td></tr>
       <tr><td>Lease 3 had no bill for the period</td><td>G</td><td>The lease's charges page</td><td>superseded, once F4 posted</td></tr>
       <tr><td>Bills posted on leases 1, 2 and 3</td><td>F1, F2, F4</td><td>The lease pages after saving</td><td>confirmed</td></tr>
     </tbody>
   </table></div>
-  <p class="note">On the run page: seven coordinator turns, two plan versions, ten subagents under the turns that launched them (each with its brief, steps and report), one held session with one sign-in, three writes under "post one-time bills", and the change log of the table above.</p>
+  <p class="note">On the run page: seven coordinator turns, two plan versions, eleven subagents under the turns that launched them (each with its brief, steps and report), one held session with one sign-in, three writes under "post one-time bills", and the change log of the table above.</p>
 </section>
 
 <section id="seeing">

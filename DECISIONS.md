@@ -1155,3 +1155,20 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   gets both a category and the property it belongs to", followed its goal ("rules to categorize") and learned no
   property. Now code adds to a learning type's test for done that every label the industry's terms say an item
   gets, and what it belongs to, is learned or said in what's left (any learning task, any industry pack).
+
+- Fix 2 after the water-bill run a0ffe6554c8b (user, 2026-12-08, "rebuild it, but don't rerun yet"): the memo left
+  out the billing period and the due date had passed. The coordinator had a reader find "an earlier water bill
+  charge on any lease", got one from another lease whose memo had no period, and copied it; the lease's own past
+  charges (memo with the period) were never read, and the period in the session knowledge had nowhere to go. The
+  general behavior (principle 4, now spelled out there): a write follows the closest past item of its kind, the same
+  item first, then what it belongs to, then any; it copies the form and fills each part that changes from item to
+  item from this item's facts. Built in code (CO-4.7), for every write but a delete: the brief names where its past
+  item was found (precedent_level, precedent, precedent_from); a farther place needs the run's subagents that looked
+  closer (closer_looked, each a research subagent that ended having looked); a past value with a date or number
+  must not lose it in the row, and a text with a date isn't copied unchanged; a row value that's only a date before
+  today needs past_date_reason (both day-month orders are read; it's flagged only if both are past). Refused briefs
+  go back to the coordinator with the reason, like every other brief check. A learned lesson or record counts as the
+  precedent (labels from a learner's lessons need no past item each). No eval: coordinated runs have no eval
+  harness yet; the water-bill rerun with writes held is the live check, waiting for the user.
+- Two diagrams on the architecture page didn't render (a semicolon in a sequence message ends the line in Mermaid);
+  fixed while adding fix 2 to the diagrams. All 20 now parse with Mermaid 10.9.1.

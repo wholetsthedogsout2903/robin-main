@@ -2,6 +2,7 @@
 site, within the coordinator's read scope, and, for a write, one of the coordinator's write permissions."""
 
 import re
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,22 @@ class Brief(BaseModel):
                                                      "their goal or given facts")
     write_permission: str = Field(default="", description="Act types: the one write permission, by name")
     row: list[Named] = Field(default=[], description="Act types: the one row to write, as name and value pairs")
+    precedent_level: str = Field(default="", description=(
+        "Act types, except a delete: where the past item this write follows was found. Look closest first: "
+        "'same item' (earlier entries of this kind on the very item the write goes to), then 'what it belongs to' "
+        "(other items under the same parent), then 'elsewhere' (any item). 'a record or lesson' when the business's "
+        "records or a learned lesson say how it's done; 'none' when there's no past item of this kind"))
+    precedent: list[Named] = Field(default=[], description=(
+        "Act types, except a delete: that past item's values, by the same names as the row, exactly as the report, "
+        "record or lesson shows them. Each part of it that changes from item to item (a date, a period, an amount, "
+        "a number) is filled in the row from this item's own facts, never copied and never dropped"))
+    precedent_from: str = Field(default="", description=(
+        "Act types, except a delete: the subagent whose report, or the record or lesson, that shows the past item"))
+    closer_looked: list[str] = Field(default=[], description=(
+        "Act types, when the past item isn't on the same item and isn't from a record or lesson: the subagents of "
+        "this run that looked closer, on the same item (and its parent, for 'elsewhere' or 'none'), and found none"))
+    past_date_reason: str = Field(default="", description=(
+        "Act types, when a value in the row is a date before today: why that date is right for this item"))
     expression: str = Field(default="", description="Calculator: an arithmetic expression over input names")
     output_name: str = Field(default="result", description="Calculator: the name of the result")
     inputs: list[Named] = Field(default=[], description="Calculator: inputs shared by every item")
@@ -103,6 +120,8 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
                 errors.append(f"'{p.name}' allows {p.per_run} writes per run, and they're used")
         if not b.row:
             errors.append("an act subagent writes one row; the brief has none")
+        if p is not None and set(p.actions) != {"delete"}:
+            errors += precedent_errors(b, run_id)
     elif b.write_permission or b.row:
         errors.append(f"a {b.type} doesn't write; leave write_permission and row empty")
 
@@ -125,6 +144,72 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
     return errors
 
 
+LEVELS = ("same item", "what it belongs to", "elsewhere", "a record or lesson", "none")
+CLOSER = {"what it belongs to": "the same item", "elsewhere": "the same item and what it belongs to",
+          "none": "the same item and what it belongs to"}
+LOOKED = ("done", "partial", "not_done", "stuck")   # a subagent that ended having looked
+DIGITS = re.compile(r"\d")
+IN_TEXT_DATE = re.compile(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}")
+DATE = re.compile(r"^\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\s*$")
+
+
+def _key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _dates(value: str) -> list[date]:
+    """Every reading of a value that's only a date: day and month either way round, when both make a date."""
+    m = DATE.match(value)
+    if not m:
+        return []
+    text = m.group(1) if re.match(r"\d{4}-", m.group(1)) else re.sub(r"[.-]", "/", m.group(1))
+    out = []
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%m/%d/%y", "%d/%m/%y"):
+        try:
+            out.append(datetime.strptime(text, fmt).date())
+        except ValueError:
+            pass
+    return out
+
+
+def precedent_errors(b: Brief, run_id: str, today: date | None = None) -> list[str]:
+    """A write follows the closest past item of its kind, and fills each part that changes from item to item from
+    this item's own facts. Every reason the brief doesn't."""
+    errors = []
+    level = b.precedent_level.strip().lower()
+    if level not in LEVELS:
+        return [f"a write says where the past item it follows was found (precedent_level): one of "
+                f"{', '.join(repr(x) for x in LEVELS)}, looking on the same item first"]
+    if level != "none" and not (b.precedent_from.strip() and (b.precedent or level == "a record or lesson")):
+        errors.append("a write that follows a past item gives that item's values (precedent) and where they were "
+                      "seen (precedent_from)")
+    if level in CLOSER:
+        ended = {s["ref"] for s in db.query("SELECT ref, kind, status FROM subagents WHERE run_id = ?", run_id)
+                 if s["kind"] == "research" and s["status"] in LOOKED}
+        unknown = [r for r in b.closer_looked if r not in ended]
+        if not b.closer_looked or unknown:
+            errors.append(f"a write that follows a past item from {level} names the subagents of this run that "
+                          f"looked on {CLOSER[level]} first and found none (closer_looked)"
+                          + (f"; {', '.join(unknown)} isn't one that ended having looked" if unknown else ""))
+    row = {_key(n.name): n for n in b.row}
+    for past in b.precedent:
+        new = row.get(_key(past.name))
+        if new is None or not DIGITS.search(past.value):
+            continue
+        if not DIGITS.search(new.value):
+            errors.append(f"the past item's {past.name} ('{past.value}') has dates or numbers that change from item "
+                          f"to item, and this row's ('{new.value}') has none: fill them from this item's own facts")
+        elif new.value.strip() == past.value.strip() and IN_TEXT_DATE.search(past.value):
+            errors.append(f"this row's {new.name} is the past item's, copied ('{past.value}'): fill the parts that "
+                          f"change from item to item from this item's own facts")
+    today = today or date.today()
+    past_dates = [n for n in b.row if (ds := _dates(n.value)) and all(d < today for d in ds)]
+    if past_dates and not b.past_date_reason.strip():
+        errors.append(f"{', '.join(f'{n.name} ({n.value})' for n in past_dates)} is before today: check it's right "
+                      f"for this item, and say why in past_date_reason, or use the right date")
+    return errors
+
+
 def _words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
@@ -133,7 +218,7 @@ def repeats(new: Brief, old: Brief) -> bool:
     """A brief that tries nothing new: the same type, place, sign-in, start page, write and goal as an earlier one,
     and no fact the earlier one wasn't handed. Rewording the test for done doesn't make it new."""
     same = ("type", "site_id", "login", "start_url", "use_held_session", "service_id", "files", "write_permission",
-            "expression")
+            "expression", "precedent_level", "precedent_from")
     return (all(getattr(new, f) == getattr(old, f) for f in same) and new.row_dict() == old.row_dict()
             and _words(new.goal) == _words(old.goal)
             and _words(" ".join(new.given_facts)) <= _words(" ".join(old.given_facts)))

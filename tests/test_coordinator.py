@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import asyncio
+from datetime import date
 
 import pytest
 import yaml
@@ -13,7 +14,7 @@ import yaml
 from bta import config, db
 from bta.config import agent_and_role, site_profiles
 from bta.coordinator import catalog, logview, loop, store, workers
-from bta.coordinator.brief import Brief, Item, Named, check
+from bta.coordinator.brief import Brief, Item, Named, check, precedent_errors
 
 
 @pytest.fixture
@@ -78,7 +79,7 @@ def test_CO_4_3_a_write_needs_one_of_the_coordinators_permissions_for_its_target
     p = next(p for p in cat.write_permissions if p.actions == ["submit"])
     row = [Named(name="k", value="v")]
     ok = Brief(ref="F", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
-               write_permission=p.name, row=row)
+               write_permission=p.name, row=row, precedent_level="a record or lesson", precedent_from="record 1")
     assert _check(ok) == []
     assert any("isn't one" in e for e in _check(ok.model_copy(update={"write_permission": "anything"})))
     assert any("roles don't grant" in e for e in _check(ok.model_copy(update={"type": "site-remover"})))
@@ -88,6 +89,48 @@ def test_CO_4_3_a_write_needs_one_of_the_coordinators_permissions_for_its_target
     assert any("they're used" in e for e in _check(ok, pending={p.name: p.per_run}))
     assert any("doesn't write" in e for e in _check(Brief(ref="A", type="site-reader", goal="g", done_when="d",
                                                           site_id=p.target, write_permission=p.name)))
+
+
+def test_CO_4_7_a_write_follows_the_closest_past_item_and_fills_what_changes_from_this_items_facts():
+    cat = catalog.load()
+    p = next(p for p in cat.write_permissions if p.actions == ["submit"])
+    run = db.create_run(agent_and_role(cat.agent_id)[0].id, "u", "t")
+    for ref, kind, status in (("site-reader-1", "research", "done"), ("site-editor-1", "act", "done"),
+                              ("site-reader-2", "research", "refused")):
+        store.new_subagent(run, 1, ref, ref.rsplit("-", 1)[0], kind, {}, [])
+        db.execute("UPDATE subagents SET status = ? WHERE run_id = ? AND ref = ?", status, run, ref)
+    past = [Named(name="Note", value="K 01/02/26-03/04/26"), Named(name="Amount", value="10.00")]
+    w = Brief(ref="F", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+              write_permission=p.name, row=[Named(name="note", value="K 05/06/26-07/08/26"),
+                                            Named(name="amount", value="12.50")],
+              precedent_level="same item", precedent=past, precedent_from="site-reader-1")
+    assert _check(w, run_id=run) == []
+    # where the past item came from is always said, and only a delete needs none
+    assert any("precedent_level" in e for e in _check(w.model_copy(update={"precedent_level": ""}), run_id=run))
+    assert any("precedent_from" in e for e in _check(w.model_copy(update={"precedent_from": ""}), run_id=run))
+    rm = next(q for q in cat.write_permissions if q.actions == ["delete"])
+    assert _check(Brief(ref="R", type="site-remover", goal="g", done_when="d", site_id=rm.target,
+                        write_permission=rm.name, row=[Named(name="k", value="v")]), run_id=run) == []
+    # a farther place only after a subagent of this run ended having looked closer
+    far = w.model_copy(update={"precedent_level": "elsewhere"})
+    assert any("closer_looked" in e for e in _check(far, run_id=run))
+    for ref in ("site-editor-1", "site-reader-2", "nobody"):
+        assert any(f"{ref} isn't one" in e for e in precedent_errors(far.model_copy(update={"closer_looked": [ref]}), run))
+    assert precedent_errors(far.model_copy(update={"closer_looked": ["site-reader-1"]}), run) == []
+    # the parts that change from item to item are filled from this item, never dropped or copied
+    dropped = w.model_copy(update={"row": [Named(name="NOTE", value="K"), w.row[1]]})
+    assert any("has none" in e for e in precedent_errors(dropped, run))
+    copied = w.model_copy(update={"row": [Named(name="note", value=past[0].value), w.row[1]]})
+    assert any("copied" in e for e in precedent_errors(copied, run))
+    same_amount = w.model_copy(update={"row": [w.row[0], Named(name="amount", value="10.00")]})
+    assert precedent_errors(same_amount, run) == []
+    # a date before today is written only with a reason; a period inside a text isn't a date to check
+    dated = w.model_copy(update={"row": w.row + [Named(name="d", value="2026-01-31")]})
+    assert any("before today" in e for e in precedent_errors(dated, run, today=date(2026, 2, 1)))
+    assert precedent_errors(dated, run, today=date(2026, 1, 31)) == []
+    assert precedent_errors(dated.model_copy(update={"past_date_reason": "r"}), run, today=date(2026, 2, 1)) == []
+    either_way = w.model_copy(update={"row": w.row + [Named(name="d", value="03/02/2026")]})
+    assert precedent_errors(either_way, run, today=date(2026, 2, 15)) == []   # 2 March read one way round
 
 
 def test_CO_6_2_a_brief_can_name_a_held_session_only_when_one_is_open():
