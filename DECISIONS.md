@@ -1172,3 +1172,13 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   harness yet; the water-bill rerun with writes held is the live check, waiting for the user.
 - Two diagrams on the architecture page didn't render (a semicolon in a sequence message ends the line in Mermaid);
   fixed while adding fix 2 to the diagrams. All 20 now parse with Mermaid 10.9.1.
+
+- Evals are real jobs, judged by the user (user, 2026-12-08, EV-8): "a suite of complicated runs like this; sign-in
+  issues aren't a workflow". robin-evals was rebuilt around the coordinator (`bta co run`); its skill cases (sign
+  in, open a page, read a list) and the old engine's scoring are gone (in its git history, c70bb52). The user's
+  answers: writes are fine on test accounts only, so every case holds writes unless it names its test accounts;
+  expected answers come from the user, as a yes or no per case run on a dashboard showing the final result; an
+  uploaded file is a fair request ("they may upload many things"), so the backtest uploads the newest fifth of the
+  Stessa export without category, sub-category, property and the columns that give them away. Known leak: the run
+  may look those transactions up in Stessa, or use lessons learned from the whole history, so its score is an
+  upper bound until a test set the agent hasn't seen exists.
