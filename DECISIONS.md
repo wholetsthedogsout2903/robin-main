@@ -1151,3 +1151,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   and its work was lost (four learners, 2.9M tokens). Its output is now read in chunks with no line limit, an
   output that can't be read still leaves what it wrote in its folder (report or notes), and the brief's files field
   says it's for a learner only (the coordinator had handed files to file-processors, which were refused).
+- Fix 1 as a prompt rule didn't hold (run cbaa3e3ab0da): the learner saw the rule and the term "every transaction
+  gets both a category and the property it belongs to", followed its goal ("rules to categorize") and learned no
+  property. Now code adds to a learning type's test for done that every label the industry's terms say an item
+  gets, and what it belongs to, is learned or said in what's left (any learning task, any industry pack).

@@ -329,6 +329,7 @@ class Coordinator:
             self.ctx.emit(sub["seq"], "subagent", f"{b.ref} ({b.type}) launched: {b.goal}")
             tokens0 = self.ctx.meter.used
             works_on = self.cat.works_on(b.type, b.site_id, b.files)
+            b = workers.for_type(b, self.cat)
             try:
                 if works_on == "files":
                     rep = await coder.code_task(self, sub, b, self.cat, workers._report)

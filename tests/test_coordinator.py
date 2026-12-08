@@ -631,6 +631,7 @@ def test_CO_2_16_a_learner_on_files_works_in_the_coding_agent_on_copies_and_its_
     settings = json.loads((coder.own_dir(ws) / "config" / "opencode" / "opencode.json").read_text())
     assert settings["shell"] == str(coder.own_dir(ws) / "shell") and not (ws / "opencode.json").exists()
     assert "learn what decides L" in seen["task"] and "rows.csv" in seen["task"]
+    assert workers.LEARN_EVERY_LABEL.strip() in seen["task"]  # a learner covers every label the terms name
     assert rep["tokens"] >= 55
     assert len(store.calls(sub["id"])) == 2  # a 300 KB event is read too
 
@@ -688,3 +689,13 @@ def test_CO_2_16_the_coding_agents_shell_has_no_network_and_reads_only_its_works
     assert not ok(f"cat {data / 'kept.txt'}") and not ok(f"cat {config.ROOT / 'pyproject.toml'}")
     assert not ok("echo x > opencode.json") and not ok(f"echo x > {own / 'shell'}")
     assert not ok(f"{sys.executable} -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), 3)'")
+
+
+def test_CO_2_15_a_learners_test_for_done_covers_every_label_the_industrys_terms_name_and_other_types_dont():
+    cat = catalog.load()
+    learner = workers.for_type(Brief(ref="A", type="learner", goal="learn what decides K", done_when="K is learned."),
+                               cat)
+    assert learner.done_when.startswith("K is learned.") and learner.done_when.endswith(workers.LEARN_EVERY_LABEL)
+    assert workers.for_type(learner, cat).done_when == learner.done_when  # added once
+    reader = Brief(ref="B", type="site-reader", goal="read K", done_when="K is read.", site_id=_site())
+    assert workers.for_type(reader, cat).done_when == "K is read."

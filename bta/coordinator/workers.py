@@ -123,6 +123,19 @@ def _given(b: Brief, cat: Catalog | None = None) -> str:
     return given + ("\nThe industry's terms (what matters in this line of work):\n" + terms if terms else "")
 
 
+LEARN_EVERY_LABEL = (" Every label the industry's terms say such an item gets, and what each item belongs to, is "
+                     "learned or said in what's left to be unsettled, not only what the goal names.")
+
+
+def for_type(b: Brief, cat: Catalog) -> Brief:
+    """The brief as the subagent is given it. A learning type's test for done always covers every label the
+    industry's terms say an item gets: a learner briefed on one label left out the others the work needs."""
+    pack = config.industry_pack()
+    if cat.types[b.type].learns and pack and pack.glossary and LEARN_EVERY_LABEL not in b.done_when:
+        return b.model_copy(update={"done_when": b.done_when.rstrip() + LEARN_EVERY_LABEL})
+    return b
+
+
 def _row_text(b: Brief) -> str:
     return json.dumps(b.row_dict(), ensure_ascii=False) if b.row else "none"
 
