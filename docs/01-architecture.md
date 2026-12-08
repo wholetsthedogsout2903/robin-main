@@ -31,7 +31,7 @@ between them; a task agent's mismatch reaches the knowledge agent as a proposal 
 another agent's site logins (`logins_from`, CR-1.1b), so one site account serves both while each role keeps its own
 limits.
 
-### Coordinator, subagent types and roles (2026-12-05; built on the co-coordinator-subagents branch)
+### Coordinator, subagent types and roles (designed 2026-12-05, built by 12-08)
 The whole design is doc 12 and the architecture page (`docs/architecture.html`). In short:
 
 | | Coordinator (the agent) | Subagent type | Role |

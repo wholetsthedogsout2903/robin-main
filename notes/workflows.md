@@ -5,7 +5,10 @@ Every customer workflow tried or planned, and where it stands. One entry each; t
 
 **Status:** **works** (a live run did the whole job) · **partial** (runs, with a known gap) · **blocked** (can't
 finish until something outside the code is settled) · **specified** (in the spec, not built) · **idea** (discussed
-only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real workflows.
+only). Statuses up to 2026-12-02 are from planner runs (`bta run`). Since 2026-12-05 runs go through the coordinator
+(doc 12, `bta co run`), and each workflow's check is a case in `robin-evals` (EV-8): a real job, judged yes or no.
+Cases so far: Northville and Marywood water bills, Stessa learning, Stessa categorizing (on the site, and an uploaded
+file scored against the true labels), and a maintenance text.
 
 | Workflow | Status | Sites and services | Blocking or next |
 |---|---|---|---|
@@ -14,12 +17,12 @@ only). Evals are per workflow (EV-7a, milestone 8g); none exist yet for real wor
 | [Water bill split](#water-bill-split) | partial | BS&A, Apartments.com | Two posted bills need their due dates fixed by hand |
 | [Detroit water bills](#detroit-water-bills) | works | DWSD (two logins) | Rotate a breached password |
 | [Unbilled water catch-up](#unbilled-water-catch-up) | partial | DWSD, Apartments.com | Comparison done by hand; now covered by the outstanding-bills task below (TE-2.16e compares bills with posted charges) |
-| Outstanding utility bills to the portal | in progress | DTE, DWSD, BS&A, Apartments.com | Discover, then write (8i). Live runs circled between sites (fixed, TE-2.16a); next: rerun McDougall alone, then the portfolio |
+| Outstanding utility bills to the portal | in progress | DTE, DWSD, BS&A, Apartments.com | Coordinated: Northville's two bills posted (run `a0ffe6554c8b`) with a memo missing the billing period and a past due date; fixed by following the lease's own past charge (CO-4.7). Next: the robin-evals rerun with writes held |
 | [Lease fill](#lease-fill) | works | Google Drive, Apartments.com, PDF | Signing boxes, then DocuSign |
 | [Onboarding import](#onboarding-import) | partial | Apartments.com, business knowledge | Leases and tenants imported (2026-12-01); utility accounts found by tasks as needed (TE-2.3d); owners missing for 11 of 12 properties |
 | [Rental certificate](#rental-certificate) | works | PDF, business knowledge | ID numbers are written by hand by design; check the St vs Dr address |
 | [DocuSign draft for signatures](#docusign-draft-for-signatures) | blocked | DocuSign (developer sandbox) | No signing boxes on the template; going live (OQ-17) |
-| [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live); 105 learned label rules wait for review |
+| [Bookkeeping categories](#bookkeeping-categories) | in progress | Stessa | Reads, suggests labels, writes them back one at a time, moves personal ones to the Trash (74 done live). Coordinated: a learner learns the labeling lessons from the whole export in code (run `e070403a3cd6`, 13 lessons kept); 105 older label rules wait for review |
 | [Inspections by email](#inspections-by-email) | built, not run live | Email, PDF, Gmail drafts | Reconnect Google (gmail.compose), register your email, run the listener |
 | [Maintenance requests to contractors](#maintenance-requests-to-contractors) | works live, texts written not sent | Apartments.com, texts (Twilio, test mode) | Upgrade Twilio from trial; template as a playbook; who's first per trade, emergencies |
 | [Lead follow-up after a showing](#lead-follow-up-after-a-showing) | idea | Tenant Turner | Sending to people outside the team is P1 |

@@ -389,3 +389,20 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   40k characters and code refuses a repeat read (TE-2.16a). Unit tests pass; D1 passes; the new D2 (two sources,
   each read once) failed earlier, at plan validation (`until_found` misused).
 - **Lessons:** DECISIONS.md, "Lessons from debugging the bills run". **Next:** notes/todo.md, "Next session".
+
+## 2026-12-05 to 12-08: The coordinator and its subagents; evals as real jobs
+
+- **Why:** planner-then-execute settled everything before reading, so the bills run re-planned and circled. Now one
+  coordinator keeps the objective and launches small subagents of eight general types, one question or one write
+  each (doc 12, `bta co run`). Nothing waits for review: a write happens only under one of the coordinator's write
+  permissions. Guardrails beyond those are left to be designed.
+- **Built:** the turn loop, brief checks, write permissions, held browser sessions, working session knowledge,
+  the coordinator log page; partial and stuck reports with dead ends; downloads kept and worked on in code
+  (file-processor); a learner that finds how the business works, on files through a sandboxed coding agent
+  (opencode); a write follows the closest past item of its kind, checked in code (CO-4.7).
+- **Principles:** `docs/principles.md`, among them learn by precedent (principle 4).
+- **Evals:** `robin-evals` rebuilt around coordinated runs (EV-8): six real jobs in customer words, writes held,
+  a holdout upload for the Stessa backtest, and a dashboard where the user says yes or no on each result.
+- **Docs:** doc 12 rows marked built; `notes/todo.md` pruned of planner-only items; `notes/demo.md` and
+  `notes/eval-plan.md` removed (in git history). Details and reasons: DECISIONS.md, from "Coordinator and
+  subagents".

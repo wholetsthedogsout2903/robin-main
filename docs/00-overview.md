@@ -70,7 +70,7 @@
 | 09-channels-and-verification-CH-CV-SM-VF.md | Agent identity, communication channels, and verification challenges | CH channels, CV conversation, SM SMS, VF verification |
 | 10-connected-accounts-and-tools-CA-TL-DS-DR-GM-PDF-CSV-CL-FS.md | Customer-authorized accounts (OAuth) and the tools capability | CA connected accounts, TL tools, DS DocuSign, DR Google Drive, GM Gmail drafts, PDF PDF tools, CSV CSV files, CL classify, FS file store |
 | 11-business-knowledge-BK.md | The customer's shared business facts: properties, units, accounts, rules | BK business knowledge |
-| 12-coordinator-and-subagents-CO.md | Proposed: a coordinator that keeps the objective and launches small subagents; working session knowledge; what each was given and did | CO coordinator and subagents |
+| 12-coordinator-and-subagents-CO.md | Built (`bta co run`): a coordinator that keeps the objective and launches small subagents; working session knowledge; what each was given and did | CO coordinator and subagents |
 
 ## Product summary
 A platform of AI agents that each work like a limited employee: they carry out defined tasks without supervision, on
@@ -94,7 +94,7 @@ The agent is a **limited employee** with:
 Agents differ only in capabilities: **browser** (websites through Browser Use), **tools** (API or function calls),
 **channels** (receive and send messages), and **delegate** (launch other agents for subtasks). A coordinator is an
 agent whose main capability is delegate. Every agent follows the same role, guardrail and logging rules.
-(Proposed 2026-12-05, not built: the agent becomes a coordinator with a read scope and explicit write permissions,
+(Designed 2026-12-05, built by 12-08 as `bta co run`; the planner's `bta run` still exists beside it: the agent becomes a coordinator with a read scope and explicit write permissions,
 and its work is done by small subagents of general types, each holding at most three general roles, such as
 web-reader or text-communicator. Capabilities stop being a setting. Doc 12.)
 

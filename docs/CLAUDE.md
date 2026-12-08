@@ -51,8 +51,10 @@ Follow the phases in 07-evaluation-and-rollout-EV-OQ:
    the conversation layer by email (8e-a; SMS, 8e-b, waits for the provider's procurement), DocuSign. Built.
 9. Phase 8h: labeling rows (CSV, classify, review before writing, group edits); first workflow Stessa categories.
    Mostly built (doc 07 lists what's left).
-10. Phase 8i: discover, then write (doc 02 TE-2.16 to TE-2.16e). Current; before 8g, so the planner has fewer cases.
-11. Phase 8g: planning in stages, evals first (a fresh baseline and stage evals before the planner changes).
+10. Phase 8i: discover, then write (doc 02 TE-2.16 to TE-2.16e). Core built.
+11. Phase 8j: the coordinator and its subagents (doc 12, `bta co run`). Built 2026-12-05 to 12-08; current. Its
+    workflow evals are real jobs in the `robin-evals` repo, judged by the user (EV-8).
+12. Phase 8g: planning in stages, for the planner only; likely superseded by 8j.
 
 Don't start UI work until the Phase 2 eval results beat the baseline.
 

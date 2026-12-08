@@ -4,7 +4,7 @@ Choices made where the spec (in `docs/`) was ambiguous or blocked, per CLAUDE.md
 from 07-evaluation-and-rollout-EV-OQ are not answered here. They're marked `TODO(OQ-n)` in the code, with the simplest
 placeholder.
 
-## Index (consolidated 2026-12-02)
+## Index (consolidated 2026-12-02, updated 2026-12-08)
 
 Where each section stands. "In the spec" means the requirement text now says it; the section keeps the reasoning.
 The architecture as built is in `docs/01-architecture.md`; open work is in `notes/todo.md`.
@@ -19,7 +19,7 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Onboarding, contacts and leases | Built, partly superseded | 11 BK-6 | "Gaps aren't questions; the planner asks" is superseded by BK-6.4 (2026-12-02) |
 | General platform copy | Superseded 2026-12-04 | none | One repo: robin-main is the platform (see "Agents share knowledge both ways") |
 | Answers kept as knowledge; TE-4.9; CV-1.8; GM-1; TE-4.10; BK-5.3a; BK-8 | Built | 11, 02, 09, 10 | In the spec |
-| Planning in stages; evals in three layers | Specified, not built | 02 TE-2.12, 07 EV-7 | Milestone 8g, after 8i. `planner.md` has grown to about 190 lines since |
+| Planning in stages; evals in three layers | Specified, not built; likely superseded | 02 TE-2.12, 07 EV-7 | For the planner only. Workflow evals are now real jobs in robin-evals (EV-8) |
 | Labeling rows: bookkeeping categories | Built, partly superseded | 07 8h, 10 CL | Writing is by agent edits (TE-4.9), not the bulk edit; the same run waits for review rather than a follow-up run |
 | Stessa downloads and CSV; Labeling rows, built; Learning from history | Built | 10, 11 | |
 | Saving is an edit; Clicking a text field; Clickable cards | Built | 05 | |
@@ -29,8 +29,8 @@ The architecture as built is in `docs/01-architecture.md`; open work is in `note
 | Inviting people, Google sign-in | Built | 06 | First-wins sign-up (cited as NF-1d in code) isn't in doc 06 yet |
 | Agents share knowledge both ways; policy hooks; step agents | Built (prototype) | 11 BK-9, 05 GA-3.9 and GA-1.12, 01 | 2026-12-04 |
 | The run's memory; its own sources before asking | Built | 11 BK-9.5, BK-9.6; 02 TE-2.3e | 2026-12-05 |
-| Agents and roles separated | Proposed, not built | 05 GA-1.13 to GA-1.16; 01 | 2026-12-05, brainstorming |
-| Coordinator and subagents | Proposed, not built | 12 CO | 2026-12-05, brainstorming |
+| Agents and roles separated | Superseded, partly built | 05 GA-1.13 to GA-1.16; 01 | 2026-12-05. Roles attach to subagent types (CO-7); the agent is the coordinator |
+| Coordinator and subagents | Built | 12 CO, principles.md | 2026-12-05 to 12-08, `bta co run`; the planner's `bta run` remains beside it. Its later bullets (fixes 1 and 2, the learner, evals as real jobs) are at the end |
 | Customers, agents and the agent's mailbox | DRAFT | 06, 09, 10, 07 OQ-14 | Its 11-28 part supersedes its 11-26 part; OQ-14 in 07 still quotes the 11-26 proposal |
 | Sites an admin adds in the UI | Built | 04 SP-1.9 | Was cited as SP-1.7, which doc 04 uses for learning from runs |
 | A discovery agent for everything that only reads | Superseded | 02 TE-2.16 | By "One architecture: discover, then write" |
@@ -950,7 +950,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
 - Open: whether the job text is shown to the planner (it would replace the agent brief built from capabilities);
   whether scope narrowing keeps today's per-action "forbidden" form or uses named levels (read only, one-time bills).
 
-## Coordinator and subagents (proposed 2026-12-05, brainstorming, not built)
+## Coordinator and subagents (proposed 2026-12-05; built 2026-12-05 to 12-08)
 - The user's direction (task.txt): an orchestrator-subagents architecture with smaller subagents. The main
   coordinator does no work: it keeps the objective, decides whether the working session knowledge meets it, changes
   the plan, and launches or stops subagents. Subagents find out or act, report findings, and mark themselves done or

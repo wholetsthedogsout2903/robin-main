@@ -36,17 +36,18 @@ Critical path to a first partner, in order: 1, 2, 4, then supervised first runs.
      The first person to sign up becomes the admin (first-wins sign-up, built 2026-11-28; NF-1d in code).
    - No dev users on a partner's VM: `config/users.yaml` holds `admin` / `dev-admin` and other fake accounts, and
      `infra/package.sh` ships them. Deploy an empty users file.
-2. **Screens a partner needs, before the first partner** (about 2 weeks): the review page with dropdowns (TE-2.13),
-   which only `bta review` offers today and which bookkeeping labels, our best-proven workflow, can't run without;
-   per-item decisions on change sets; and a **Connect email channel** button on the Credentials page, which shows a
-   status only today (Apartments.com asks for a login code Robin reads from that channel). Already screens: invites,
-   site logins and TOTP secrets, Connect Google and DocuSign, tasks, questions, live view, knowledge, files, export
-   and import. Twilio stays a CLI step that we do for partners who want texting.
+2. **Screens a partner needs, before the first partner** (about 1-2 weeks): per-item decisions on change sets, and
+   a **Connect email channel** button on the Credentials page, which shows a status only today (Apartments.com asks
+   for a login code Robin reads from that channel). Coordinated runs don't wait for review before writing (doc 12
+   CO-4.1): writes happen under the write permissions we set in config, so the review page (TE-2.13) is no longer on
+   the critical path. Already screens: invites, site logins and TOTP secrets, Connect Google and DocuSign, tasks,
+   questions, live view, knowledge, files, export and import. Twilio stays a CLI step that we do for partners who
+   want texting.
 3. **Recurring tasks** (about 1 week) **[spec]**: scheduling is out of the MVP spec.
-4. **Reliability** (2-3 weeks, partly in parallel with 2): a fresh eval baseline (last run 2026-10-31); evals per
-   pilot workflow (8g); staged planning for exports (8g, after 8i: discover, then write); the plan check for duplicate write steps; stop alerts by email.
-5. **New sites without hand-edited profiles** (about 1 week) **[spec]**: a stop on an unknown control proposes the
-   site profile change, for an admin to approve and retry.
+4. **Reliability** (2-3 weeks, partly in parallel with 2): evals per pilot workflow in `robin-evals`, real jobs we
+   judge yes or no (EV-8); run limits (CO-1.6); stop alerts by email.
+5. **New sites without hand-edited profiles** (about 1 week): site maps grow from the site notes coordinated runs
+   propose (CO-2.10); open is whether an admin reviews them first.
 6. **Cost and speed** (about 1 week): stay on the filtered list between rows; test Flash-Lite; input and output
    tokens metered separately.
 

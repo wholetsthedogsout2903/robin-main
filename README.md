@@ -73,7 +73,15 @@ myaccount.google.com/apppasswords. TODO(OQ-7): the production email backend isn'
 
 ### From the command line (no UI)
 
+Runs go through the coordinator and its subagents (`docs/12-coordinator-and-subagents-CO.md`). The planner's
+`bta run` below is the earlier flow and still works.
+
 ```bash
+uv run bta co run "<the task, in the requester's words>" --user mgr   # a coordinated run
+uv run bta co run "<task>" --hold-writes                    # act subagents stop at the final submit
+uv run bta co answer <run_id>                              # answer its questions; it resumes
+uv run bta co resume <run_id>                              # resume a stopped coordinated run
+uv run bta co log <run_id> [--html log.html]               # the coordinator's log, turn by turn
 uv run bta sandbox &                                       # sandbox sites on :8001
 uv run bta run "From Ledger, list the overdue invoices with client and net amount." --user alice
 uv run bta run "<task>" --agent <agent-id>                 # send it to another agent in config/agent.yaml
@@ -99,7 +107,12 @@ uv run bta metrics                                         # NF-4 metrics
 [`infra/README.md`](infra/README.md): Terraform for one private VM reached through an IAP tunnel, how to test it
 without a cloud account, deploy it, and tear it down.
 
-## Evals (Phase 1 baseline and EV-1 to EV-5)
+## Evals
+
+Workflow evals are real jobs on the real sites, in the `robin-evals` repo next to this one (EV-8): each case is a
+coordinated run in a customer's words, with writes held, and the user says yes or no on its result in a dashboard.
+
+The planner's own eval set (Phase 1 baseline and EV-1 to EV-5) is below; it last ran on 2026-10-31.
 
 ```bash
 uv run bta eval --mode baseline     # raw Browser Use on the whole eval set (EV-3)
