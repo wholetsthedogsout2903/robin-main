@@ -337,7 +337,7 @@ class GuardedTools(Tools):
         name, params = items[0]
         if await g.should_stop():
             return ActionResult(error="The run is stopping.")
-        if name in KNOWLEDGE_ACTIONS:  # BK-9: records and the inbox, not the browser; code checks both
+        if name in KNOWLEDGE_ACTIONS:  # BK-9: records and lessons, not the browser; code checks both
             return await super().act(action, browser_session, *args, **kwargs)
         if name in NOTE_ACTIONS and g.read_only:  # GA-3.5a: scratch notes, not the browser
             if name == "read_file" and _downloaded(g, str(params.get("file_name") or "")):

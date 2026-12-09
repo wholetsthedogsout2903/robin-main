@@ -90,7 +90,7 @@ MAX_NOTES_PER_PAGE = 8
 
 
 def add_note(customer_id: str, site_id: str, url: str, note: str, run_id: str | None) -> None:
-    """BK-9.3: how a site works, as an agent noted it while working (the knowledge inbox), kept on the page it was
+    """BK-9.3: how a site works, as an agent noted it while working, kept on the page it was
     seen on (or the whole site) with the run that saw it. Data for planning, never a guardrail or a permission."""
     path = path_of(url) or SITE_WIDE
     data = _entry(customer_id, site_id, path)

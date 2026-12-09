@@ -571,7 +571,7 @@ def test_CO_2_15_a_learner_sees_the_industrys_terms_and_other_types_dont():
 
 
 def test_CO_2_15_a_learners_lessons_are_kept_for_later_runs_whatever_the_coordinator_keeps(fake):
-    from bta.knowledge import inbox
+    from bta.knowledge import lessons
     db.init()
     run_id = loop.submit("a task", "alice")
     for ref, type_, status in (("L", "learner", "done"), ("P", "file-processor", "done"), ("M", "learner", "not_done")):
@@ -579,14 +579,14 @@ def test_CO_2_15_a_learners_lessons_are_kept_for_later_runs_whatever_the_coordin
         store.end_subagent(sub["id"], status, {"ref": ref, "status": status, "findings": [
             {"fact": f"lesson from {ref}: x goes with y in 9 of 10 rows", "evidence": "f.csv, columns x and y"}]}, 0)
     co = loop.Coordinator(run_id)
-    kept = co._keep_lessons([])
+    kept = co._keep_lessons()
     assert kept == ["lesson from L: x goes with y in 9 of 10 rows"]
-    notes = inbox.run_notes(run_id)
-    assert [n["fact"] for n in notes] == kept and "learned by L" in notes[0]["evidence"]
+    notes = lessons.of_run(run_id)
+    assert [n["lesson"] for n in notes] == kept and "learned by L" in notes[0]["evidence"]
 
 
 def test_CO_2_15_a_fact_that_restates_a_learners_lesson_isnt_kept_twice_and_lessons_go_first(fake):
-    from bta.knowledge import inbox
+    from bta.knowledge import lessons
     lesson = "Rows from payee alpha are always labeled K-a and belong to place P-1 (9 of 9 rows)"
     assert loop.restates("Payee alpha rows are labeled K-a and belong to place P-1", [lesson])
     assert not loop.restates("Payee alpha rows are labeled K-a, and the manager signs off on each month", [lesson])
@@ -600,7 +600,7 @@ def test_CO_2_15_a_fact_that_restates_a_learners_lesson_isnt_kept_twice_and_less
         "Payee alpha rows are labeled K-a and belong to place P-1", "Exports of f are found under its reports page"]),
         None)
     assert rep["kept_for_later"] == [lesson, "Exports of f are found under its reports page"]
-    assert [n["fact"] for n in inbox.run_notes(run_id)] == rep["kept_for_later"]
+    assert [n["lesson"] for n in lessons.of_run(run_id)] == rep["kept_for_later"]
 
 
 def test_CO_a_browser_subagent_never_reads_a_downloaded_file_only_its_own_notes(tmp_path):
@@ -659,14 +659,14 @@ def _learn_from_file(fake, name="rows.csv"):
 def test_CO_2_16_a_learner_on_files_works_in_the_coding_agent_on_copies_and_its_lessons_are_kept(fake, tmp_path,
                                                                                                    monkeypatch):
     from bta.coordinator import coder
-    from bta.knowledge import inbox
+    from bta.knowledge import lessons
     _fake_coder(tmp_path)
     monkeypatch.setenv("SOME_SECRET_TOKEN", "opaque-value-1")
     run_id, sub = _learn_from_file(fake)
     rep = sub["report"]
     assert rep["status"] == "done" and rep["findings"][0]["fact"] == "K decides L in 50 of 50 rows"
     assert any(f["fact"] == "K decides L in 50 of 50 rows" for f in store.facts(run_id))
-    assert [n["fact"] for n in inbox.run_notes(run_id)] == ["K decides L in 50 of 50 rows"]  # a lesson, kept
+    assert [n["lesson"] for n in lessons.of_run(run_id)] == ["K decides L in 50 of 50 rows"]  # a lesson, kept
     ws = coder.workspace(run_id, "learner-1")
     seen = json.loads((ws / "seen.json").read_text())
     assert "rows.csv" in seen["files"] and not (ws / "rows.csv").exists()  # it had a copy; the copy isn't kept
@@ -742,3 +742,36 @@ def test_CO_2_15_a_learners_test_for_done_covers_every_label_the_industrys_terms
     assert workers.for_type(learner, cat).done_when == learner.done_when  # added once
     reader = Brief(ref="B", type="site-reader", goal="read K", done_when="K is read.", site_id=_site())
     assert workers.for_type(reader, cat).done_when == "K is read."
+
+
+def test_CO_1_0_the_coordinator_is_its_own_agent_from_its_config_sharing_the_busy_check_by_browser_profile():
+    from bta.config import agents
+    from bta.engine import orchestrator
+    db.init()
+    cat = catalog.load()
+    agent, role = agent_and_role(cat.agent_id)
+    assert agent.id != agent_and_role()[0].id            # never the planner's default agent
+    assert list(agents())[-1] == agent.id
+    granted = {t for t, v in role.action_rules.items() if v == "allowed"}
+    assert granted == {"read"} | {a for p in cat.write_permissions for a in p.actions}
+    assert all(not role.forbidden_on(s) for s in role.allowed_sites if s in site_profiles()
+               and s in {p.target for p in cat.write_permissions})
+    sharer = next(a for a, _ in agents().values() if a.id != agent.id and a.browser_profile_ref == agent.browser_profile_ref)
+    db.create_run(sharer.id, "u", "t")                    # queued on the same browser profile
+    with pytest.raises(orchestrator.PromptRejected, match="busy"):
+        orchestrator._ensure_idle(agent.id)
+
+
+def test_CO_3_4_lessons_from_earlier_runs_are_shown_to_later_runs_matching_the_task_and_a_restatement_replaces(fake):
+    from bta.knowledge import lessons
+    db.init()
+    first = loop.submit("label the rows of file f", "alice")
+    lessons.keep("default", first, "learner-1", "Rows from payee alpha are labeled K-a (9 of 9 rows)", "f.csv")
+    lessons.keep("default", first, "learner-1", "Exports of site s are under its reports page", "page /reports")
+    newer = lessons.keep("default", first, "learner-2", "Rows from payee alpha are labeled K-a and P-1 (12 of 12 rows)",
+                         "g.csv")
+    assert [r["id"] for r in lessons.active("default") if "alpha" in r["lesson"]] == [newer]  # the older one replaced
+    db.update("runs", {"id": first}, status="completed")
+    later = loop.submit("label the rows from payee alpha", "alice")
+    shown = loop.Coordinator(later)._knowledge_text()
+    assert "12 of 12 rows" in shown and "9 of 9 rows" not in shown

@@ -109,12 +109,11 @@ CREATE TABLE IF NOT EXISTS agent_steps (
   url TEXT, title TEXT, seconds REAL, tokens INTEGER, screenshot_ref TEXT, data TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_steps_run ON agent_steps(run_id, id);
-CREATE TABLE IF NOT EXISTS knowledge_inbox (
-  id TEXT PRIMARY KEY, customer_id TEXT, agent_id TEXT, run_id TEXT, subtask_index INTEGER, kind TEXT, about TEXT,
-  fact TEXT, evidence TEXT, site_id TEXT, url TEXT, status TEXT, result TEXT, change_set_id TEXT, created_at REAL,
-  processed_at REAL
+CREATE TABLE IF NOT EXISTS lessons (
+  id TEXT PRIMARY KEY, customer_id TEXT, run_id TEXT, source TEXT, lesson TEXT, evidence TEXT, created_at REAL,
+  replaced_by TEXT, replaced_at REAL
 );
-CREATE INDEX IF NOT EXISTS knowledge_inbox_status ON knowledge_inbox(customer_id, status);
+CREATE INDEX IF NOT EXISTS lessons_customer ON lessons(customer_id, replaced_by);
 CREATE TABLE IF NOT EXISTS run_memory (
   id TEXT PRIMARY KEY, customer_id TEXT, agent_id TEXT, run_id TEXT, subtask_index INTEGER, source TEXT, about TEXT,
   fact TEXT, data TEXT, created_at REAL
@@ -195,6 +194,23 @@ def init() -> None:
             for name, type_ in cols.items():
                 if name not in have:
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {type_}")
+        _lessons_from_old_inbox(c)
+
+
+def _lessons_from_old_inbox(c) -> None:
+    """The knowledge inbox is gone: notes it never filed into a record or a site map become lessons, then it's
+    dropped. Notes it filed are already in the records or the site maps."""
+    if not c.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_inbox'").fetchone():
+        return
+    for n in c.execute("SELECT * FROM knowledge_inbox WHERE kind = 'business' AND status IN ('new', 'skipped') "
+                       "ORDER BY created_at").fetchall():
+        lesson = (f"{n['about']}: {n['fact']}" if n["about"] else n["fact"]).strip()
+        if lesson and not c.execute("SELECT 1 FROM lessons WHERE customer_id = ? AND lesson = ?",
+                                    (n["customer_id"], lesson)).fetchone():
+            c.execute("INSERT INTO lessons (id, customer_id, run_id, source, lesson, evidence, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)", (new_id(), n["customer_id"], n["run_id"], n["agent_id"] or "",
+                                                     lesson, n["evidence"] or "", n["created_at"]))
+    c.execute("DROP TABLE knowledge_inbox")
 
 
 @contextmanager

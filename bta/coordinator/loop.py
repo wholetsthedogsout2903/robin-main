@@ -20,7 +20,7 @@ from bta.coordinator import catalog, coder, store, workers
 from bta.coordinator.brief import Brief, check, repeats
 from bta.engine import llm
 from bta.engine.run_context import RunContext, StopRun
-from bta.knowledge import business, inbox
+from bta.knowledge import business, lessons
 from bta.knowledge import user as user_knowledge
 from bta.safety.sensitive import find_secrets, scrub
 
@@ -65,6 +65,9 @@ class Decision(BaseModel):
 
 
 SYSTEM = "coordinator"
+
+
+LESSONS_SHOWN = 40   # the lessons matching the task shown each turn, best first
 
 
 class Coordinator:
@@ -151,9 +154,15 @@ class Coordinator:
               + (f" formula: {json.dumps(e['formula_spec'])}" if e.get("formula_spec") else "") for e in entries]
         pack = industry_pack()
         terms = [f"- {k}: {v}" for k, v in (pack.glossary if pack else {}).items()]
+        run = db.get_run(self.run_id)
+        found = lessons.recall(self.ctx.agent.customer_id,
+                               f"{run['prompt']} {self.ctx.flags.get('objective') or ''}", limit=LESSONS_SHOWN)
         return ("Business records:\n" + ("\n".join(lines) or "none") + "\n\nThe requester's knowledge:\n"
                 + ("\n".join(uk) or "none") + "\n\nThe industry's terms (what they mean, and how its work is done):\n"
-                + ("\n".join(terms) or "none"))
+                + ("\n".join(terms) or "none")
+                + "\n\nLessons earlier runs learned about how this business works, the ones matching this task (each "
+                  "with where it was seen; a lesson of the business comes before a past item):\n"
+                + lessons.as_text(found))
 
     def _sites_text(self, logins: dict[str, list[str]]) -> str:
         out = []
@@ -196,6 +205,7 @@ class Coordinator:
         held = "\n".join(f"- {h['site_id']}{' as ' + h['login'] if h['login'] else ''} (opened turn "
                          f"{h['opened_turn']})" for h in store.open_sessions(self.run_id)) or "none"
         parts = [
+            f"Today is {time.strftime('%A, %B %-d, %Y (%Y-%m-%d)')}.\n"
             f"Turn {turn} of at most {b.max_turns}. Subagents launched so far: {len(subs)} of at most "
             f"{b.max_subagents}." + (" Writes are held for this run: act subagents stop before the final submit."
                                      if self.hold_writes else ""),
@@ -425,42 +435,37 @@ class Coordinator:
         self.ctx.emit(None, "questions", f"Turn {turn}: asked the requester {len(items)} question(s)")
         return {"status": "waiting_for_answers", "questions": items}
 
-    def _keep_lessons(self, already: list[str]) -> list[str]:
-        """What subagents of a learning type found, kept for later runs whatever the coordinator keeps: learning that
-        ends with the run isn't learning."""
+    def _keep_lessons(self) -> list[str]:
+        """What subagents of a learning type found, kept for later runs whatever the coordinator keeps and however
+        the run ends: learning that ends with the run isn't learning."""
         kept: list[str] = []
         for s in store.subagents(self.run_id):
             t = self.cat.types.get(s["type"])
             report = s["report"] if isinstance(s["report"], dict) else {}
-            if not t or not t.learns or s["status"] != "done":
+            if not t or not t.learns or s["status"] not in ("done", "partial", "stuck"):
                 continue
             for f in report.get("findings") or []:
-                fact = str(f.get("fact") or "").strip()
-                if not fact or fact in already or find_secrets(fact):
-                    continue
-                try:
-                    inbox.push(self.ctx.agent.customer_id, self.ctx.agent.id, self.run_id, None, "business", fact,
-                               evidence=f"learned by {s['ref']} in run {self.run_id}: "
-                                        f"{f.get('evidence') or 'its report'}")
-                    kept.append(fact)
-                except Exception as e:
-                    self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
+                kept += self._keep(str(f.get("fact") or ""), f"learned by {s['ref']}: {f.get('evidence') or 'its report'}",
+                                   s["ref"])
         return kept
+
+    def _keep(self, fact: str, evidence: str, source: str) -> list[str]:
+        try:
+            lessons.keep(self.ctx.agent.customer_id, self.run_id, source, fact, evidence)
+            return [fact.strip()]
+        except lessons.LessonError as e:
+            if fact.strip():
+                self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
+            return []
 
     def _finish(self, d: Decision | None, stop: StopRun | None) -> dict:
         for h in store.open_sessions(self.run_id):
             store.close_session(h["id"], "the run ended")
-        kept = self._keep_lessons([])  # first, so the run's limit on notes goes to lessons
+        kept = self._keep_lessons()
         if d is not None:
             for fact in d.keep:
-                if find_secrets(fact) or restates(fact, kept):
-                    continue
-                try:
-                    inbox.push(self.ctx.agent.customer_id, self.ctx.agent.id, self.run_id, None, "business", fact,
-                               evidence=f"confirmed in run {self.run_id}'s session knowledge")
-                    kept.append(fact)
-                except Exception as e:
-                    self.ctx.emit(None, "note", f"Couldn't keep '{fact[:80]}': {scrub(str(e))[:200]}")
+                if not restates(fact, kept):
+                    kept += self._keep(fact, "confirmed in this run's session knowledge", "coordinator")
         met = d is not None and d.finish == "done"
         partly = d is not None and d.finish == "partial"
         rep = {"engine": "coordinator", "objective": self.ctx.flags.get("objective"),

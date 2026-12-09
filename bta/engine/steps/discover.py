@@ -50,7 +50,7 @@ class Calculation(BaseModel):
 
 
 class KeepNote(BaseModel):
-    """BK-9.1: something worth keeping beyond this task, for the knowledge inbox."""
+    """BK-9.1: something worth keeping beyond this task, as a lesson for later runs."""
     kind: Literal["business", "site"] = "business"
     about: str = ""                       # the record or page it's about
     fact: str

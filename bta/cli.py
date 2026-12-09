@@ -169,20 +169,15 @@ def cmd_records(args) -> None:
         print(f"proposal {p['id']}: {p['collection']} {p['field']} = {p['observed_value']} (seen at {p['seen_at']}, run {p['run_id']})")
 
 
-def cmd_inbox(args) -> None:
-    """BK-9: the knowledge inbox: what agents noted while working, and processing it now instead of waiting a day."""
-    import asyncio
-
+def cmd_lessons(args) -> None:
+    """What runs learned about how the business works, as every later run sees it."""
     from bta import db
-    from bta.knowledge import inbox
+    from bta.knowledge import lessons
     db.init()
     agent, _ = agent_and_role()
-    if args.action == "process":
-        print(json.dumps(asyncio.run(inbox.process(agent.customer_id)), indent=1))
-        return
-    for n in reversed(inbox.notes(agent.customer_id, None if args.all else "new")):
-        print(f"{n['id']}  {n['status']:8} {n['kind']:8} {n['about'][:40]}: {n['fact'][:120]}  "
-              f"(run {n['run_id']}, by {n['agent_id']})" + (f"  -> {n['result']}" if n["result"] else ""))
+    rows = lessons.recall(agent.customer_id, args.words) if args.words else lessons.active(agent.customer_id)
+    for r in reversed(rows):
+        print(f"{r['id']}  {r['lesson'][:200]}  (run {r['run_id']}; seen: {r['evidence'][:100]})")
 
 
 def _show_change_set(cs_id: str) -> None:
@@ -700,10 +695,9 @@ def main() -> None:
     s.add_argument("path", help="the zip made by `bta export` or the Admin screen")
     s.set_defaults(fn=cmd_import)
 
-    s = sub.add_parser("inbox", help="the knowledge inbox: notes agents made while working (BK-9)")
-    s.add_argument("action", nargs="?", choices=["list", "process"], default="list")
-    s.add_argument("--all", action="store_true", help="also notes already processed")
-    s.set_defaults(fn=cmd_inbox)
+    s = sub.add_parser("lessons", help="what runs learned about how the business works, kept for later runs")
+    s.add_argument("words", nargs="?", default="", help="only the lessons matching these words")
+    s.set_defaults(fn=cmd_lessons)
 
     s = sub.add_parser("changes", help="business knowledge change sets: review, apply, reject, undo (BK-5)")
     s.add_argument("action", choices=["list", "show", "apply", "reject", "undo"])

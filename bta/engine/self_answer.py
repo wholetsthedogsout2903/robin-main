@@ -5,7 +5,7 @@ made up. A question no fact answers, but one of the agent's sites could show, is
 out there (TE-2.3d). Only what no source holds or could show goes to the requester.
 
 The sources: what this run and the agent's earlier runs found (BK-9.5), answers to the agent's earlier questions,
-the business records its role reads (BK-2.7), the requester's knowledge, notes not filed yet (BK-9.1), the file
+the business records its role reads (BK-2.7), the requester's knowledge, lessons from earlier runs (BK-9.1), the file
 store, the stored login labels (never a secret, CR-2.2), and the sites' notes and maps (SP-1.8).
 """
 
@@ -20,7 +20,7 @@ from bta.browser import site_map
 from bta.engine import llm
 from bta.engine.planner import QuestionItem
 from bta.engine.run_context import RunContext
-from bta.knowledge import inbox, memory
+from bta.knowledge import business, lessons, memory
 from bta.knowledge import user as knowledge
 from bta.safety.sensitive import scrub
 from bta.tools import files
@@ -72,14 +72,14 @@ def gather(ctx: RunContext, query: str, sites: list[str]) -> list[tuple[str, str
           for q in earlier for it, a in zip(q["items"] or [], q["answers"] or [])]
     facts += _best(want, qa)
     try:
-        for f in inbox.look_up(ctx.agent.customer_id, ctx.role, query, limit=PER_SOURCE):  # BK-2.7
+        for f in business.look_up(ctx.agent.customer_id, ctx.role, query, limit=PER_SOURCE):  # BK-2.7
             facts.append((f"business record {f['name']} ({f['collection']})", json.dumps(f["fields"], ensure_ascii=False)))
-    except inbox.InboxError:
+    except business.LookupRefused:
         pass
     facts += _best(want, [(f"the requester's knowledge “{e['name']}”", str(e.get("content") or ""))
                           for e in knowledge.latest(ctx.user_id)])
-    facts += _best(want, [(f"a note not filed yet (run {n['run_id'] or '?'})", f"{n['about']}: {n['fact']}")
-                          for n in inbox.notes(ctx.agent.customer_id, "new")])
+    facts += [(f"a lesson from run {r['run_id'] or '?'}", r["lesson"])
+              for r in lessons.recall(ctx.agent.customer_id, query, limit=PER_SOURCE)]
     stored = [f["name"] for f in files.listing(ctx.agent.customer_id)]
     if stored:
         facts.append(("the file store", "files: " + ", ".join(stored[-200:])))

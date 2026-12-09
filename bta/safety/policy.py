@@ -2,7 +2,7 @@
 holds by construction instead of each kind of step remembering to check it.
 
 A call is anything an agent asks code to do for it: a page action, a service operation, a record lookup, a note for
-the knowledge inbox, a read on a site. `check` runs every before-hook and returns the reasons it's refused (empty:
+a lesson kept for later runs, a read on a site. `check` runs every before-hook and returns the reasons it's refused (empty:
 allowed); the run's controls (the kill switch, a stop request, the token ceiling: GA-3.7, GA-3.8, GA-2.3) can stop the run outright. `after`
 runs every after-hook on what the call returned and gives the first stop, if any (suspicious instructions, GA-3.4).
 

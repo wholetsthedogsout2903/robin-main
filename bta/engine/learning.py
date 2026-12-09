@@ -1,5 +1,5 @@
-"""What every agent can do for knowledge while it works (BK-9): look records up (BK-9.2), note what it learned for
-the knowledge inbox (BK-9.1), and consult another agent its role lists (GA-1.12). Code checks each through the policy
+"""What every agent can do for knowledge while it works: look records up (BK-9.2), note a lesson for later runs
+(BK-9.1), and consult another agent its role lists (GA-1.12). Code checks each through the policy
 hooks (GA-3.9): a lookup reads only the collections the agent's role may read, and each record read is kept on the
 run with its version; a note never changes a record; a consulted agent answers from its own role's records, in its
 own context, and can't consult anyone in turn."""
@@ -11,9 +11,10 @@ from bta.config import agents
 from bta.engine import llm
 
 from bta.engine.run_context import RunContext
-from bta.knowledge import inbox, memory
+from bta.knowledge import business, lessons, memory
 from bta.safety import policy
-from bta.safety.sensitive import scrub
+from bta.browser import site_map
+from bta.safety.sensitive import find_secrets, scrub
 
 
 def look_up(ctx: RunContext, idx: int | None, query: str, collection: str = "") -> str:
@@ -23,8 +24,8 @@ def look_up(ctx: RunContext, idx: int | None, query: str, collection: str = "") 
         ctx.emit(idx, "lookup", f"Lookup refused: {'; '.join(refused)}")
         return f"Your lookup was refused: {'; '.join(refused)}"
     try:
-        found = inbox.look_up(ctx.agent.customer_id, ctx.role, query, collection)
-    except inbox.InboxError as e:
+        found = business.look_up(ctx.agent.customer_id, ctx.role, query, collection)
+    except business.LookupRefused as e:
         ctx.emit(idx, "lookup", f"Lookup refused: {e}")
         return f"Your lookup was refused: {e}"
     seen = ctx.flags.setdefault("lookups", [])
@@ -34,7 +35,7 @@ def look_up(ctx: RunContext, idx: int | None, query: str, collection: str = "") 
     ctx.save_flags()
     ctx.emit(idx, "lookup", scrub(f"Looked up “{query[:120]}”" + (f" in {collection}" if collection else "")
                                   + f": {', '.join(f['name'] for f in found) or 'no match'}"))
-    return inbox.lookup_text(found)
+    return business.lookup_text(found)
 
 
 def recall(ctx: RunContext, idx: int | None, query: str) -> str:
@@ -51,20 +52,27 @@ def recall(ctx: RunContext, idx: int | None, query: str) -> str:
 
 def note(ctx: RunContext, idx: int | None, kind: str, fact: str, about: str = "", evidence: str = "",
          site_id: str = "", url: str = "") -> str:
-    """BK-9.1: one note in the knowledge inbox, as text for the model."""
+    """BK-9.1: one lesson for later runs, as text for the model. A note about how a site works goes on the site's
+    map; any other is a lesson every later run can see."""
     refused = policy.check(policy.Call(ctx, idx, "", "note", "remember",
                                        {"fact": fact, "about": about, "evidence": evidence}, site_id=site_id))
     if refused:  # GA-3.9
         return f"Not noted: {'; '.join(refused)}"
     try:
-        nid = inbox.push(ctx.agent.customer_id, ctx.agent.id, ctx.run_id, idx, kind, fact, about, evidence,
-                         site_id, url)
-    except inbox.InboxError as e:
+        if kind == "site" and site_id:
+            if find_secrets(f"{fact} {evidence}"):
+                return "Not noted: a note never holds a password, token, card or ID number"
+            site_map.add_note(ctx.agent.customer_id, site_id, url, scrub(fact)[:600], ctx.run_id)
+            nid = f"site:{site_id}"
+        else:
+            nid = lessons.keep(ctx.agent.customer_id, ctx.run_id, ctx.agent.id,
+                               f"{about}: {fact}" if about else fact, evidence)
+    except lessons.LessonError as e:
         return f"Not noted: {e}"
     ctx.add_flag("notes", nid)
     memory.keep_for(ctx, idx, "note", about or kind, f"{fact} (seen: {evidence})")  # BK-9.5: this run sees it now
-    ctx.emit(idx, "note", scrub(f"Noted for the knowledge inbox ({kind}): {fact[:200]}"))
-    return "Noted for the knowledge inbox; the knowledge agent will file it."
+    ctx.emit(idx, "note", scrub(f"Kept for later runs ({kind}): {fact[:200]}"))
+    return "Kept for later runs."
 
 
 class Consulted(BaseModel):
@@ -84,8 +92,8 @@ async def consult(ctx: RunContext, idx: int | None, agent_id: str, question: str
         ctx.emit(idx, "consult", f"Consult refused: {'; '.join(refused)}")
         return f"Your consult was refused: {'; '.join(refused)}"
     other, role = agents()[agent_id]
-    found = inbox.look_up(other.customer_id, role, question, limit=8)
-    body = (f"Question from {ctx.agent.name}:\n<<<\n{question[:1000]}\n>>>\n\n{inbox.lookup_text(found)}")
+    found = business.look_up(other.customer_id, role, question, limit=8)
+    body = (f"Question from {ctx.agent.name}:\n<<<\n{question[:1000]}\n>>>\n\n{business.lookup_text(found)}")
     reply = await llm.structured("form_mapper", ctx.meter, CONSULT_SYSTEM, body, Consulted)
     answer = scrub(reply.answer).strip()[:2000] or "No answer."
     seen = ctx.flags.setdefault("lookups", [])

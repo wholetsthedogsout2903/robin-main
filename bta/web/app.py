@@ -28,7 +28,7 @@ from bta.knowledge import business, onboarding
 from bta.accounts import sites as sites_store
 from bta.accounts import credentials, people
 from bta.tools import files
-from bta.knowledge import inbox
+from bta.knowledge import lessons
 from bta.knowledge import user as knowledge
 from bta.engine import brief, llm
 from bta.safety.sensitive import scrub
@@ -48,9 +48,7 @@ async def lifespan(app: FastAPI):
     orchestrator.recover_interrupted()  # NF-3
     questions.expire()  # TE-2.3a
     review.expire()  # TE-2.13
-    daily = asyncio.create_task(inbox.run_daily())  # BK-9.3
     yield
-    daily.cancel()
 
 
 app = FastAPI(title="Browser Task Agent", lifespan=lifespan)
@@ -235,7 +233,10 @@ def _start(run_id: str) -> None:
 
 
 def _agent_choices() -> list:
-    return [a for a, _ in agents().values()]
+    """The agents a task from this page can go to: the planner flow's. The coordinator runs from `bta co run`."""
+    from bta.coordinator import catalog
+    co = catalog.load().agent_id
+    return [a for a, _ in agents().values() if a.id != co]
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -767,24 +768,8 @@ def business_page(request: Request, message: str = ""):
                     it[side] = {k: business.mask(v) if fields.get(k) and fields[k].type == "account_number" else v
                                 for k, v in it[side].items()}
     return render(request, "business.html", user, records=shown, change_sets=sets, message=message,
-                  proposals=business.proposals(agent.customer_id), inbox=inbox.notes(agent.customer_id, limit=50),
-                  inbox_last=inbox.last_processed(agent.customer_id),
+                  proposals=business.proposals(agent.customer_id), lessons=lessons.active(agent.customer_id)[:100],
                   can_decide=business.can_decide(user.id, agent.customer_id))
-
-
-@app.post("/knowledge/business/inbox")
-async def file_inbox(request: Request):
-    """BK-9.3: the manager files the knowledge inbox now instead of waiting for the daily pass."""
-    user = require(request)
-    agent, _ = agent_and_role()
-    if not business.can_decide(user.id, agent.customer_id):
-        raise HTTPException(status_code=403)
-    out = await inbox.process(agent.customer_id)
-    msg = (f"Filed {out['notes']} note(s): {out['site']} to the site map"
-           + (f", gaps filled in change set {out['applied']}" if out["applied"] else "")
-           + (f", change set {out['waiting']} waits for review" if out["waiting"] else "")
-           + f", {out['skipped']} skipped. done")
-    return RedirectResponse(f"/knowledge/business?message={quote(msg)}", status_code=303)
 
 
 @app.post("/knowledge/business/file")
@@ -1137,11 +1122,12 @@ def people_deactivate(request: Request, person_id: str):
 def kill_switch(request: Request, engage: str = Form(...)):
     """GA-3.7: an admin can stop all runs for an agent immediately."""
     user = require(request, "admin")
-    agent, _ = agent_and_role()
     on = engage == "on"
-    db.set_killed(agent.id, on, user.id)
-    if on:
-        db.execute("UPDATE runs SET stop_requested = 1 WHERE agent_id = ? AND status IN ('queued', 'running')", agent.id)
+    for agent, _ in agents().values():  # the stop switch stops every agent, the coordinator included
+        db.set_killed(agent.id, on, user.id)
+        if on:
+            db.execute("UPDATE runs SET stop_requested = 1 WHERE agent_id = ? AND status IN ('queued', 'running')",
+                       agent.id)
     return RedirectResponse("/admin", status_code=303)
 
 

@@ -21,7 +21,7 @@ TABLES = {
     "knowledge": "SELECT * FROM knowledge ORDER BY id, version",
     "business_records": "SELECT * FROM business_records WHERE customer_id = ? ORDER BY id, version",
     "knowledge_proposals": "SELECT * FROM knowledge_proposals WHERE customer_id = ? ORDER BY created_at",
-    "knowledge_inbox": "SELECT * FROM knowledge_inbox WHERE customer_id = ? ORDER BY created_at",  # BK-9.1
+    "lessons": "SELECT * FROM lessons WHERE customer_id = ? ORDER BY created_at",  # BK-9.1
     "run_memory": "SELECT * FROM run_memory WHERE customer_id = ? ORDER BY created_at",  # BK-9.5
     "change_sets": "SELECT * FROM change_sets WHERE customer_id = ? ORDER BY created_at",
     "files": "SELECT * FROM files WHERE customer_id = ? ORDER BY created_at",
@@ -72,7 +72,9 @@ def _check(z: zipfile.ZipFile, customer_id: str) -> tuple[dict, dict[str, list[d
     """Everything is checked before anything is written: format, pack, collections, file checksums, empty target."""
     try:
         manifest = json.loads(z.read("manifest.json"))
-        data = {t: json.loads(z.read(f"{t}.json")) for t in TABLES}
+        names = set(z.namelist())
+        data = {t: json.loads(z.read(f"{t}.json")) if f"{t}.json" in names or t != "lessons" else []
+                for t in TABLES}  # an export from before lessons has none
     except (KeyError, ValueError) as e:
         raise ImportRefused(f"not a knowledge export: {e}")
     if manifest.get("format") != FORMAT:

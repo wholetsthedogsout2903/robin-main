@@ -107,7 +107,7 @@ def test_BK_9_5_answers_to_questions_are_kept(make_ctx):
 
 def test_TE_2_3e_every_source_is_checked(make_ctx, tmp_path):
     from bta.accounts import credentials
-    from bta.knowledge import inbox
+    from bta.knowledge import lessons
     from bta.knowledge import user as knowledge
     from bta.engine import self_answer
     from bta.tools import files
@@ -116,7 +116,7 @@ def test_TE_2_3e_every_source_is_checked(make_ctx, tmp_path):
     _seed_place()                                                          # a record: Alpha, 1 Opaque Rd
     _keep(make_ctx().run_id, 0, "output", "step 1", "Alpha gate code is on the left")
     knowledge.save(ctx.user_id, "Alpha visits", "procedure", [], "Alpha visits start at the side door")
-    inbox.push(ctx.agent.customer_id, ctx.agent.id, None, None, "business", "Alpha has a blue door", "Alpha", "page")
+    lessons.keep(ctx.agent.customer_id, None, ctx.agent.id, "Alpha has a blue door", "page")
     (tmp_path / "alpha-form.pdf").write_bytes(b"%PDF-1.4 opaque")
     files.add(ctx.agent.customer_id, str(tmp_path / "alpha-form.pdf"), None, "admin")
     credentials.save(ctx.agent.id, "ledger@Second", "user-x", "pw-opaque-1", None, "store", "test")

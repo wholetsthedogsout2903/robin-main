@@ -2,7 +2,7 @@
 irreversible actions were taken."""
 
 from bta import db
-from bta.knowledge import inbox, memory
+from bta.knowledge import lessons, memory
 
 REASON_TEXT = {
     "review_rejected": "The review was rejected",
@@ -86,8 +86,7 @@ def build(run_id: str) -> dict:
         "memory": memory.counts(run_id),  # BK-9.5: what the run kept, by source
         "recalls": flags.get("recalls", 0),  # BK-9.6
         "self_answered": flags.get("self_answered", []),  # TE-2.3e
-        "notes": [{"kind": n["kind"], "about": n["about"], "fact": n["fact"]}
-                  for n in inbox.run_notes(run_id)],  # BK-9.1
+        "notes": [{"lesson": n["lesson"]} for n in lessons.of_run(run_id)],  # BK-9.1
         "change_sets": flags.get("change_sets", []),
         "proposals": flags.get("proposals", []),
         "texts": flags.get("texts", []),  # SM-1.6
@@ -139,7 +138,7 @@ def as_text(rep: dict) -> str:
     for c in rep.get("consults", []):
         lines.append(f"Consulted {c['agent']}: {c['question']} — {c['answer']}")
     for n in rep.get("notes", []):
-        lines.append(f"Noted for the knowledge inbox ({n['kind']}): {n['about']}: {n['fact']}")
+        lines.append(f"Kept for later runs: {n['lesson']}")
     for q in rep.get("questions", []):
         lines.append(f"Asked: {q['question']} — answer: {q['answer'] if q['answer'] is not None else '(none yet)'}")
     for cs in rep.get("change_sets", []):
