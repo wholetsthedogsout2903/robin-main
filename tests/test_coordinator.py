@@ -860,6 +860,50 @@ def test_CO_1_7_writes_with_no_gap_go_out(fake):
     assert launch == [w] and reports[0]["gaps"] == [] and "held_back" not in reports[0]
 
 
+@pytest.mark.parametrize("held", [True, False])
+def test_CO_4_a_writer_reports_what_the_site_saved_and_code_logs_it_and_flags_a_broken_hold(fake, monkeypatch, held):
+    from types import SimpleNamespace
+    from pydantic import ValidationError
+    from bta.browser import executor, login
+    db.init()
+    with pytest.raises(ValidationError):  # a writer must say what it changed, even if nothing
+        workers.WriteOutput(rows=[])
+    p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
+    w = Brief(ref="site-editor-1", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+              write_permission=p.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+              precedent_from="record 1")
+
+    async def nothing(*a, **k):
+        return None
+
+    async def no_files(*a, **k):
+        return []
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=set, new_downloads=no_files)
+
+    async def saves_on_pick(ctx, guard, task, out_model, **kw):  # no control code watches saved the value
+        assert "changed" in out_model.model_fields
+        guard.output = {"rows": [], "missing": [], "changed": [{"what": "label set to v", "evidence": "item page"}]}
+        return [], ""
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(login, "ensure_session", nothing)
+    monkeypatch.setattr(executor, "run_agent", saves_on_pick)
+    fake.responses["Decision"] = [_decision(launch=[w]), _decision(finish="done", answer="prepared x")]
+    run_id = loop.submit("a task", "alice", hold_writes=held)
+    rep = asyncio.run(loop.execute(run_id))
+    [write] = store.writes(run_id)
+    assert write["description"] == "label set to v" and write["reported"] and not write["verified"]
+    assert bool(write["broke_hold"]) == held
+    report = next(s["report"] for s in store.subagents(run_id) if s["ref"] == "site-editor-1")
+    assert report["changed"] == [{"what": "label set to v", "evidence": "item page"}]
+    assert ("broke_hold" in report) == held
+    finish_check = next(s for s in store.subagents(run_id) if s["ref"] == "checker-2")
+    assert "label set to v" in finish_check["brief_text"]
+    assert ("SAVED ALTHOUGH WRITES WERE HELD" in finish_check["brief_text"]) == held
+    assert ("although writes were held" in rep["answer"] and "label set to v" in rep["answer"]) == held
+
+
 def _q(text="which label for x?", guess="label k"):
     return loop.Question(question=text, looked_at="the records and the lessons", best_guess=guess)
 

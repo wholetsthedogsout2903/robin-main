@@ -169,6 +169,7 @@ ADDED_COLUMNS = {
     "questions": {"subtask_idx": "INTEGER"},
     "reviews": {"written": "INTEGER DEFAULT 0", "followup_runs": "TEXT"},
     "custom_sites": {"removed": "INTEGER DEFAULT 0"},
+    "writes": {"reported": "INTEGER DEFAULT 0", "broke_hold": "INTEGER DEFAULT 0"},
     "subtasks": {"service_id": "TEXT", "instruction": "TEXT", "attempts": "INTEGER DEFAULT 0", "records_used": "TEXT"},
 }
 

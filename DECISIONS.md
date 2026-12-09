@@ -1248,3 +1248,10 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   approved: here the requester and the manager are the same person). Lessons are also matched against what the run has found
   (a word at most a tenth of lessons use, never a number alone), since that run's Gusto lessons never showed for
   "Categorize transactions… December". The checker's brief now has the answers and the named guesses.
+- A writer says what the site saved (user, 2026-12-09, fix 1 of two proposed). In c01ae2bcd107, with writes held,
+  three editors picked a category on a site that saves the moment a value is picked; nothing was logged, since code
+  catches a write only by a marked save control and holding is a line in the editor's prompt. Now every browser
+  writer's report has a required `changed` list (may be empty). When code caught no write, each reported change is
+  logged as a write (`reported`, unverified); with writes held, every write is marked `broke_hold`, shown to the
+  checker, and code adds it to the answer. It works on any site with no markers, but only after the fact and only when
+  the writer notices. Not done: holding in code with guardrails off, and a marker for the site's dropdown (fix 2).

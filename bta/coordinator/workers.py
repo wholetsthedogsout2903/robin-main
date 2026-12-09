@@ -50,6 +50,18 @@ class BrowserOutput(BaseModel):
     missing: list[Missing] = Field(default=[], description="Each part of the goal you didn't get, and why")
 
 
+class Change(BaseModel):
+    what: str = Field(description="What changed, with the value as the site now shows it saved")
+    evidence: str = Field(default="", description="Where the page showed it saved: its title and address")
+
+
+class WriteOutput(BrowserOutput):
+    # Required, so a writer always says what it changed: a site can save without any control code knows to watch.
+    changed: list[Change] = Field(description=(
+        "Every change the site saved while you worked, as the page showed it, including a value the site saved by "
+        "itself when you picked or typed it, with no save button. An empty list if nothing was saved."))
+
+
 class ServiceStep(BaseModel):
     thinking: str = Field(description="What you know so far and what you'll do next")
     done: bool = Field(default=False, description="True when the task is done or can't be done")
@@ -206,7 +218,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         attempts = 1 if t.kind == "act" else 2  # a reader restarts once after losing the browser; a writer never
         for attempt in range(attempts):
             try:
-                rows, final = await browser.run_agent(ctx, guard, task, BrowserOutput,
+                rows, final = await browser.run_agent(ctx, guard, task, WriteOutput if perm else BrowserOutput,
                                                      max_seconds=cat.budgets.subagent_max_seconds,
                                                      max_steps=cat.budgets.browser_max_steps, thinking=cat.thinking,
                                                      slot="learner" if b.type == "learner" else "executor")
@@ -239,7 +251,17 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     wrote = ctx.flags.get("irreversible", [])[before:]
     for w in wrote:
         store.add_write(ctx.run_id, sub["id"], perm.name if perm else "", site.id, b.row_dict(), w["description"],
-                        w["verified"], w.get("evidence", ""))
+                        w["verified"], w.get("evidence", ""), broke_hold=hold)
+    # What a writer says the site saved, from its own report. A change code caught above is already a write; one it
+    # didn't catch (a value saved the moment it was picked) is logged from the report, unverified. With writes held,
+    # every write is a broken hold.
+    changed = [{k: scrub(str(c.get(k) or ""))[:300] for k in ("what", "evidence")}
+               for c in ((guard.output or {}).get("changed") or [] if guard and perm else [])
+               if str(c.get("what") or "").strip()][:10]
+    if not wrote:
+        for c in changed:
+            store.add_write(ctx.run_id, sub["id"], perm.name, site.id, b.row_dict(), c["what"], False, c["evidence"],
+                            reported=True, broke_hold=hold)
     findings = [r if isinstance(r, dict) else dict(r) for r in rows]
     _keep_findings(ctx.run_id, sub, b, findings)
     # The way it went, from its own actions: the pages from the start to the page its findings cite (or its last
@@ -257,6 +279,10 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         extra["dead_end"] = {"where": guard.trail.circled(cat.budgets.stuck_after)}
     if downloaded:
         extra["files"] = downloaded
+    if changed:
+        extra["changed"] = changed
+    if hold and (wrote or changed):
+        extra["broke_hold"] = "writes are held for this run, but the site saved a change"
     if status == "done" or (guard and guard.output is not None):
         final = ""  # it finished with its own report: its findings and what's missing say it
     elif guard and guard.last_note:

@@ -545,6 +545,10 @@ class Coordinator:
         answer = scrub(d.answer) if d else ""
         if assumed:  # the requester always sees the guesses the run went ahead on, whatever the answer says
             answer += "\n\nBest guesses to check (each can be changed back):\n" + "\n".join(f"- {a}" for a in assumed)
+        broken = [w for w in store.writes(self.run_id) if w["broke_hold"]]
+        if broken:  # the requester always hears that a site saved a change while writes were held
+            answer += ("\n\nSaved on a site although writes were held for this run (check each, and change it back if "
+                       "it's wrong):\n" + "\n".join(f"- {w['target']}: {w['description']}" for w in broken))
         rep = {"engine": "coordinator", "objective": self.ctx.flags.get("objective"),
                "done_test": self.ctx.flags.get("done_test"), "objective_met": met, "partly_met": partly,
                "left_for_later": [scrub(x) for x in d.left_for_later] if d else [],
@@ -553,7 +557,8 @@ class Coordinator:
                "subagents": [{"ref": s["ref"], "type": s["type"], "status": s["status"]}
                              for s in store.subagents(self.run_id)],
                "writes": [{"permission": w["permission"], "description": w["description"],
-                           "verified": bool(w["verified"])} for w in store.writes(self.run_id)],
+                           "verified": bool(w["verified"]), "reported": bool(w["reported"]),
+                           "broke_hold": bool(w["broke_hold"])} for w in store.writes(self.run_id)],
                "tokens": self.ctx.meter.used}
         status = "completed" if stop is None else "stopped"
         reason = stop.reason if stop else (None if met else "objective_partly_met" if partly else "objective_not_met")

@@ -175,10 +175,13 @@ def sessions(run_id: str) -> list[dict]:
 
 
 def add_write(run_id: str, sid: str, permission: str, target: str, row: dict, description: str, verified: bool,
-              evidence: str) -> None:
-    db.execute("INSERT INTO writes (run_id, subagent_id, permission, target, row, description, verified, evidence, ts) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", run_id, sid, permission, target, row, _clean(description, 1000),
-               int(verified), _clean(evidence, 2000), db.now())
+              evidence: str, reported: bool = False, broke_hold: bool = False) -> None:
+    """`reported`: taken from the subagent's own report of what it changed, not caught by code. `broke_hold`: made
+    while the run's writes were held."""
+    db.execute("INSERT INTO writes (run_id, subagent_id, permission, target, row, description, verified, evidence, "
+               "reported, broke_hold, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", run_id, sid, permission, target,
+               row, _clean(description, 1000), int(verified), _clean(evidence, 2000), int(reported), int(broke_hold),
+               db.now())
 
 
 def writes(run_id: str, permission: str | None = None) -> list[dict]:
