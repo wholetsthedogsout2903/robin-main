@@ -32,7 +32,7 @@ These meet the P0 requirements with the least build effort. Use them unless a re
 | Connected accounts and tools | Providers connected from the CLI: Google and DocuSign by OAuth, an SMS provider by API keys read from a file. Services as YAML profiles with a few operations each; local services run in-process |
 | Secrets | One small interface with a single backend for the chosen secrets store (see open question 2) |
 | App access | The simplest role check that separates member and admin, plus "is this agent's manager" (NF-1). Admins invite by a one-time link; password or Google sign-in (NF-1a to NF-1c) |
-| UI | Server-rendered pages or one minimal single-page app. No design system; plain, functional styling |
+| UI | Server-rendered pages or one minimal single-page app. robin-site's look (its colors, Fraunces and Inter, the robin-orange dot) in one stylesheet in `base.html`; no framework or component library (user, 2026-12-09) |
 | Notifications | In-app only. Email and Slack are P1 |
 | Browser | Browser Use, with a pinned version, on a persistent Chromium profile |
 | Models | Set in a single config file (NF-7), including the provider: Vertex AI or a Gemini API key from the environment |

@@ -1221,3 +1221,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   and its table was dropped. `bta inbox` is now `bta lessons`; the Knowledge page lists lessons. BK-9.3 and BK-9.4
   are removed; BK-9.1, CO-2.15 and CO-3.4 say the new behavior. CO-2.10 (site notes at a run's end) was marked built
   but isn't: it's Proposed again.
+- The app uses robin-site's look (user, 2026-12-09: "why are we still using the plain theme?"): its colors, Fraunces
+  for headings, Inter for text, the "Robin" name with its orange dot, pill buttons, rounded tables. All in the one
+  stylesheet in `base.html`, on the plain elements pages already use; no page changed. The build rule "no design
+  system; plain, functional styling" now says so.
