@@ -1,0 +1,188 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document, one page per part. Open index.html in a browser; the diagrams draw themselves
+  (Mermaid) and zoom (svg-pan-zoom). It shows the latest design, which may be ahead of the code. Update it with each
+  design change. Shared look and behavior: map.css and map.js.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Platform Map · Example, end to end</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">robin-main · Robin platform map · as of 2026-12-09</div>
+  <h1>Example, end to end</h1>
+<nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html" aria-current="page">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
+</header>
+<section id="example">
+  <h2>Example, end to end: "Bill the Marywood tenants for this month's water"</h2>
+  <p>One task from start to finish: research, a calculation, writes under a write permission, a held browser session, and a write that loses its connection. The coordinator settles what its knowledge can, launches a small subagent for each thing it can't, and reads every report before deciding the next step.</p>
+  <p><b>How they interact.</b> Subagents never talk to each other or to the requester. The coordinator talks to a subagent only through its brief and a stop; a subagent talks back only through its report. Between them sits the session knowledge: every subagent adds what it finds as it goes and reads what others found, and the coordinator confirms or supersedes it.</p>
+
+  <h3>The objective</h3>
+  <div class="tablewrap"><table>
+    <tbody>
+      <tr><td>Task</td><td>"Bill the Marywood tenants for this month's water"</td></tr>
+      <tr><td>Objective</td><td>Every active lease at the Marywood property has a one-time bill for its share of this month's water bill</td></tr>
+      <tr><td>Test for done</td><td>One bill per active lease, each verified on Apartments.com, and the shares add up to the water bill</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The subagents it launches</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Type</th><th>Brief (given facts in brackets)</th><th>Session</th><th>Ends</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td class="mono">web-finder</td><td>Is this address's water billed on BS&amp;A Online? [address, city]</td><td>none: public</td><td>Done: account found, public</td></tr>
+      <tr><td>B</td><td class="mono">web-finder</td><td>Does the city have its own water portal? [city]</td><td>none</td><td>Stopped: no longer needed</td></tr>
+      <tr><td>C</td><td class="mono">site-reader</td><td>List the active leases at this property on Apartments.com [address]</td><td>held</td><td>Done: three leases</td></tr>
+      <tr><td>D</td><td class="mono">site-reader</td><td>Read the latest water bill for this account on BS&amp;A [account number]</td><td>none: public</td><td>Done: amount, period, due date</td></tr>
+      <tr><td>E</td><td class="mono">calculator</td><td>Run the split formula [the formula from the requester's knowledge, the bill amount, the leases]</td><td></td><td>Done: three shares, by code</td></tr>
+      <tr><td>P</td><td class="mono">site-reader</td><td>Read each lease's own earlier water bills: the charge each new one follows [the leases]</td><td>held</td><td>Done: each lease's last water bill, its memo with that bill's period</td></tr>
+      <tr><td>F1, F2, F3</td><td class="mono">site-editor</td><td>Post this one-time bill on this lease [one row each, following its lease's last water bill with this bill's period and amount; the Apartments.com site map] under "post one-time bills"</td><td>held, a tab each</td><td>F1, F2 done and verified; F3 unsure: lost its tab</td></tr>
+      <tr><td>G</td><td class="mono">site-reader</td><td>Does lease 3 show a water bill for this period? [lease, period]</td><td>held</td><td>Done: no such bill</td></tr>
+      <tr><td>F4</td><td class="mono">site-editor</td><td>Post this one-time bill on lease 3 [F3's row] under "post one-time bills"</td><td>held</td><td>Done and verified</td></tr>
+      <tr><td>K</td><td class="mono">checker</td><td>Launched by code at the finish: the request, today's date, the three bills and their evidence</td><td></td><td>Done: no gaps</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Turn by turn</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Turn</th><th>The coordinator is shown</th><th>It decides and does</th></tr></thead>
+    <tbody>
+      <tr><td>Start</td><td>The task</td><td>States the objective and the test for done. Plan v1</td></tr>
+      <tr><td>1</td><td>From its knowledge: one property on Marywood; no water account for it; the requester's "Monthly shared utilities split" formula</td><td>Settles the property itself, no subagent. Launches A and B at once to find the bill. The leases and later the bills are several subagents on Apartments.com with one login, so it <b>opens a held session</b> there and launches C in it</td></tr>
+      <tr><td>2</td><td>A's report: the account on BS&amp;A, public, with the page</td><td>Confirms the account. Stops B. Launches D with the account number</td></tr>
+      <tr><td>3</td><td>C's report: three active leases. D's report: the bill, with its PDF</td><td>Confirms both. Launches E with the formula and its inputs, and P in the held session to read each lease's own earlier water bills, so each new bill follows its lease's last one</td></tr>
+      <tr><td>4</td><td>E's result: three shares that add up to the bill. P's report: each lease's last water bill</td><td>Confirms them. Plan v2: three bills to post. Launches F1, F2, F3, one row each, under "post one-time bills", each following its lease's last water bill with this bill's period and amount in place of the old ones, and with the Apartments.com site map (where earlier runs saw "Add a Bill" under a property's Transactions); code checks each brief first</td></tr>
+      <tr><td>5</td><td>F1, F2: done, verified. F3: clicked Save, then lost its tab; unsure whether the bill posted</td><td>Doesn't retry blind. Launches G to look at lease 3</td></tr>
+      <tr><td>6</td><td>G's report: no water bill for this period on lease 3</td><td>Supersedes F3's "unsure". Launches F4 with F3's row</td></tr>
+      <tr><td>7</td><td>F4: done, verified</td><td>Objective met. Closes the held session. Finishes with the answer and sources; code holds the finish and launches K</td></tr>
+      <tr><td>8</td><td>K's report: no gaps (three active leases, three bills for this month's period, shares adding up to the bill, each verified)</td><td>The finish stands. What the run learned is kept as lessons, and D's route to the bill PDF and the dead end it hit go on the BS&amp;A site map</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>1 · Settle what it knows, research the rest (turns 1 and 2)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  actor U as Requester
+  participant CO as Coordinator
+  participant BK as Business knowledge
+  participant SK as Session knowledge
+  participant A as A · web-finder
+  participant B as B · web-finder
+  participant C as C · site-reader
+  U->>CO: Bill the Marywood tenants for this month's water
+  CO->>BK: property on Marywood? its water account? how to split?
+  BK-->>CO: one property · no water account · the split formula
+  CO->>SK: property = 932 Marywood Dr (confirmed, from records)
+  Note over CO: objective and test for done · plan v1<br/>opens a held session on Apartments.com
+  par at once
+    CO->>A: is this address's water on BS&A Online?<br/>given: address, city
+  and
+    CO->>B: does the city have its own water portal?<br/>given: city
+  and
+    CO->>C: list the active leases at this property<br/>in the held session · given: address
+  end
+  A->>SK: water account on BS&A, public (reported)
+  A-->>CO: done · evidence: the BS&A page
+  CO->>SK: confirm the account
+  CO-->>B: stop: no longer needed
+  B-->>CO: stopped · found so far: a portal that needs a login
+</pre></div>
+
+  <h3>2 · Read the bill, the leases and their past bills, then calculate (turns 2 to 4)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant CO as Coordinator
+  participant SK as Session knowledge
+  participant C as C · site-reader
+  participant D as D · site-reader
+  participant E as E · calculator
+  participant P as P · site-reader
+  CO->>D: read the latest water bill for this account<br/>given: account number
+  SK-->>D: A's BS&A page, so D starts there
+  D->>SK: bill: amount, period, due date (reported)
+  D-->>CO: done · evidence: the bill PDF
+  C->>SK: three active leases (reported)
+  C-->>CO: done · evidence: the lease list
+  CO->>SK: confirm the bill and the leases
+  CO->>E: run the split formula<br/>given: formula, bill amount, leases
+  E-->>CO: three shares, adding up to the bill (code, no model)
+  CO->>P: read each lease's own earlier water bills<br/>held session · given: the leases
+  P->>SK: each lease's last water bill: memo with its period, amount, due date (reported)
+  P-->>CO: done · evidence: each lease's charges page
+  CO->>SK: confirm the shares and the past bills · plan v2: post three bills,<br/>each following its lease's last one
+</pre></div>
+
+  <h3>3 · Write, and recover from a lost connection (turns 4 to 6)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant CO as Coordinator
+  participant CK as Code checks
+  participant SK as Session knowledge
+  participant F as F1, F2, F3 · site-editor
+  participant G as G · site-reader
+  participant F4 as F4 · site-editor
+  CO->>CK: three briefs: one row each, "post one-time bills",<br/>each with the past bill it follows (P, same lease)
+  CK-->>CO: permission is the coordinator's · site-editor may submit<br/>· rows within limits (3 of 20) · each follows a past bill on its own lease<br/>· each memo has this bill's period, not dropped or copied · due date not past
+  CO->>F: post one bill each, a tab each in the held session<br/>given: its row, the Apartments.com site map
+  F-->>CO: F1, F2: done · verified on the lease page
+  F->>SK: F3: clicked Save, then lost its tab (reported)
+  F-->>CO: F3: unsure whether it posted · stopped, nothing improvised
+  CO->>G: does lease 3 show a water bill for this period?<br/>held session · given: lease, period
+  G->>SK: lease 3 has no bill for this period (reported)
+  G-->>CO: done · evidence: the lease's charges page
+  CO->>SK: confirm G · supersede F3's "unsure"
+  CO->>F4: post this bill on lease 3 · given: F3's row
+  F4-->>CO: done · verified
+</pre></div>
+
+  <h3>4 · Check and finish (turns 7 and 8)</h3>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  actor U as Requester
+  participant CO as Coordinator
+  participant HS as Held session
+  participant LS as Lessons
+  participant SM as BS&A site map
+  participant K as Checker
+  Note over CO: test for done: three verified bills,<br/>adding up to the water bill
+  CO->>HS: close · cookies written back to the profile
+  CO->>K: finish held by code · the request, today's date, the three bills and their evidence
+  K-->>CO: no gaps: this month's period, every active lease, shares add up, each verified
+  CO-->>U: three bills posted, with amounts, links and the bill they come from
+  CO->>LS: what the run learned, kept at once, whatever the outcome
+  CO->>SM: when the run ends: D's route to the bill PDF, and a page that was a dead end
+  Note over LS,SM: next month, turn 1 finds the account in the records (added in turn 3 under "keep records"),<br/>skips A and B, and the site-reader is handed the route and goes straight to the bill
+</pre></div>
+
+  <h3>The session knowledge at the end</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Fact</th><th>Added by</th><th>Evidence</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>The property is 932 Marywood Dr</td><td>Coordinator, from the records</td><td>The property record</td><td>confirmed</td></tr>
+      <tr><td>Its water is billed on BS&amp;A, public</td><td>A</td><td>The BS&amp;A page</td><td>confirmed</td></tr>
+      <tr><td>The city has a portal that needs a login</td><td>B, stopped</td><td>The portal's page</td><td>reported</td></tr>
+      <tr><td>Three active leases</td><td>C</td><td>The lease list</td><td>confirmed</td></tr>
+      <tr><td>This month's bill: amount, period, due date</td><td>D</td><td>The bill PDF</td><td>confirmed</td></tr>
+      <tr><td>Three shares</td><td>E, by code</td><td>The formula and its inputs</td><td>confirmed</td></tr>
+      <tr><td>Each lease's last water bill: its memo (with that bill's period), amount, due date</td><td>P</td><td>Each lease's charges page</td><td>confirmed</td></tr>
+      <tr><td>Lease 3: Save clicked, then the tab was lost</td><td>F3</td><td>Its last screenshot</td><td>superseded</td></tr>
+      <tr><td>Lease 3 had no bill for the period</td><td>G</td><td>The lease's charges page</td><td>superseded, once F4 posted</td></tr>
+      <tr><td>Bills posted on leases 1, 2 and 3</td><td>F1, F2, F4</td><td>The lease pages after saving</td><td>confirmed</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">On the run page: seven coordinator turns, two plan versions, eleven subagents under the turns that launched them (each with its brief, steps and report), one held session with one sign-in, three writes under "post one-time bills", and the change log of the table above.</p>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

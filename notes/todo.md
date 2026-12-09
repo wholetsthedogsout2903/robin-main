@@ -37,14 +37,16 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       (`notes/demo.md`).
 
 **Coordinator and subagents (doc 12)**
+- [ ] Build the independent check before finishing (CO-1.7): a checker launched by code, its brief built by code;
+      after the Gemini 4 coordinator trials.
 - [ ] Run the water bills with writes held (`uv run robin-evals run water-bills-northville`): the live check that a
       write follows its lease's own past charge (CO-4.7, fix 2).
 - [ ] Merge `co-coordinator-subagents` into main.
 - [ ] Decide whether the planner flow (`bta run`, doc 02 TE-2 and TE-3) is retired. If so, remove it, its prompts
       and tests, and mark those spec rows replaced by doc 12. **[spec]**
 - [ ] Run limits and stopping a run (CO-1.6), with the guardrails, which are left to be designed. **[spec]**
-- [ ] Filing kept facts and lessons by a scheduled coordinator run with records-keeper subagents (CO-3.4); today the
-      knowledge inbox's own processing files them. Decide whether the manager reviews site notes first.
+- [ ] Site notes (CO-2.10): code adds a coordinated run's routes that worked and dead ends to the site map when it
+      ends (designed, not built).
 - [ ] Judging with the most similar past work for every judging subagent, not only writes (CO-4.7) and classify's
       rows (principle 4).
 - [ ] A learner on files on the Linux VM: its shell needs bubblewrap there; until then it ends blocked.
@@ -56,7 +58,7 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] A live-write case on the test property (above).
 - [ ] A backtest the agent hasn't seen: labels from after its lessons were learned, or a property kept out of
       learning. Today's score is an upper bound.
-- [ ] A learning case adds its lessons to the knowledge inbox on every run: keep eval runs' lessons out, or mark them.
+- [ ] A learning case adds its lessons on every run: keep eval runs' lessons out, or mark them.
 - [ ] New cases as the agent gets new kinds of work; each problem a live run shows becomes a case or a note on one.
 - [ ] robin-main's own eval set (`bta eval`, EV-1 to EV-5) last ran 2026-10-31 on the planner; rerun or retire it
       with the planner. Settle OQ-18 (do evals block a merge).

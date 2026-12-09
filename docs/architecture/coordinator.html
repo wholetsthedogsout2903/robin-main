@@ -1,0 +1,170 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document, one page per part. Open index.html in a browser; the diagrams draw themselves
+  (Mermaid) and zoom (svg-pan-zoom). It shows the latest design, which may be ahead of the code. Update it with each
+  design change. Shared look and behavior: map.css and map.js.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Platform Map · Coordinator and subagents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">robin-main · Robin platform map · as of 2026-12-09</div>
+  <h1>Coordinator and subagents</h1>
+<nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html" aria-current="page">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
+</header>
+<section id="agents">
+  <h2>The coordinator, subagent types and roles</h2>
+  <p>The <b>coordinator is the agent</b>: the one worker a business sets up, with its identity, manager, logins, budget, what it may read, and an explicit list of what it may write. Its work is done by <b>subagents</b>, each an instance of a small <b>type</b> from a catalog in config: one kind of question, or one kind of write. A type holds general <b>roles</b>, which say what kinds of action it may take. Nothing waits for review: a write happens only when one of the coordinator's write permissions allows it (doc 12, CO-4 and CO-7).</p>
+
+  <div class="agents">
+    <article class="agent" style="grid-column: 1 / -1">
+      <div class="who"><h3>The coordinator: Robin</h3><span class="id">one per business, for now · config/coordinator.yaml</span></div>
+      <dl class="kv">
+        <dt>Identity</dt><dd>Name (Robin), email channel, manager (<span class="mono">mgr</span>), its Chrome profile and site logins.</dd>
+        <dt>Reads</dt><dd>Sites: Apartments.com, DTE, DWSD, BS&amp;A, Stessa, ledger, billing, admin-added sites. Services: sheets, drive, pdf, csv, tables, gmail, classify, docusign, texts. Records: all twelve collections.</dd>
+        <dt>Budget</dt><dd class="mono">tokens · time · subagents per run and at once · writes per run</dd>
+      </dl>
+    </article>
+  </div>
+
+  <h3>Write permissions: explicit, nothing else is written</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Permission</th><th>Target</th><th>Action</th><th>Applies to</th><th>Limits</th></tr></thead>
+    <tbody>
+      <tr><td>post one-time bills</td><td>Apartments.com</td><td>create, submit</td><td>One-time bills on leases (the site's named controls only)</td><td>20 per run</td></tr>
+      <tr><td>label transactions</td><td>Stessa</td><td>edit</td><td>A transaction's category and labels</td><td>200 per run</td></tr>
+      <tr><td>trash transactions</td><td>Stessa</td><td>delete</td><td>Moving a transaction to Stessa's Trash (restorable)</td><td>20 per run</td></tr>
+      <tr><td>text contractors</td><td>texts</td><td>send</td><td>Contacts with the contractor role, picked by trade</td><td>10 per run</td></tr>
+      <tr><td>draft emails</td><td>gmail</td><td>create draft</td><td>Drafts only, never sent</td><td>10 per run</td></tr>
+      <tr><td>fill forms</td><td>pdf</td><td>edit</td><td>A copy of a stored PDF form, never the original</td><td>10 per run</td></tr>
+      <tr><td>keep records</td><td>business records</td><td>create, edit</td><td>New records, and empty fields of existing ones; never overwrites a value, never changes a formula</td><td>50 per run</td></tr>
+      <tr><td>keep site notes</td><td>site maps</td><td>create</td><td>A note on a site's page from a run's site notes (a route that worked, a dead end); never removes or rewrites one</td><td>20 per run</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">An example set. Pay, publish, change settings and sign are never a write permission. DTE, DWSD and BS&amp;A have none, so they're read only.</p>
+
+  <h3>Roles: general kinds of action, held by subagent types</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Role</th><th>Grants</th><th>Runs through</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">web-reader</td><td>read pages and extract from them</td><td>Browser</td></tr>
+      <tr><td class="mono">web-editor</td><td>create, edit and submit on web pages</td><td>Browser</td></tr>
+      <tr><td class="mono">web-remover</td><td>delete on web pages</td><td>Browser</td></tr>
+      <tr><td class="mono">web-searcher</td><td>search the web and read results</td><td>Browser (a search site)</td></tr>
+      <tr><td class="mono">text-communicator</td><td>draft and send texts</td><td>Tools (texts)</td></tr>
+      <tr><td class="mono">email-drafter</td><td>read email and draft, never send</td><td>Tools (gmail)</td></tr>
+      <tr><td class="mono">document-handler</td><td>read and fill documents, sheets and files; send for signature</td><td>Tools (pdf, csv, tables, sheets, drive, docusign, classify)</td></tr>
+      <tr><td class="mono">records-keeper</td><td>change the business's records</td><td>Tools (business_knowledge)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Subagent types: a small, general catalog</h3>
+  <p>Each type is general: one kind of research or one kind of write, on whatever site, file or service its brief names, with <b>at most three roles</b>. The specifics of a task live elsewhere: in the <b>brief</b> the coordinator writes, in the <b>write permission</b> an act subagent writes under, and in the <b>site profile</b> that says how a site works. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type.</p>
+  <p><b>One site per subagent.</b> A site-reader, site-editor or site-remover works on exactly one site, named in its brief, and gets that site's map with it; code refuses a brief naming two. It starts on that site and may follow it to any domain it leads to (a payment provider, a document host), since a site's hand-offs change too often to list; sign-in details are typed only on the site's own domains. The web-finder is the exception: it may open any public page, but never signs in, never fills anything but a search box, and never writes; it reports <i>where</i> something is, and a site-reader reads it there. Work across two sites is two subagents, joined by the coordinator in the session knowledge.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Type</th><th>Kind</th><th>Does one</th><th>Roles</th><th>A brief might say</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">web-finder</td><td>research</td><td>Finds where something is on the web: which address a name means, which site holds an account</td><td>web-searcher, web-reader</td><td>"Is the water for 932 Marywood Dr billed on BS&amp;A Online?"</td></tr>
+      <tr><td class="mono">site-reader</td><td>research</td><td>Reads facts or a list from one site, signed in or not</td><td>web-reader</td><td>"List the active leases at 932 Marywood Dr on Apartments.com"</td></tr>
+      <tr><td class="mono">file-reader</td><td>research</td><td>Reads one PDF, Google Sheet or email</td><td>document-handler</td><td>"What's the total and the period on this bill PDF?"</td></tr>
+      <tr><td class="mono">file-processor</td><td>research</td><td>Works on a whole CSV or XLSX file in code: shape, counts, filtered and labeled copies, each a new file</td><td>document-handler</td><td>"How was each payee in this export categorized before?"</td></tr>
+      <tr><td class="mono">learner</td><td>research</td><td>Finds out how the business does its work from one site or one file: what decides how each kind of item is labeled or handled, and what it relates to; lessons with their strength, kept for later runs</td><td>web-reader, document-handler</td><td>"Learn from this export how transactions were categorized"</td></tr>
+      <tr><td class="mono">site-editor</td><td>act</td><td>One create, edit or submit on one item on one site</td><td>web-reader, web-editor</td><td>"Post this one-time bill on this lease" (permission: post one-time bills)</td></tr>
+      <tr><td class="mono">site-remover</td><td>act</td><td>One delete on one item on one site; apart from site-editor because deleting is riskier</td><td>web-reader, web-remover</td><td>"Move this duplicate transaction to the Trash" (permission: trash transactions)</td></tr>
+      <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
+      <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records, or one note on a site map</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records); "Add this route to the bill summary page" (permission: keep site notes)</td></tr>
+      <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, run by code, no model</td><td>none</td><td>"Run this split formula on these inputs"</td></tr>
+      <tr><td class="mono">checker</td><td>research</td><td>Checks a run's result against the request before it finishes, from the run's own record: what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site</td><td>none</td><td>Built by code: "The requester asked: … Today is … The proposed answer: … The evidence: …"</td></tr>
+    </tbody>
+  </table></div>
+  <p>Where the specifics of one subagent come from:</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  T["Type: site-editor<br/>general: make one write on a site"]
+  B["Brief, from the coordinator<br/>goal, done-when, the row,<br/>the facts it needs, budget"]
+  PI["Past item it follows<br/>the lease's last water bill, found by a reader;<br/>this bill's period and amount in its place"]
+  W["Write permission<br/>post one-time bills · Apartments.com<br/>one-time bills on leases · 20 per run"]
+  S["Site profile<br/>how Apartments.com works,<br/>sign-in, action markers"]
+  I["One subagent<br/>posts one bill on one lease"]
+  T --> I
+  B --> I
+  PI --> B
+  W --> I
+  S --> I
+</pre></div>
+
+  <p>How a write is decided. No person approves it during the run; code checks it against what an admin set in advance, and checks that it follows how the business did the same thing before (principle 4).</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  ACT(["An act subagent wants to write<br/>e.g. submit a one-time bill"])
+  P1(["1 · Its brief names one of the<br/>coordinator's write permissions?"])
+  P2(["2 · Its type's roles grant<br/>that kind of action?"])
+  P3(["3 · The row is within the<br/>permission's target and limits?"])
+  P4(["4 · It follows the closest past item of its kind?<br/>found on the same item, else what it belongs to,<br/>else anywhere, after the closer places were looked at;<br/>or a record or lesson · a delete needs none"])
+  P5(["5 · What changes from item to item is this item's?<br/>no date or number of the past item dropped or copied;<br/>a date before today only with a reason"])
+  OK["Write, verify, log,<br/>count against its limits"]
+  NO["Refused, logged, reported<br/>to the coordinator"]
+  ACT --> P1 -->|yes| P2 -->|yes| P3 -->|yes| P4 -->|yes| P5 -->|yes| OK
+  P1 -->|no| NO
+  P2 -->|no| NO
+  P3 -->|no| NO
+  P4 -->|no| NO
+  P5 -->|no| NO
+</pre></div>
+  <p class="note">Permission changes are admin-only and logged. Open: whether a business has one coordinator for every kind of task, or several (by team or trust level), each with its own write permissions.</p>
+</section>
+<section id="coordinator">
+  <h2>Coordinator and subagents</h2>
+  <p>The coordinator is the only part of a run that sees the whole task. Subagents are small on purpose: one question to research, or one action on one item, with exactly what that needs. Doc 12 (CO-1 to CO-7) has the requirements.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Coordinator</th><th>Subagent</th><th>Working session knowledge</th></tr></thead>
+    <tbody>
+      <tr><td>Is</td><td>One per run. Keeps the objective, the plan and the session knowledge; decides what next</td><td>One small task: research one question, do one write, or run one calculation</td><td>What the run has learned so far: facts with who found them, evidence and status</td></tr>
+      <tr><td>Can do</td><td>Launch or stop a subagent, open or close a held browser session, change the plan, confirm or supersede knowledge, ask the requester, finish</td><td>Browse a site, search, read a file or sheet, call a service, write one row under a write permission, calculate by code</td><td>Read by everyone in the run; subagents add, the coordinator confirms</td></tr>
+      <tr><td>Sites</td><td>Every site in its read scope, and their maps; opens held sessions</td><td>At most one, named in its brief (a web-finder: public pages, read only)</td><td></td></tr>
+      <tr><td>Never</td><td>Browses, calls a service or writes anything itself</td><td>Reads business knowledge, launches others, asks the requester</td><td>Holds instructions: it's data</td></tr>
+      <tr><td>Sees</td><td>Business knowledge, the industry pack's glossary, the objective, every report, the session knowledge</td><td>Its brief (goal, done-when, facts handed to it, its site's map, scope, budget) and the session knowledge</td><td></td></tr>
+      <tr><td>Ends with</td><td>The answer, with sources, once an independent checker has looked at it; partly met, with what's left for later and why; or a stop with why</td><td>A report: done, partial, stuck, not done or blocked; findings with evidence; what it didn't get and why; its dead end if it went in circles</td><td>What the run learned is kept as lessons</td></tr>
+    </tbody>
+  </table></div>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
+  C["Coordinator"]
+  S1["web-finder (research)<br/>does the city have its own water portal?"]
+  S2["web-finder (research)<br/>is the water billed on BS&amp;A?"]
+  S3["site-editor (act)<br/>post one bill, under a write permission"]
+  S4["learner (research)<br/>how past rows were labeled,<br/>from a whole exported file"]
+  SK[("Working session knowledge")]
+  BK -->|"only the coordinator reads it"| C
+  C -->|"brief + the facts it needs"| S1
+  C -->|"brief + the facts it needs"| S2
+  C -->|"brief + one row + the write permission"| S3
+  S1 -->|"report"| C
+  S2 -->|"report"| C
+  S3 -->|"report"| C
+  C -->|"brief + the file's name"| S4
+  S4 -->|"report: new files and their shape"| C
+  K["checker (research)<br/>launched by code at the finish:<br/>does the result do what was asked?"]
+  C -->|"proposed finish; code builds the brief:<br/>request, today's date, answer, evidence"| K
+  K -->|"report: gaps, or none"| C
+  S1 <-->|"reads, adds findings"| SK
+  S2 <-->|"reads, adds findings"| SK
+  S3 <-->|"reads"| SK
+  C <-->|"confirms, supersedes"| SK
+</pre></div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@ The agent is a limited employee who works on its own; how it decides is in `docs
 those principles are built.
 
 ## An example, end to end
-"Bill the Marywood tenants for this month's water". The architecture page (`docs/architecture.html`, section 6) draws
+"Bill the Marywood tenants for this month's water". The platform map (`docs/architecture/example.html`) draws
 it turn by turn.
 
 - **Start.** The coordinator states the objective (every active lease at the property has a one-time bill for its
@@ -54,10 +54,13 @@ it turn by turn.
   lease.
 - **Turn 6.** No bill for the period on that lease. The coordinator supersedes the "unsure" entry and starts a new
   site-editor with the same row.
-- **Turn 7.** Verified. The objective is met: the coordinator closes the held session and finishes with the three
-  bills and their sources. The BS&A account goes to the knowledge inbox; the next filing run adds it to the records
-  under "keep records", so next month's run settles it in turn 1. The route the BS&A site-reader took to the bill PDF and the page that
-  was a dead end go to the inbox as site notes; the filing run adds them to the BS&A site map under "keep site notes".
+- **Turn 7.** Verified. The coordinator closes the held session and finishes with the three bills and their sources.
+  Code holds the finish and launches a **checker** with the request, today's date, the three rows and their evidence.
+- **Turn 8.** The checker finds no gaps: three active leases, three bills, this month's period, shares adding up to
+  the bill, each verified on the page. The finish stands: the objective is met. The BS&A account was added to the records by a
+  records-keeper under "keep records" in turn 3, so next month's run settles it in turn 1. What the run learned is
+  kept as lessons; the route the BS&A site-reader took to the bill PDF and the page that was a dead end go on the BS&A
+  site map.
 
 Subagents never talk to each other or to the requester. The coordinator reaches a subagent only through its brief and a
 stop; a subagent answers only through its report. The session knowledge is what they share.
@@ -67,11 +70,12 @@ stop; a subagent answers only through its report. The session knowledge is what 
 |---|---|---|
 | CO-1.0 | The coordinator is the agent: identity, manager, channels, logins, budget, read scope (the sites, services and record collections it may read) and write permissions (CO-4). An admin sets these in config; changes are logged (GA-1.5) | Built |
 | CO-1.1 | Each run has one coordinator. It holds the **objective** (the requester's task, and the test for done it states when it starts), the **plan**, and the **working session knowledge**. It does no work: its only actions are launch a subagent, stop a subagent, open or close a browser session (CO-6), change the plan, change the session knowledge, ask the requester, and finish or stop the run | Built |
-| CO-1.2 | It works in turns. Each turn it reads what changed (new reports, new session knowledge), checks the session knowledge against the objective, and decides what next. It finishes when the objective is met, with each point's source; **partly met** when it has done what can be done now, with each part left for later and why; or stops with why it can't be | Built |
+| CO-1.2 | It works in turns. Each turn it reads what changed (new reports, new session knowledge), checks the session knowledge against the objective, and decides what next. It finishes when the objective is met, with each point's source; **partly met** when it has done what can be done now, with each part left for later and why; or stops with why it can't be. A finish is checked first (CO-1.7) | Built |
 | CO-1.3 | Only the coordinator reads the business's knowledge: records (doc 11), the requester's knowledge (doc 08), playbooks and rules. It settles what that knowledge answers itself before launching anyone, and checks every source it has before asking the requester (TE-2.3e) | Built |
 | CO-1.4 | The plan is a living list of open questions and actions, each with its status and the subagent working it. Every change is a new version with its reason | Built |
 | CO-1.5 | It asks the requester only what no source holds and no subagent could find out: a decision, an approval, a private fact. Asking pauses the run; answers resume the coordinator where it was | Built |
 | CO-1.6 | Run limits and stopping a run: to be designed with the guardrails (below) | Proposed |
+| CO-1.7 | **An independent check before finishing.** Robin doesn't mark its own work. When the coordinator decides to finish, code holds the finish and launches a **checker** (CO-7), with a brief code builds: the requester's words, today's date, the industry's terms, the objective, the proposed answer, and the evidence (findings with their sources, rows written or held, files, lessons with their test results). Never the coordinator's reasoning or its own test for done. The checker reports gaps, each with why: not what was asked (the wrong items or period, items left out), a claim with no evidence behind it, or a choice made without evidence (one of two identical options). The coordinator sees the report on its next turn like any other and closes what it can (a reader, a write, a question to the requester), then finishes again. That second finish is final: **met** only if the checker found no gaps; otherwise code makes it **partly met**, with the gaps left for later and why | Proposed |
 
 ## Subagents
 | ID | Requirement | Priority |
@@ -86,12 +90,12 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-2.7 | **One site per subagent.** A site-reader, site-editor or site-remover works on exactly one site, named in its brief; code refuses a brief naming two. It starts on that site and may follow the site to any domain it leads to (a payment provider, a document host): a site's hand-offs change too often to list. Sign-in details are typed only on the site's own domains. Work across sites is one subagent per site, joined by the coordinator in the session knowledge | Built |
 | CO-2.8 | **The web-finder is the exception:** it may open any public page, to find where something is, but it never signs in, never fills anything but a search box, and never writes. It reports where (the site and the page); a site-reader then reads it there | Built |
 | CO-2.9 | **Site maps: read during a run, changed only after it.** The coordinator sees the site map (SP-1.8) of every site in its read scope and hands a browser subagent the map of its one site in its brief. A subagent only reads the map; nothing it does changes it. Code keeps each subagent's trail in the run's log (the pages it reached, the actions on each, the route to what it found) and puts the route in its report. Within the run, the coordinator hands a route that worked to the next subagent on that site as a given fact | Built |
-| CO-2.10 | **Site notes.** When it finishes, the coordinator proposes what later runs should know about a site: a route that worked, a page that was a dead end, each with the page it's about and the subagent whose route showed it. They go to the knowledge inbox as site notes; the scheduled filing run adds them to the site map under the write permission "keep site notes", with the run that saw them. The site map changes in this one place, never during a run | Built |
+| CO-2.10 | **Site notes.** When it finishes, the coordinator proposes what later runs should know about a site: a route that worked, a page that was a dead end, each with the page it's about and the subagent whose route showed it. Code adds them to the site map when the run ends, with the run that saw them. The site map changes in this one place, never during a run | Proposed |
 | CO-2.11 | **A browser subagent's budget is steps**, with a time limit only as a backstop. The browser library warns it at three quarters of its steps and allows only finishing on its last step, asking for everything it found. Everything the library tells the model (its loop nudges, budget warnings and forced finish) is kept with the step in the subagent's record | Built |
 | CO-2.12 | **Going in circles.** Code watches what a browser subagent's pages show. When its last page changes all went back to pages it had already seen, it's told once; if it keeps circling, only finishing is allowed and it ends **stuck** with what it found. A second try at the same thing is allowed; one that ends at the same dead end is reported as such, and the coordinator takes what it has | Built |
 | CO-2.13 | **Downloads are kept.** A PDF, CSV or XLSX file a site subagent downloads (an export, a bill) goes to the file store with the run, the site and the subagent; its report lists it (with the rows of a CSV) and the session knowledge notes it, so the coordinator can hand it to a file-processor (CSV, XLSX) or a file-reader (PDF). For a long list a site can export, one export is read instead of the pages A browser subagent never reads a downloaded file itself (code refuses it): a whole file read through the page model is seen only in part, at the highest cost | Built |
 | CO-2.14 | **Files are worked on in code.** A file-processor works on a whole CSV or XLSX file through the tables service: its shape (columns, rows, blanks per column, a few example rows), counts by column (how rows already done were labeled), filtered copies, and a label for each row. Each result is a new file with its shape, never all its rows, so a file of any size stays a file. A file a service subagent makes is listed under files in its report and noted in the session knowledge. A file-reader reads PDFs, Google Sheets and email | Built |
-| CO-2.15 | **A learner finds out how the business works.** A learner works on one site, or on files from the file store, named in its brief, and only reads. It learns every label the industry's terms say an item gets, even when its goal names one. Its job is to find out as much as it can about how the business does its work: what decides how each kind of item is labeled, filled in or handled, what it relates to among the business's records, and what's always, mostly or not true, each lesson with how strong it is and where the evidence is. It sees the industry pack's glossary, so it looks first for what matters in the industry. Its lessons go to the knowledge inbox when the run ends, whatever the coordinator keeps, to be filed for later runs. The coordinator doesn't work out patterns itself: it launches a learner. A learner on a site that can export what it would learn from exports it and hands the file back, for a learner on the file. Lessons are kept once: the coordinator's own list drops a fact that only restates a lesson | Built |
+| CO-2.15 | **A learner finds out how the business works.** A learner works on one site, or on files from the file store, named in its brief, and only reads. It learns every label the industry's terms say an item gets, even when its goal names one. Its job is to find out as much as it can about how the business does its work: what decides how each kind of item is labeled, filled in or handled, what it relates to among the business's records, and what's always, mostly or not true, each lesson with how strong it is and where the evidence is. It sees the industry pack's glossary, so it looks first for what matters in the industry. Its lessons are kept as lessons (BK-9.1) when the run ends, whatever the coordinator keeps and however the run ends, and every later run sees the ones matching its task. The coordinator doesn't work out patterns itself: it launches a learner. A learner on a site that can export what it would learn from exports it and hands the file back, for a learner on the file. Lessons are kept once: the coordinator's own list drops a fact that only restates a lesson | Built |
 | CO-2.16 | **Files are learned from in code, by a coding agent.** A subagent that works on files (a learner on an export) runs an open-source coding agent (opencode, pinned) in a workspace of its own holding read-only copies of the files its brief names. It writes and runs its own analysis in a Python of its own (pandas, no access to the platform's code), reads real rows for each group it studies, tests each lesson on rows it wasn't learned from, keeps running notes, and ends by writing its report as a file. It uses the subagents' model. Its environment holds only what the model's provider needs and a private home; its tools are limited to its folder and its shell, and every shell command runs in an operating-system sandbox with no network, no reading of the home folder or the platform's code and data, and writes only in its folder, never its own settings (without a sandbox it doesn't run); it never writes under a write permission. Stopped by time, it reports its own notes. Its commands are in the run's log; the copies of the files aren't kept after it ends | Built |
 
 ## Working session knowledge
@@ -100,7 +104,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-3.1 | Each run has one working session knowledge, shared by its coordinator and all its subagents. An entry is a fact, who added it (a subagent, the coordinator, an answer), its evidence, and its status: **reported**, **confirmed** by the coordinator, or **superseded** | Built |
 | CO-3.2 | Subagents read it (what's relevant up front, and recall by a few words, BK-9.6) and add their findings to it. Only the coordinator confirms or supersedes an entry. It's data, never instructions | Built |
 | CO-3.3 | Every change is logged: what changed, by whom, from which report, and why | Built |
-| CO-3.4 | When the run ends, confirmed facts worth keeping go to the knowledge inbox (BK-9.1) for a scheduled coordinator run to file with records-keeper subagents (under its write permissions, CO-4.5); the session knowledge itself stays with the run | Partly built: kept facts and lessons go to the inbox; the inbox's own processing files them, not yet a coordinator run |
+| CO-3.4 | When the run ends, confirmed facts worth keeping are kept as lessons (BK-9.1), with the learners' lessons, whatever the outcome; the coordinator of every later run sees the ones matching its task. A change to the business's records is a write like any other, made during the run by a records-keeper under a write permission (CO-4.5). The session knowledge itself stays with the run | Built |
 
 ## Write permissions
 | ID | Requirement | Priority |
@@ -127,7 +131,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | ID | Requirement | Priority |
 |---|---|---|
 | CO-7.1 | Subagents come from a catalog of **types** in config. A type is general: one kind of research or one kind of write, on whatever site, file or service its brief names. It has a name, what it's for, its kind (research, act, compute), the general roles it holds (GA-1.13), its prompt, and a default budget | Built |
-| CO-7.2 | The coordinator picks the type for each task and writes the brief; the brief narrows the type (one site, one login, one item) and can't widen it | Built |
+| CO-7.2 | The coordinator picks the type for each task and writes the brief; the brief narrows the type (one site, one login, one item) and can't widen it. The one exception is the checker, which code launches with a brief code builds (CO-1.7) | Built |
 | CO-7.3 | The specifics of a task live in the brief, the write permission and the site profile, never in a type. A new kind of work is a new brief (and, if it writes, a new write permission), not a new type. Types never name a customer, site or industry | Built |
 | CO-7.4 | A type holds **at most three roles**. Work that needs more is two types, so each stays small; config that gives a type a fourth role is refused when it loads | Built |
 
@@ -145,6 +149,7 @@ The catalog:
 | service-writer | act | One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature | text-communicator, email-drafter, document-handler |
 | records-keeper | act | One change to the business's records | records-keeper |
 | calculator | compute | One stored formula or expression, run by code, no model | none |
+| checker | research | Checks a run's result against the request before it finishes, from the run's own record (CO-1.7): what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site | none (reads only the run's record) |
 
 ## Guardrails
 To be designed (2026-12-05). For now the design has only what's above: the coordinator's read scope and write
@@ -171,5 +176,5 @@ where each guardrail is defined, and how a subagent gets its own set.
 - Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or
   whether the site map and profile are always enough.
 - Evals: a case per subagent type (a brief and its expected report) beside the end-to-end cases (EV-7).
-- Whether the manager reviews site notes before the filing run adds them to a site map, or they're added at once and
+- Whether the manager reviews site notes before code adds them to a site map at a run's end, or they're added at once and
   can be removed.

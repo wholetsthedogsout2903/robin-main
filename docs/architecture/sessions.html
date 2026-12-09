@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document, one page per part. Open index.html in a browser; the diagrams draw themselves
+  (Mermaid) and zoom (svg-pan-zoom). It shows the latest design, which may be ahead of the code. Update it with each
+  design change. Shared look and behavior: map.css and map.js.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Platform Map · Browser sessions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">robin-main · Robin platform map · as of 2026-12-09</div>
+  <h1>Browser sessions and sign-in</h1>
+<nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html" aria-current="page">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
+</header>
+<section id="sessions">
+  <h2>Browser sessions and sign-in</h2>
+  <p>The coordinator has one Chrome profile on disk (<code>data/browser/&lt;agent&gt;/</code>). Every run starts a fresh Chromium on that profile, so the cookies an earlier run left are still there: a run signs in only when the site's session has expired. When several subagents will work on the same site with the same login, the coordinator keeps one <b>held session</b> open and signed in, and each subagent works in a tab of it instead of signing in on its own. Before a subagent works on a site, code checks the session on the site's check page; the saved password is used only when that check fails, and it reaches the browser only as a placeholder.</p>
+  <h3>Signing in</h3>
+  <p>Is it signed in already?</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  classDef model stroke-width:3px
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  PROF[("The coordinator's Chrome profile<br/>cookies and sessions;<br/>password manager off")]:::store
+  START["Run starts: Chromium<br/>on that profile"]:::code
+  STEP["A subagent on a site<br/>with sign-in"]:::code
+  CHECK(["The site's check page:<br/>signed-in marker there?"]):::code
+  SAME(["Signed in with the<br/>subagent's login?"]):::code
+  OUT["Sign out, clear only<br/>that site's cookies"]:::code
+  SIGN["Sign in<br/>(next diagram)"]:::code
+  WORK["Works, signed in"]:::code
+  PROF --> START --> STEP --> CHECK
+  CHECK -->|yes| SAME
+  SAME -->|yes| WORK
+  SAME -->|no| OUT --> SIGN
+  CHECK -->|no| SIGN
+</pre></div>
+  <p>Signing in:</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  classDef model stroke-width:3px
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  WHICH["The login named in its brief:<br/>one of the coordinator's logins"]:::code
+  SECRET[("secrets.enc<br/>never in prompts, logs<br/>or screenshots")]:::store
+  MODE(["The site's<br/>sign-in mode"]):::code
+  CODE["Code fills the form<br/>by selectors"]:::code
+  AGENT["Browser Use fills it · agent_login.md<br/>sees placeholders, never the values"]:::model
+  RESULT(["Result"]):::code
+  CODEIN["Verification code from the<br/>agent's channel (doc 09)"]:::code
+  WORK["Works, signed in"]:::code
+  FAIL["Stops: login_failed<br/>wrong password, after 2 tries"]:::stop
+  BLOCK["Stops: login_blocked<br/>captcha, unknown challenge"]:::stop
+  SECRET --> WHICH --> MODE
+  MODE -->|code| CODE --> RESULT
+  MODE -->|agent| AGENT --> RESULT
+  RESULT -->|signed in| WORK
+  RESULT -->|code asked| CODEIN --> RESULT
+  RESULT -->|invalid| FAIL
+  RESULT -->|challenge| BLOCK
+</pre></div>
+  <h3>Held sessions: one sign-in for many subagents</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  classDef code stroke-dasharray:5 4
+  classDef store stroke-dasharray:1 3
+
+  C["Coordinator: the plan has several subagents<br/>on DWSD with login A (the list, then each account)"]
+  OPEN["Code opens a held session<br/>DWSD · login A · signs in once (above)"]:::code
+  HS[("Held session<br/>DWSD, signed in as login A")]:::store
+  CHK["Before each hand-over: still signed in?<br/>sign in again if it expired"]:::code
+  S1["Subagent 1 · its own tab<br/>read the account list"]
+  S2["Subagent 2 · its own tab<br/>read account 1's latest bill"]
+  S3["Subagent 3 · its own tab<br/>read account 2's latest bill"]
+  CLOSE["Coordinator closes it when no planned work needs it;<br/>cookies written back to the coordinator's profile"]:::code
+
+  C --> OPEN --> HS
+  HS --> CHK
+  CHK --> S1
+  CHK --> S2
+  CHK --> S3
+  S1 -. "reports; the tab closes,<br/>the session stays" .-> C
+  S2 -.-> C
+  S3 -.-> C
+  C --> CLOSE
+</pre></div>
+  <p class="note">A subagent in a held session can't sign out, switch logins or close it, and losing its tab loses only its tab. A site used by one subagent gets no held session. Two logins on one site at the same time is an open question (<a href="index.html#gaps">open questions</a>).</p>
+  <h3>Losing the connection, and ending the run</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  classDef code stroke-dasharray:5 4
+  classDef stop stroke:#b4442f,stroke-width:2px,color:#b4442f
+  classDef store stroke-dasharray:1 3
+
+  WORK["Subagent works, signed in"]:::code
+  LOST(["Browser connection lost?<br/>e.g. a page opens in a tab<br/>that can't be reached"]):::code
+  READ["Research subagent:<br/>restart the browser once,<br/>go on from where it was"]:::code
+  WRITE["Act subagent: stops at once<br/>and reports, nothing improvised"]:::stop
+  CHECKW["Coordinator launches a research<br/>subagent to see whether the write happened,<br/>before any retry"]:::code
+  END["Run ends or waits:<br/>Chrome closes gracefully"]:::code
+  PROF[("Agent's Chrome profile<br/>cookies written back")]:::store
+
+  WORK --> LOST
+  LOST -->|"yes, reading"| READ --> WORK
+  LOST -->|"yes, writing"| WRITE --> CHECKW
+  LOST -->|"no, done"| END --> PROF
+</pre></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Piece</th><th>Where</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td>Held session</td><td>Opened by the coordinator for one site and login</td><td>One sign-in for every subagent working there; checked before each hand-over; closed when no planned work needs it, and when the run ends or waits</td></tr>
+      <tr><td>Session</td><td>The agent's Chrome profile</td><td>Survives between runs (LG-1.3); checked before every subagent on a site (LG-1.2). Subagents of one run share the agent's Chromium (how many at once is open, <a href="index.html#gaps">open questions</a>)</td></tr>
+      <tr><td>Logins</td><td>The coordinator's logins</td><td>One login per subagent, named in its brief (CR-1.1a); a subagent's type and the coordinator's write permissions still decide what it may do there</td></tr>
+      <tr><td>Secrets</td><td><code>secrets.enc</code>, referenced by <code>credential_refs</code></td><td>Code passes them as placeholders; sign-in pages are never screenshotted (CR-2.2, CR-2.3)</td></tr>
+      <tr><td>Verification codes</td><td>The agent's channels</td><td>Read by code from the expected sender only (VF-2.1, CH-2.1)</td></tr>
+      <tr><td>Lost connection</td><td>Browser Use, e.g. a page that opens in a new tab</td><td>A research subagent restarts once (NF-3); an act subagent stops at once and reports, and the coordinator checks the site with a research subagent before any retry, so nothing is written twice (CO-4.6)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

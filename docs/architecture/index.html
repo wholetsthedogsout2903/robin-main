@@ -1,0 +1,123 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document, one page per part. Open index.html in a browser; the diagrams draw themselves
+  (Mermaid) and zoom (svg-pan-zoom). It shows the latest design, which may be ahead of the code. Update it with each
+  design change. Shared look and behavior: map.css and map.js.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Platform Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">robin-main · Robin platform map · as of 2026-12-09</div>
+  <h1>How the agents, knowledge and data fit together</h1>
+<nav class="pages" aria-label="Pages of the map"><a href="index.html" aria-current="page">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
+</header>
+  <p class="lede">One Python process (<code>bta serve</code>, or <code>bta co run</code> from the command line) runs every agent. The agent is a coordinator that launches small subagents from a catalog of types; it writes only what its explicit write permissions allow. The coordinator alone reads the business's knowledge; what a run learns is shared among its subagents and the useful part goes back to the business's knowledge.</p>
+  <div class="legend">
+    <span class="chip cfg">YAML in git</span><span class="chip sql">SQLite · data/bta.sqlite3</span>
+    <span class="chip disk">files on disk · data/</span><span class="chip ext">outside service</span>
+  </div>
+<section id="principles">
+  <h2>Design principles</h2>
+  <p>The agent is a limited employee who works on its own: it acts as independently as its limits allow, and the manager reviews what it did, by exception, never each step before it happens. In full in <code>docs/principles.md</code>.</p>
+  <ol>
+    <li><b>Act, then report.</b> No step waits for a person; within its write permissions it acts, verifies, logs and reports, and what can be undone can be undone. It doesn't mark its own work: before a run reports done, an independent checker compares the result with the request.</li>
+    <li><b>Decide by what a mistake would cost.</b> A cheap, undoable call it makes itself and marks when unsure; sending, paying, signing and deleting only under an explicit permission, never on a guess.</li>
+    <li><b>Ask only what it can't find out.</b> Questions are for private facts and decisions the evidence can't settle; the rest of the work goes on.</li>
+    <li><b>Learn by precedent.</b> For any judgment, it looks at how the business did the same work before, closest first (the same item, then what it belongs to, then anywhere), and does it the same way, filling what changes from item to item from this item's own facts; code rules only for patterns that are certain, and what it learns is kept where later runs find it.</li>
+    <li><b>Know the trade.</b> The industry pack's terms are seen by every step that judges; the business's own choices win.</li>
+    <li><b>Code for what's settled, the model for what isn't.</b></li>
+  </ol>
+</section>
+<section id="big-picture">
+  <h2>Big picture</h2>
+  <p>People reach an agent through the web UI or the CLI. Each run is worked by one <b>coordinator</b> and many small <b>subagents</b>. The coordinator keeps the objective, reads the business's knowledge, and decides turn by turn what to research or do; it does no work itself. Each subagent is an instance of a small type and does one thing (research one question, do one write, run one calculation) through the browser, a tool or a channel, and reports back into the run's <b>working session knowledge</b>, which every subagent of the run can read. Everything is logged. Guardrails beyond write permissions are still to be designed.</p>
+  <h3>A run</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  P["Requester<br/>web UI · CLI · email"]
+  C["Coordinator<br/>keeps the objective,<br/>decides, does no work"]
+  S["Subagents, small and many<br/>research · act · compute"]
+  SK[("Working session knowledge<br/>shared within the run")]
+  K["Independent checker<br/>launched by code at every finish"]
+  P -->|task| C
+  C -->|"brief: goal, done-when,<br/>given facts, budget"| S
+  S -->|"report: findings with evidence,<br/>what's missing and why"| C
+  S <-->|"read, add findings"| SK
+  C <-->|"confirm, supersede"| SK
+  C -->|"proposed finish, held by code"| K
+  K -->|"gaps, or none"| C
+  C -->|"answer once checked,<br/>or a question"| P
+</pre></div>
+  <h3>What the coordinator works with</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  BK[("Business knowledge<br/>records · requester's knowledge · playbooks")]
+  WP[("Write permissions<br/>set by an admin")]
+  C["Coordinator"]
+  S["Subagents"]
+  EXE["Browser · tools · channels"]
+  OUT["Websites · Google, DocuSign, Twilio"]
+  FS[("File store<br/>downloads · new files · uploads")]
+  LS[("Lessons<br/>what earlier runs learned")]
+  BK -->|"only the coordinator reads it"| C
+  WP -->|"what may be written"| C
+  C -->|briefs| S
+  S --> EXE --> OUT
+  S <-->|"whole files, worked on in code"| FS
+  LS -->|"the ones matching the task"| C
+  C -->|"what this run learned,<br/>whatever its outcome"| LS
+</pre></div>
+  <p class="note">Guardrails beyond write permissions are still to be designed.</p>
+  <h3>Around a run</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  CFG[("config/*.yaml<br/>agents, roles, sites,<br/>services, pack, settings")]
+  RUN["A run<br/>coordinator + subagents"]
+  LLM["Gemini on Vertex AI<br/>coordinator: planner slot<br/>subagents: executor slot"]
+  DB[("SQLite<br/>turns, briefs, steps, reports,<br/>session knowledge, records")]
+  DISK[("data/<br/>files, screenshots,<br/>browser profiles, secrets")]
+  EV["robin-evals<br/>starts runs; you judge each result yes or no"]
+  CFG --> RUN
+  RUN <-.->|model calls| LLM
+  RUN -->|logs everything| DB
+  RUN <--> DISK
+  EV -->|bta co run| RUN
+  EV -.->|reads, read-only| DB
+</pre></div>
+  <p class="note">One process, no queues: a run executes inside the process that started it, logs everything to SQLite (<a href="knowledge.html#tables">database tables</a>), and reads config from <code>config/*.yaml</code>. Evals start runs and read their logs (<a href="seeing.html#evals">evals</a>). Business knowledge never goes to a subagent wholesale; the coordinator hands it the specific facts its task needs. The working session knowledge belongs to one run; what it learned is kept as lessons when the run ends, whatever the outcome.</p>
+</section>
+<section id="pages">
+  <h2>The rest of the map</h2>
+  <div class="cards"><a class="card" href="coordinator.html"><b>Coordinator and subagents</b><span>Robin, its write permissions, the catalog of subagent types and roles, how a write is decided</span></a><a class="card" href="run.html"><b>Anatomy of a run</b><span>One turn, launching, finishing with the independent check, every subagent's shell, every model call</span></a><a class="card" href="example.html"><b>Example, end to end</b><span>Billing the Marywood tenants for this month's water, turn by turn</span></a><a class="card" href="sessions.html"><b>Browser sessions</b><span>Signing in, held sessions, losing the connection</span></a><a class="card" href="knowledge.html"><b>Knowledge and data</b><span>Where things live, how knowledge changes, the database tables</span></a><a class="card" href="seeing.html"><b>What you can see, and evals</b><span>The run page and logs; robin-evals, where you judge each result</span></a></div>
+</section>
+<section id="gaps">
+  <h2>Open questions</h2>
+  <h3>In this design (doc 12)</h3>
+  <div class="gaps">
+    <div class="gap"><span class="chip warn">guardrails</span><span>To be designed: what keeps each subagent and the coordinator safe beyond write permissions (which actions are never allowed, how a page action is classified, run limits, stopping a run, untrusted page content), where each is defined, and how a subagent gets its own set.</span></div>
+    <div class="gap"><span class="chip warn">parallel</span><span>Several browser subagents at once on the coordinator's profile: one tab each in a shared Chromium, or one at a time.</span></div>
+    <div class="gap"><span class="chip warn">two logins</span><span>Two logins on one site at the same time: one profile holds one site session, so a second login needs its own browser context, or the work runs one login after the other.</span></div>
+    <div class="gap"><span class="chip warn">search</span><span>Web search for a web-finder: through the browser on a search site in the agent's scope, or a search service (procurement).</span></div>
+    <div class="gap"><span class="chip warn">sharing</span><span>How much of the session knowledge a subagent sees up front: all of it, or what the coordinator picks for its brief.</span></div>
+    <div class="gap"><span class="chip warn">cost</span><span>Many small model calls instead of a few large ones; subagent kinds may need smaller, cheaper models.</span></div>
+    <div class="gap"><span class="chip warn">coordinators</span><span>One coordinator for every kind of task, or several per business (by team or trust level), each with its own write permissions.</span></div>
+    <div class="gap"><span class="chip warn">variants</span><span>Whether a general type needs a variant for one site (extra prompt text) when evals show it struggles there, or whether the site map and profile are always enough.</span></div>
+    <div class="gap"><span class="chip warn">site notes</span><span>Whether the manager reviews site notes before code adds them to a site map at a run's end, or they're added at once and can be removed.</span></div>
+    <div class="gap"><span class="chip warn">limits</span><span>Whether a write permission's limits include money (the largest bill it may post) as well as counts.</span></div>
+  </div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

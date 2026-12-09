@@ -1,0 +1,177 @@
+<!doctype html>
+<!--
+  Robin Platform Map: a living document, one page per part. Open index.html in a browser; the diagrams draw themselves
+  (Mermaid) and zoom (svg-pan-zoom). It shows the latest design, which may be ahead of the code. Update it with each
+  design change. Shared look and behavior: map.css and map.js.
+  To refresh the row counts in the database tables section:
+    for t in $(sqlite3 data/bta.sqlite3 "select name from sqlite_master where type='table'"); do
+      echo "$t $(sqlite3 data/bta.sqlite3 "select count(*) from $t")"; done
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Platform Map · Knowledge and data</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">robin-main · Robin platform map · as of 2026-12-09</div>
+  <h1>Knowledge and data</h1>
+<nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html" aria-current="page">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
+</header>
+<section id="stores">
+  <h2>Where things live</h2>
+  <p>Four stores, each changed a different way. Config is code-reviewed in git. SQLite holds everything a person or a run changes. Disk holds files, screenshots, browser profiles and encrypted secrets. Outside services are only reached through the sites and services in an agent's scope.</p>
+  <div class="layers">
+    <div class="layer cfg">
+      <h3>YAML in git · config/</h3>
+      <ul>
+        <li><code>coordinator.yaml</code>: the coordinator, Robin (identity, read scope, write permissions, budget), subagent types, general roles</li>
+        <li><code>agent.yaml</code>: the planner flow's agents (<code>bta run</code>), until it's retired</li>
+        <li><code>sites/*.yaml</code>: site profiles: URLs, sign-in, notes</li>
+        <li><code>services/*.yaml</code>: service profiles and their operations</li>
+        <li><code>industries/property_management/pack.yaml</code>: collection schemas, glossary (what the industry's terms mean, seen by the coordinator and classify), rule templates, onboarding checklist</li>
+        <li><code>settings.yaml</code>: models, budgets, thresholds</li>
+        <li><code>users.yaml</code>: bootstrap users</li>
+      </ul>
+      <p class="how">Changed by a commit. Read on every run. Admin-added sites live in SQLite (<code>custom_sites</code>).</p>
+    </div>
+    <div class="layer sql">
+      <h3>SQLite · data/bta.sqlite3</h3>
+      <ul>
+        <li>User knowledge: <code>knowledge</code> (versioned)</li>
+        <li>Business knowledge: <code>business_records</code> (versioned), <code>change_sets</code>, <code>knowledge_proposals</code></li>
+        <li>Runs: <code>runs</code>, <code>coordinator_turns</code>, <code>plan_versions</code>, <code>subagents</code>, <code>subagent_steps</code>, <code>writes</code>, <code>events</code>, <code>questions</code></li>
+        <li>Working session knowledge: <code>session_knowledge</code>, <code>session_knowledge_changes</code></li>
+        <li>Site maps: <code>site_map</code> (changed by code during runs, and with a run's routes and dead ends when it ends); <code>lessons</code> (what runs learned)</li>
+        <li>People and access: <code>people</code>, <code>invites</code>, <code>credential_refs</code>, <code>connected_accounts</code></li>
+        <li>Files index, channels, notifications</li>
+      </ul>
+      <p class="how">Changed by the UI, the CLI and runs. Section 10 lists every table.</p>
+    </div>
+    <div class="layer disk">
+      <h3>Files on disk · data/</h3>
+      <ul>
+        <li><code>files/&lt;customer&gt;/</code>: the file store: PDF, CSV and XLSX files (uploads, site downloads, files a run makes)</li>
+        <li><code>screenshots/&lt;run&gt;/</code>: per-step screenshots (kept 30 days)</li>
+        <li><code>browser/&lt;agent&gt;/</code>: persistent Chromium profile per agent (cookies, sessions)</li>
+        <li><code>secrets.enc</code> + <code>secrets.key</code>: encrypted site passwords and tokens</li>
+        <li><code>eval/</code>: sandbox eval data</li>
+      </ul>
+      <p class="how">Secrets never reach prompts, logs or screenshots. Code passes them to the browser as placeholders.</p>
+    </div>
+    <div class="layer ext">
+      <h3>Outside services</h3>
+      <ul>
+        <li>Websites through the browser: Apartments.com, DTE, DWSD, BS&amp;A, Stessa</li>
+        <li>APIs through tools: Google Sheets, Drive, Gmail; DocuSign; Twilio texts</li>
+        <li>Models: Gemini on Vertex AI (planner, executor, form mapper, verifier, classifier, formula builder)</li>
+      </ul>
+      <p class="how">Each site and service must be approved in its profile and be in the coordinator's read scope; writing to it also needs a write permission.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:8px">Three kinds of knowledge, side by side</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>User knowledge</th><th>Business knowledge</th><th>Site knowledge</th></tr></thead>
+    <tbody>
+      <tr><td>What</td><td>How the business does things: procedures, formulas, defaults, definitions (e.g. "Monthly shared utilities split")</td><td>Facts as typed records: properties, units, leases, contacts, utility accounts, charge formats, playbooks, rules</td><td>How each website works: notes, sign-in; plus the learned site map</td></tr>
+      <tr><td>Stored in</td><td><span class="chip sql">knowledge</span></td><td><span class="chip sql">business_records</span> · schema in <span class="chip cfg">pack.yaml</span></td><td><span class="chip cfg">sites/*.yaml</span> · <span class="chip sql">site_map</span></td></tr>
+      <tr><td>Shape</td><td>Name, type (formula · procedure · default · definition), site tags, free text, optional structured formula</td><td>Collection + fields per the pack schema; links between records; external ids</td><td>YAML fields; site map = pages, menus, how reached, what was read there</td></tr>
+      <tr><td>Versioning</td><td>Every save is a new version; old ones stay in history</td><td>Every applied change is a new record version, tied to its change set</td><td>Git history for profiles; each site-map note keeps the run that saw it</td></tr>
+      <tr><td>Who changes it</td><td>A person on the Knowledge page (formula builder helps)</td><td>Writes under a records write permission, applied at once and undoable (CLI or Knowledge page)</td><td>Profiles: commits. Site map: code, with what browser subagents saw, and a run's routes and dead ends when it ends; never a subagent</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section id="updates">
+  <h2>How knowledge changes</h2>
+  <p>A run's working session knowledge stays with the run. What it learned is kept as <b>lessons</b> when the run ends, whatever the outcome: a learner's findings and the facts the coordinator keeps, each with its evidence. Every later run sees the lessons that match its task; a newer lesson that restates one replaces it. Nothing maps a lesson onto a record's fields, so nothing learned is dropped. A change to the business's records is a write like any other, made during the run by a records-keeper: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. A site map never changes during a run: subagents only read it, code keeps each subagent's route in the run's log, and when the run ends code adds its routes that worked and its dead ends to the map. Config changes by commit.</p>
+  <h3>What a run keeps</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  SK[("Working session knowledge<br/>one run")]
+  ROUTES["Subagents' routes<br/>kept by code in the run's log"]
+  CO["The coordinator,<br/>at its finish"]
+  LS[("Lessons<br/>whatever the run's outcome")]
+  RK["A records-keeper, during the run<br/>under a write permission"]
+  IMP["Imports<br/>CSV, YAML, onboarding"]
+  ANS["The requester's answers<br/>long-term facts in them"]
+  WP{"A write permission<br/>allows it?"}
+  BR[("Business records<br/>a new version per change")]
+  CS[("Change sets<br/>history; the manager can undo")]
+  REP["Reported, not applied"]
+  SM[("Site map")]
+  SK -->|"facts worth keeping,<br/>learners' lessons"| CO --> LS
+  ROUTES -->|"when the run ends: routes<br/>that worked, dead ends"| SM
+  RK --> WP
+  IMP --> WP
+  ANS --> WP
+  WP -->|yes| BR --> CS
+  WP -->|no| REP
+</pre></div>
+  <h3>What the next run starts from</h3>
+  <div class="diagram"><pre class="mermaid">
+flowchart LR
+  BR[("Business records")]
+  LS[("Lessons matching the task")]
+  KP["Knowledge page (people)"] --> UK[("Requester's knowledge")]
+  SM[("Site maps")]
+  GIT["Commit"] --> YAML[("config/*.yaml")]
+  NEXT["The next run's coordinator"]
+  ROUTES["A route that worked,<br/>in this run"] -->|"same run"| SAME["Handed to the next<br/>subagent on that site"]
+  BR --> NEXT
+  LS --> NEXT
+  UK --> NEXT
+  SM --> NEXT
+  YAML --> NEXT
+</pre></div>
+  <p class="note">Build rule: facts from the build chat never go into anything the agents read. They reach the agents only through a run's questions, the Knowledge page, or imports.</p>
+</section>
+<section id="tables">
+  <h2>Database tables</h2>
+  <p>The tables in <code>data/bta.sqlite3</code>. Run data and steps are kept 30 days.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Table</th><th>Holds</th><th>Written by</th><th>Read by</th></tr></thead>
+    <tbody>
+      <tr class="group"><td colspan="4">Knowledge</td></tr>
+      <tr><td class="mono">knowledge</td><td>User knowledge entries, every version</td><td>Knowledge page</td><td>Brief, coordinator</td></tr>
+      <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, coordinator, onboarding checklist</td></tr>
+      <tr><td class="mono">change_sets</td><td>Applied record changes as items, the write permission and run behind them, for history and undo</td><td>records-keeper subagents, imports</td><td>Manager (history, undo)</td></tr>
+      <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Coordinator, from confirmed facts</td><td>Change set drafting</td></tr>
+      <tr><td class="mono">lessons</td><td>What runs learned about how the business works: the lesson, its evidence, the run; the lesson that replaced it, if one did</td><td>Every run, when it ends, whatever its outcome</td><td>The coordinator of every later run (the ones matching its task), Business knowledge page</td></tr>
+      <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td></tr>
+      <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td></tr>
+      <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Code, during runs and when a run ends (its routes that worked, dead ends)</td><td>The coordinator; a browser subagent gets its one site's map in its brief, read only</td></tr>
+      <tr><td class="mono">custom_sites</td><td>Sites an admin added on the Sites page</td><td>Sites page</td><td>Config loader (beside YAML profiles)</td></tr>
+      <tr class="group"><td colspan="4">Runs</td></tr>
+      <tr><td class="mono">runs</td><td>Prompt, objective and test for done, status, answer, report, tokens</td><td>Coordinator</td><td>Run pages, CLI, metrics, robin-evals</td></tr>
+      <tr><td class="mono">coordinator_turns</td><td>Each turn: exactly what it was shown, its decision and reason, what it launched, stopped or changed</td><td>Coordinator</td><td>Run page (timeline)</td></tr>
+      <tr><td class="mono">plan_versions</td><td>The plan after each change: open questions and actions, status, the subagent on each, the reason for the change</td><td>Coordinator</td><td>Run page</td></tr>
+      <tr><td class="mono">held_sessions</td><td>Each held browser session: site, login label (never the secret), opened and closed with reasons, sign-ins, the subagents that used it</td><td>Coordinator, sign-in</td><td>Run page</td></tr>
+      <tr><td class="mono">subagents</td><td>Each subagent: kind, the brief exactly as given (text, facts handed over, scope, budget), status, report, tokens, time, how it ended</td><td>Coordinator (launch, stop), the subagent (report)</td><td>Run page (cards), resume, review, robin-evals</td></tr>
+      <tr><td class="mono">events</td><td>The live feed: actions, reads, refusals, sign-ins, errors, screenshot refs</td><td>Every component</td><td>Live run page, debugging, robin-evals</td></tr>
+      <tr><td class="mono">subagent_steps</td><td>Each step of each subagent: what the model was shown, its thinking and decision, the action and result, the page, screenshot, seconds, tokens. Sign-in steps aren't kept</td><td>Subagents, as each step ends</td><td>Run page (a subagent's record), robin-evals</td></tr>
+      <tr><td class="mono">questions</td><td>Question rounds and their answers</td><td>Coordinator</td><td>Run page, bta answer, resume</td></tr>
+      <tr><td class="mono">writes</td><td>Every write: the write permission, the row, the subagent, verified or not, when</td><td>Act subagents</td><td>Run page, the permission's limits, audit</td></tr>
+      <tr><td class="mono">notifications</td><td>In-app notices to the manager</td><td>Runs, change sets</td><td>Notifications page</td></tr>
+      <tr class="group"><td colspan="4">Access, accounts and files</td></tr>
+      <tr><td class="mono">people · invites · google_sign_in</td><td>App users, one-time invite links, Google sign-in links</td><td>Sign-up, Admin</td><td>App access</td></tr>
+      <tr><td class="mono">credential_refs</td><td>Which site login is stored, its label and status (secret itself is in secrets.enc)</td><td>Credentials page, bta creds</td><td>Sign-in</td></tr>
+      <tr><td class="mono">credential_audit</td><td>Every use of a credential</td><td>Sign-in</td><td>Audit</td></tr>
+      <tr><td class="mono">connected_accounts</td><td>OAuth connections (Google, DocuSign)</td><td>bta connect, Credentials page</td><td>Tools</td></tr>
+      <tr><td class="mono">channel_accounts · member_channels · messages</td><td>Email channel accounts, who reaches the agent where, conversation messages</td><td>Channels</td><td>Conversation, verification</td></tr>
+      <tr><td class="mono">verification_events</td><td>Codes received for sign-in challenges</td><td>Channels</td><td>Sign-in</td></tr>
+      <tr><td class="mono">files</td><td>File store index: name, size, origin (upload, download, run output)</td><td>Uploads, downloads, tools</td><td>Coordinator (file index), subagents (the files in their brief)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

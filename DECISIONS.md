@@ -1182,3 +1182,42 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   Stessa export without category, sub-category, property and the columns that give them away. Known leak: the run
   may look those transactions up in Stessa, or use lessons learned from the whole history, so its score is an
   upper bound until a test set the agent hasn't seen exists.
+
+- The coordinator is its own agent, Robin, set up in `config/coordinator.yaml` (user, 2026-12-08: "it confuses me"):
+  name, manager, browser profile, where its logins are stored, what it may read (sites, services, record
+  collections) and who texts may go to. It no longer borrows the planner's "Ops Assistant" agent and its role, whose
+  per-site action rules had also forbidden adding on Stessa. The app lists Robin after `config/agent.yaml`'s agents
+  (which now serve only the planner flow and the New task page), so its runs, logins and the stop switch work; the
+  stop switch now stops every agent; one browser profile runs one task at a time whichever agent uses it. Its role
+  allows reading and the action types its write permissions name; each write is still limited to one permission.
+
+- An independent check before finishing (user, 2026-12-08, designed; build waits for the Gemini 4 model trial). Four
+  runs reported done when they weren't: last month's fees taken as this month's (88a0df445345), learning runs that
+  set "a set of rules is identified" as done and met it with no rule for an expense's property (cbaa3e3ab0da,
+  e070403a3cd6), and "Added" with writes held and a property picked as "the first of two" (e8b2276f2400). The user
+  rejected fixes for each workflow ("patches for that particular workflow"); the shared cause is that the coordinator
+  marks its own work against a test for done it wrote. CO-1.7: code holds every finish and launches a checker, a
+  subagent type code launches with a brief code builds (the request, today's date, the industry's terms, the answer,
+  the evidence; never the coordinator's reasoning). Its gaps go back as a report; the second finish is final, met
+  only with no gaps, else partly met with the gaps left for later.
+- The coordinator is shown today's date every turn (it had none, so "this month" couldn't be told from last month),
+  and the pack's glossary has the user's industry default for recurring fees and charges (pack v24). With both, the
+  management-fee rerun dated December's fees and took 8% of rent; it still guessed between two identical properties.
+- The platform map is split into pages (user, 2026-12-09: "some of the diagrams are getting bloated"):
+  `docs/architecture/` holds an overview (principles, the big picture, open questions) and one page each for the
+  coordinator and subagents, the anatomy of a run, the example, browser sessions, knowledge and data, and what you
+  can see with evals, sharing `map.css` and `map.js`. The largest diagrams became two or three small ones each: the
+  big picture (a run; what the coordinator works with), the turn loop (one turn; launching; finishing with the
+  check), a site subagent (each step; how it ends), signing in (already signed in?; signing in) and how knowledge
+  changes (what a run keeps; what the next run starts from). `docs/architecture.html` is gone.
+- The knowledge inbox is removed (user, 2026-12-09: "I don't see the point of it"). Lessons runs learned were saved
+  to it whatever the outcome, but the daily filing mapped each note onto a record's fields and skipped what didn't fit
+  (73 of 85 skipped notes were the learners' categorizing lessons), and no run read the inbox, so later runs never saw
+  them. Now what a run learns is kept as a lesson (`bta/knowledge/lessons.py`, table `lessons`) when it ends,
+  whatever its outcome: learners' findings from done, partial or stuck reports, the facts the coordinator keeps, and
+  what a planner step notes (a note about a site goes on its site map). Every coordinator turn sees the lessons that
+  match its task (up to 40, by words in common); a lesson that restates an earlier one replaces it. Records change
+  only by a write permission or a change set. On first start, the inbox's unfiled and skipped notes became lessons
+  and its table was dropped. `bta inbox` is now `bta lessons`; the Knowledge page lists lessons. BK-9.3 and BK-9.4
+  are removed; BK-9.1, CO-2.15 and CO-3.4 say the new behavior. CO-2.10 (site notes at a run's end) was marked built
+  but isn't: it's Proposed again.
