@@ -210,7 +210,7 @@ def test_CO_5_the_coordinator_keeps_each_turn_each_brief_and_each_report(fake):
 
 def test_CO_1_5_asking_pauses_the_run_and_the_answer_resumes_the_coordinator(fake):
     db.init()
-    fake.responses["Decision"] = [_decision(ask=["which one?"]),
+    fake.responses["Decision"] = [_decision(ask=[loop.Question(question="which one?", looked_at="the records")]),
                                   _decision(finish="cannot", answer="not enough")]
     run_id = loop.submit("a task", "alice")
     out = asyncio.run(loop.execute(run_id))
@@ -858,3 +858,98 @@ def test_CO_1_7_writes_with_no_gap_go_out(fake):
     co = loop.Coordinator(loop.submit("a task", "alice"))
     launch, reports = asyncio.run(co._check_writes(_decision(launch=[w]), 1))
     assert launch == [w] and reports[0]["gaps"] == [] and "held_back" not in reports[0]
+
+
+def _q(text="which label for x?", guess="label k"):
+    return loop.Question(question=text, looked_at="the records and the lessons", best_guess=guess)
+
+
+def test_CO_1_5_a_question_says_what_was_checked_and_the_best_guess_and_must_say_what_was_checked(fake):
+    db.init()
+    with pytest.raises(ValueError):
+        loop.Question(question="which?", looked_at="")
+    fake.responses["Decision"] = [_decision(ask=[_q(), _q("which date for y?", "")])]
+    run_id = loop.submit("a task", "alice")
+    out = asyncio.run(loop.execute(run_id))
+    q = db.one("SELECT * FROM questions WHERE run_id = ?", run_id)
+    assert len(q["items"]) == 2  # asked together, in one round
+    first = q["items"][0]["text"]
+    assert "which label for x?" in first and "best guess: label k" in first and "the records and the lessons" in first
+    assert out["questions"][0] == first
+
+
+def test_CO_1_5_an_answer_is_kept_as_a_lesson_at_once_and_a_later_run_sees_it_first(fake):
+    from bta.knowledge import lessons
+    db.init()
+    first = loop.submit("label the rows of payee alpha", "alice")
+    lessons.keep("default", first, "learner-1", "Rows of payee alpha are mostly labeled K-b (6 of 9 rows)", "f.csv")
+    fake.responses["Decision"] = [_decision(ask=[_q("which label for payee alpha?", "K-b")])]
+    asyncio.run(loop.execute(first))
+    loop.answer(first, ["K-a, always"])
+    kept = [r for r in lessons.active("default") if r["source"] == lessons.REQUESTER]
+    assert len(kept) == 1 and "payee alpha" in kept[0]["lesson"] and "K-a, always" in kept[0]["lesson"]
+    assert "best guess offered: K-b" in kept[0]["lesson"]
+    db.update("runs", {"id": first}, status="completed")
+    shown = loop.Coordinator(loop.submit("label the rows of payee alpha", "alice"))._knowledge_text()
+    assert shown.index("K-a, always") < shown.index("6 of 9 rows")  # the requester's word before a pattern
+    assert "the requester's own answer" in shown
+
+
+def test_CO_1_5_once_the_question_rounds_are_used_the_run_goes_on_without_asking(fake):
+    db.init()
+    rounds = catalog.load().budgets.question_rounds
+    fake.responses["Decision"] = [_decision(ask=[_q()]) for _ in range(rounds + 1)] + [
+        _decision(finish="cannot", answer="stopped")]
+    run_id = loop.submit("a task", "alice")
+    for _ in range(rounds):
+        assert asyncio.run(loop.execute(run_id))["status"] == "waiting_for_answers"
+        loop.answer(run_id, ["yes"])
+    rep = asyncio.run(loop.execute(run_id))
+    assert rep["engine"] == "coordinator"  # it finished: no third stop
+    assert db.one("SELECT COUNT(*) n FROM questions WHERE run_id = ?", run_id)["n"] == rounds
+    assert "question rounds are used" in store.turns(run_id)[-1]["shown_user"]
+
+
+def test_CO_1_5_best_guesses_are_shown_to_the_checker_and_always_to_the_requester_at_the_finish(fake):
+    db.init()
+    fake.responses["Decision"] = [
+        _decision(assumed=["item x labeled K-a: its payee's other rows are"]),
+        _decision(finish="done", answer="all labeled", assumed=["item x labeled K-a: its payee's other rows are"])]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert rep["assumed"] == ["item x labeled K-a: its payee's other rows are"]  # once, however often it's named
+    assert rep["answer"].startswith("all labeled") and "Best guesses to check" in rep["answer"]
+    checker_brief = next(s for s in store.subagents(run_id) if s["type"] == "checker")["brief_text"]
+    assert "item x labeled K-a" in checker_brief
+
+
+def test_CO_1_7_the_checker_sees_the_requesters_answers_and_which_writes_are_undoable(fake):
+    db.init()
+    undo = next(p for p in catalog.load().write_permissions if p.undoable)
+    w = Brief(ref="site-editor-1", type="site-editor", goal="label x", done_when="x shows", site_id=undo.target,
+              write_permission=undo.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+              precedent_from="the requester's answer")
+    fake.responses["Decision"] = [_decision(ask=[_q()])]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    loop.answer(run_id, ["K-z for every one"])
+    co = loop.Coordinator(run_id)
+    asyncio.run(co._check_writes(_decision(launch=[w]), 2))
+    brief = next(s for s in store.subagents(run_id) if s["type"] == "checker")["brief_text"]
+    assert "A: K-z for every one" in brief and f"'{undo.name}' (undoable)" in brief
+
+
+def test_CO_3_4_lessons_sharing_a_distinctive_word_with_what_the_run_found_are_shown_whatever_the_task_says(fake):
+    from bta.knowledge import lessons
+    db.init()
+    old = loop.submit("an earlier task", "alice")
+    lessons.keep("default", old, "learner-1", "Payments to zeta-corp get K-q (5 of 5 seen)", "f.csv")
+    for i in range(12):  # common words, in every lesson, don't count
+        lessons.keep("default", old, "learner-1", f"Rows of kind {i} carry label number {i}", "f.csv")
+    db.update("runs", {"id": old}, status="completed")
+    run_id = loop.submit("label this month's rows", "alice")
+    co = loop.Coordinator(run_id)
+    assert "zeta-corp" not in co._knowledge_text()
+    store.add_fact(run_id, "row 4 is a payment to zeta-corp of 12.00", by="site-reader-1", evidence="page /rows",
+                   status="reported")
+    assert "zeta-corp get K-q" in co._knowledge_text()

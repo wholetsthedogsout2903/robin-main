@@ -1236,3 +1236,15 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   for headings, Inter for text, the "Robin" name with its orange dot, pill buttons, rounded tables. All in the one
   stylesheet in `base.html`, on the plain elements pages already use; no page changed. The build rule "no design
   system; plain, functional styling" now says so.
+- Asking like a good employee (user, 2026-12-09: "constantly asking questions wouldn't be very good, especially if
+  the information can be taught"). The December categorizing run (c01ae2bcd107) stopped three times, one open
+  question each; its third asked for a category a December item and a lesson already showed. Its checker held writes
+  twice more for answers it couldn't see, and the run ran out of tokens. Now (CO-1.5): a question says what was
+  checked (required) and the best guess, all asked in one round; a run has `question_rounds` (2) and after them code
+  doesn't ask; on a write permission marked `undoable` (labels, email drafts) the coordinator goes ahead on a best
+  guess and names it under assumed, which code adds to the answer and shows the checker. Never a guess on a money
+  amount or a write that isn't undoable. Each answer is a lesson the moment it's given (source "the requester's
+  answer"), ranked before learned patterns, and used at once with no manager review (the proposed default the user
+  approved: here the requester and the manager are the same person). Lessons are also matched against what the run has found
+  (a word at most a tenth of lessons use, never a number alone), since that run's Gusto lessons never showed for
+  "Categorize transactions… December". The checker's brief now has the answers and the named guesses.

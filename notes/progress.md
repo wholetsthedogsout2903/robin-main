@@ -418,5 +418,10 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - **The independent check (CO-1.7)**: code holds a turn's writes and a finish for a checker that sees the request,
   today's date and the run's record, never the coordinator's reasoning. Why: the management-fee rerun wrote
   December's fees from lessons without looking whether they were booked.
+- **Asking like a good employee (CO-1.5)**: each question says what was checked and the best guess, all asked in one
+  round, at most two rounds a run; undoable writes (labels, drafts) go ahead on a named best guess the requester
+  sees at the finish; each answer is kept as a lesson at once and comes first; lessons also match what a run has
+  found, not only the task's words. The checker now sees the answers. Why: the December categorizing run
+  (c01ae2bcd107) asked three times and its checker held writes for answers it couldn't see, until the 3M token cap.
 - **UI and docs**: robin-site's look across the app, the evals dashboard and the architecture map (now seven
   pages); change sets fold away on the Knowledge page.

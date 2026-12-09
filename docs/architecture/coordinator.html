@@ -84,7 +84,7 @@
       <tr><td class="mono">service-writer</td><td>act</td><td>One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature</td><td>text-communicator, email-drafter, document-handler</td><td>"Text this contractor about this request" (permission: text contractors)</td></tr>
       <tr><td class="mono">records-keeper</td><td>act</td><td>One change to the business's records, or one note on a site map</td><td>records-keeper</td><td>"Add this utility account record" (permission: keep records); "Add this route to the bill summary page" (permission: keep site notes)</td></tr>
       <tr><td class="mono">calculator</td><td>compute</td><td>One stored formula or expression, run by code, no model</td><td>none</td><td>"Run this split formula on these inputs"</td></tr>
-      <tr><td class="mono">checker</td><td>research</td><td>Checks a turn's writes before they go out, and a run's result before it finishes, against the request and the run's own record: what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site</td><td>none</td><td>Built by code: "The requester asked: … Today is … The writes about to go out (or the proposed answer): … The run's record: …"</td></tr>
+      <tr><td class="mono">checker</td><td>research</td><td>Checks a turn's writes before they go out, and a run's result before it finishes, against the request and the run's own record: what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site</td><td>none</td><td>Built by code: "The requester asked: … They answered: … The guesses named for them: … Today is … The writes about to go out (or the proposed answer): … The run's record: …"</td></tr>
     </tbody>
   </table></div>
   <p>Where the specifics of one subagent come from:</p>
@@ -156,7 +156,7 @@ flowchart TB
   C -->|"brief + the file's name"| S4
   S4 -->|"report: new files and their shape"| C
   K["checker (research)<br/>launched by code before writes and at the finish:<br/>do they do what was asked?"]
-  C -->|"writes about to go out, or a proposed finish;<br/>code builds the brief: request, today's date,<br/>the writes or the answer, the run's record"| K
+  C -->|"writes about to go out, or a proposed finish;<br/>code builds the brief: request, answers,<br/>named guesses, today's date,<br/>the writes or the answer, the run's record"| K
   K -->|"report: gaps, or none"| C
   S1 <-->|"reads, adds findings"| SK
   S2 <-->|"reads, adds findings"| SK

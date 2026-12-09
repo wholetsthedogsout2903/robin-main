@@ -91,7 +91,7 @@
 </section>
 <section id="updates">
   <h2>How knowledge changes</h2>
-  <p>A run's working session knowledge stays with the run. What it learned is kept as <b>lessons</b> when the run ends, whatever the outcome: a learner's findings and the facts the coordinator keeps, each with its evidence. Every later run sees the lessons that match its task; a newer lesson that restates one replaces it. Nothing maps a lesson onto a record's fields, so nothing learned is dropped. A change to the business's records is a write like any other, made during the run by a records-keeper: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. A site map never changes during a run: subagents only read it, code keeps each subagent's route in the run's log, and when the run ends code adds its routes that worked and its dead ends to the map. Config changes by commit.</p>
+  <p>A run's working session knowledge stays with the run. What it learned is kept as <b>lessons</b> when the run ends, whatever the outcome: a learner's findings and the facts the coordinator keeps, each with its evidence. Every later run sees the lessons that match its task, and the ones that share a name or code with what it has found so far; a newer lesson that restates one replaces it. The requester's answers to a run's questions are kept as lessons the moment they're given and come first, so nothing is asked twice. Nothing maps a lesson onto a record's fields, so nothing learned is dropped. A change to the business's records is a write like any other, made during the run by a records-keeper: applied at once when a write permission allows it, kept as a change set for history, and undoable by the manager. A change no permission allows isn't queued; it's reported. The requester's own knowledge is edited by people. A site map never changes during a run: subagents only read it, code keeps each subagent's route in the run's log, and when the run ends code adds its routes that worked and its dead ends to the map. Config changes by commit.</p>
   <h3>What a run keeps</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
@@ -108,6 +108,7 @@ flowchart LR
   REP["Reported, not applied"]
   SM[("Site map")]
   SK -->|"facts worth keeping,<br/>learners' lessons"| CO --> LS
+  ANS -->|"each answer, when given"| LS
   ROUTES -->|"when the run ends: routes<br/>that worked, dead ends"| SM
   RK --> WP
   IMP --> WP
@@ -119,7 +120,7 @@ flowchart LR
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   BR[("Business records")]
-  LS[("Lessons matching the task")]
+  LS[("Lessons matching the task<br/>or what the run found;<br/>the requester's answers first")]
   KP["Knowledge page (people)"] --> UK[("Requester's knowledge")]
   SM[("Site maps")]
   GIT["Commit"] --> YAML[("config/*.yaml")]
@@ -144,7 +145,7 @@ flowchart LR
       <tr><td class="mono">business_records</td><td>Typed records, every version, with the change set that made it</td><td>Change set apply / undo</td><td>Brief, coordinator, onboarding checklist</td></tr>
       <tr><td class="mono">change_sets</td><td>Applied record changes as items, the write permission and run behind them, for history and undo</td><td>records-keeper subagents, imports</td><td>Manager (history, undo)</td></tr>
       <tr><td class="mono">knowledge_proposals</td><td>A value a run observed that differs from a record</td><td>Coordinator, from confirmed facts</td><td>Change set drafting</td></tr>
-      <tr><td class="mono">lessons</td><td>What runs learned about how the business works: the lesson, its evidence, the run; the lesson that replaced it, if one did</td><td>Every run, when it ends, whatever its outcome</td><td>The coordinator of every later run (the ones matching its task), Business knowledge page</td></tr>
+      <tr><td class="mono">lessons</td><td>What runs learned about how the business works: the lesson, its evidence, the run; the lesson that replaced it, if one did</td><td>Every run, when it ends, whatever its outcome; each of the requester's answers, when given</td><td>The coordinator of every later run (the ones matching its task), Business knowledge page</td></tr>
       <tr><td class="mono">session_knowledge</td><td>A run's working knowledge: fact, who added it, evidence, status (reported, confirmed, superseded)</td><td>Subagents (reported), coordinator (confirmed, superseded)</td><td>The run's coordinator and subagents</td></tr>
       <tr><td class="mono">session_knowledge_changes</td><td>Every change to it: what, by whom, from which report, why</td><td>Code</td><td>Run page</td></tr>
       <tr><td class="mono">site_map</td><td>Per site: pages, menus, how reached, what was read there, first and last run</td><td>Code, during runs and when a run ends (its routes that worked, dead ends)</td><td>The coordinator; a browser subagent gets its one site's map in its brief, read only</td></tr>

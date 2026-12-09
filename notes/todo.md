@@ -13,7 +13,8 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 **Yours (product owner)**
 - [ ] Give verdicts in robin-evals (`uv run robin-evals serve`, http://127.0.0.1:8010): the first yes per case sets
       the result later runs are compared with, and their budget. New since 2026-12-09: the learning pass with four
-      learner models (`ae542506`, `d5db000a`, `12a41786`, `dc0ee84d`) and the management fee (`82faea95`).
+      learner models (`ae542506`, `d5db000a`, `12a41786`, `dc0ee84d`), the management fee (`82faea95`,
+      `a5d66c20`) and December's categorizing (`95cec9bd`, robin run c01ae2bcd107, ended at the token cap).
 - [ ] Push main to origin, and delete the merged `co-coordinator-subagents` branch.
 - [ ] Decide on the 105 label rules from Stessa's history, change set `2c32cb2faac3`. The learner now finds its own
       lessons, so rejecting it is reasonable.
@@ -39,9 +40,18 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       (`notes/demo.md`).
 
 **Coordinator and subagents (doc 12)**
-- [ ] Rerun the management fee with the checker (CO-1.7, built 2026-12-09), writes held: does the check before
-      writing send the coordinator to look whether December's fees are booked, and does the finish's check catch
-      "Added" when writes were held? Then the rest of the suite, since every run now has the checker.
+- [ ] Rerun "Categorize transactions in Stessa for December" (`stessa-categorize-december`) with the new asking
+      (CO-1.5): it should ask at most once, with proposals, and the checker should accept your answers. Then the
+      rest of the suite, since every run now has the checker.
+- [ ] A turn that asks launches nothing: the coordinator relaunched dropped writes twice in c01ae2bcd107. Proposed:
+      launch the turn's subagents, then wait for the answers. Not decided.
+- [ ] Before writing, the checker holds every write of the turn for a gap in one, and counts items not yet done as
+      a gap ("left out"), which is the finish's to judge (held writes twice in c01ae2bcd107). Proposed: each gap
+      names its writes, and only those are held. Not decided.
+- [ ] A coordinator run waits as `waiting_for_answers`; the run page's answer form, `bta answer` and email replies
+      look for `waiting_for_answer`, so only `bta co answer` works. Proposed: one status. Not decided.
+- [ ] A file-processor at its step limit ends with nothing (both runs on 2026-12-09); its last step should report
+      what it saw. Proposed, not decided.
 - [ ] Merge lessons that say the same thing, by topic, so they stop growing with every run (162 active; 35 mention
       the management fee, about 15 saying the same). Proposed: each lesson has a topic, one current lesson per topic,
       a model call merges a new finding into it (better-tested evidence wins), code keeps history, no secrets, caps

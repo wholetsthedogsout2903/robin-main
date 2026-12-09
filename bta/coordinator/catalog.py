@@ -23,6 +23,7 @@ class Budgets(BaseModel):
     subagent_max_seconds: int = 900  # a backstop: stopped by time, a subagent leaves only its last note
     stuck_after: int = 10   # page changes, all back to pages it had been on, before a browser subagent must finish
     max_tokens: int = 0     # per run; 0: the agent's role limit
+    question_rounds: int = 2   # times a run may stop to ask the requester; after that it goes on with best guesses
 
 
 class CodingAgent(BaseModel):
@@ -39,6 +40,9 @@ class WritePermission(BaseModel):
     actions: list[str]          # the action types it allows on that target
     applies_to: str
     per_run: int
+    # A write that's easily changed back (a label, a draft): a best guess may go out on it, named for the requester
+    # to correct, instead of stopping the run to ask
+    undoable: bool = False
 
 
 class SubagentType(BaseModel):

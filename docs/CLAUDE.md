@@ -97,6 +97,9 @@ The build chat only drives the real agent. The agent must build its knowledge an
 - Site profile notes hold only what a run saw (cite the run id), plus config the guardrails need (domains, sign-in
   config, action markers). Never "told by the user".
 - Never import customer facts from a file written in chat. If a run asks, the user answers through its questions.
+- No lesson comes directly from the build chat (user, 2026-12-09): never write, seed or backfill lessons (or any
+  other knowledge the agents read) by script or SQL, not even from answers a requester really gave in a run before
+  the code that keeps them existed. When a new knowledge path is built, the next real run fills it.
 - Run tasks in the words a customer would use, never a hand-tuned prompt that spells out the steps. When a run misses
   something, fix the platform so the agent works it out, and add an eval (EV-7b).
 - Prefer the product's own path for user actions (import tasks, run pages) over builder-only shortcuts.

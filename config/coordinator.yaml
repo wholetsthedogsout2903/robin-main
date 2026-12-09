@@ -42,6 +42,9 @@ coordinator:
     # after 5 more such changes every action but finishing is refused, so it finishes with its report.
     stuck_after: 10
     max_tokens: 3000000      # per run, in place of the agent's role limit (1M stopped a run mid-read)
+    # Times a run may stop to ask the requester. After that the coordinator goes on with its best guesses on undoable
+    # writes, or leaves the part for later (2026-12-09: one run stopped three times, one question each).
+    question_rounds: 2
 
   # The coding agent a subagent working on files runs (a learner on an export): opencode, an open-source coding
   # agent, pinned and installed in the data folder, with a Python of its own for the code it writes:
@@ -68,6 +71,7 @@ coordinator:
       actions: [edit]
       applies_to: A transaction's category and labels
       per_run: 200
+      undoable: true   # a label can be changed back: a best guess may go out, named for the requester
     - name: add transactions
       target: stessa
       actions: [submit]
@@ -88,6 +92,7 @@ coordinator:
       actions: [create_draft]
       applies_to: Email drafts only, never sent
       per_run: 10
+      undoable: true
     - name: fill forms
       target: pdf
       actions: [edit]

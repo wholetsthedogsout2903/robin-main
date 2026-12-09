@@ -41,13 +41,14 @@ flowchart TB
   LAUNCH["Launch subagents<br/>(next diagram)"]:::code
   WAIT["Wait for reports<br/>several may run at once"]:::code
   STOPSUB["Stop subagents no longer needed;<br/>close held sessions no work needs"]:::code
-  ASK["Ask the requester<br/>only what no source holds or could show"]:::stop
+  ASK["Ask the requester, once<br/>each question: what it checked, its best guess;<br/>a few rounds a run; each answer kept as a lesson"]:::stop
   FIN["Finish (the diagram after next)"]:::code
   HALT["Stop: the objective can't be met,<br/>or the requester stops the run"]:::stop
   REQ --> START --> TURN --> NEXT
   NEXT -->|"its own knowledge settles it"| PLAN
   NEXT -->|"a subagent could find out or act"| LAUNCH --> WAIT --> PLAN
-  NEXT -->|"only the requester knows"| ASK -->|answers| PLAN
+  NEXT -->|"only the requester knows,<br/>and a wrong guess would cost"| ASK -->|answers| PLAN
+  NEXT -->|"an undoable write, a good guess:<br/>goes ahead, named for the requester"| LAUNCH
   NEXT -->|"objective met, or the rest<br/>can't be done now"| FIN
   NEXT -->|"can't be done"| HALT
   PLAN --> STOPSUB --> TURN
@@ -92,7 +93,7 @@ flowchart TB
 
   PROPW["A turn launches writes<br/>(after the brief checks)"]
   PROP["The coordinator decides to finish<br/>done or partly, with its answer"]
-  HOLD["Code holds them and launches a checker<br/>its brief built by code: the request, today's date, the knowledge,<br/>the writes or the answer, and the run's record;<br/>never the coordinator's reasoning or its test for done"]:::code
+  HOLD["Code holds them and launches a checker<br/>its brief built by code: the request and the requester's answers,<br/>the guesses it named, today's date, the knowledge,<br/>the writes or the answer, and the run's record;<br/>never the coordinator's reasoning or its test for done"]:::code
   CHK["Checker · checker.md<br/>gaps, each with why: not what was asked (items, period,<br/>already done), no evidence in this run, a choice made without evidence"]:::model
   WGAPS(["Gaps in the writes?"]):::code
   WGO["The writes go out"]:::code
