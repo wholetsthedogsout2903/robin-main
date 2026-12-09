@@ -49,13 +49,13 @@ flowchart LR
   C["Coordinator<br/>keeps the objective,<br/>decides, does no work"]
   S["Subagents, small and many<br/>research · act · compute"]
   SK[("Working session knowledge<br/>shared within the run")]
-  K["Independent checker<br/>launched by code at every finish"]
+  K["Independent checker<br/>launched by code before writes<br/>and at every finish"]
   P -->|task| C
   C -->|"brief: goal, done-when,<br/>given facts, budget"| S
   S -->|"report: findings with evidence,<br/>what's missing and why"| C
   S <-->|"read, add findings"| SK
   C <-->|"confirm, supersede"| SK
-  C -->|"proposed finish, held by code"| K
+  C -->|"writes about to go out, and a<br/>proposed finish, held by code"| K
   K -->|"gaps, or none"| C
   C -->|"answer once checked,<br/>or a question"| P
 </pre></div>

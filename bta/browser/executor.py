@@ -498,7 +498,8 @@ def _listen_to_library() -> None:
 
 
 async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[BaseModel] | None,
-                    max_seconds: int | None = None, max_steps: int | None = None, thinking: str | None = None):
+                    max_seconds: int | None = None, max_steps: int | None = None, thinking: str | None = None,
+                    slot: str = "executor"):
     """Run one short Browser Use agent for one subtask (or one batch row). Returns (rows, final text).
     max_seconds and max_steps, when given, replace the platform's budgets for one subtask; thinking replaces the
     executor model's thinking level."""
@@ -538,7 +539,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
         except Exception as e:  # keeping the log must never stop the run
             ctx.emit(guard.idx, "error_trace", f"Couldn't keep a step's log: {e}")
 
-    executor_llm = llm.chat("executor", ctx.meter, thinking)
+    executor_llm = llm.chat(slot, ctx.meter, thinking)
     notes = tempfile.TemporaryDirectory(prefix="bta-notes-") if guard.read_only else None
     max_steps = max_steps or (b["read_only_max_steps"] if guard.read_only else b["subtask_max_steps"])
     agent = Agent(

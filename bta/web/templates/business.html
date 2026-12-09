@@ -11,7 +11,9 @@ change sets; the knowledge agent drafts them and runs propose corrections. Accou
 <input name="what" required size="40" placeholder="What to add, e.g. Add my vendors"> <button type="submit">Add</button></form>
 <p class="muted">A CSV or PDF. The knowledge agent reads it and drafts the changes; you review them below.</p>{% endif %}
 
-<h2>Change sets</h2>
+{% set waiting = change_sets|selectattr('status', 'equalto', 'waiting_for_review')|list %}
+<details class="section"{% if waiting %} open{% endif %}><summary><h2>Change sets</h2>
+<span class="muted">{{ change_sets|length }}{% if waiting %}, {{ waiting|length }} waiting for review{% endif %}</span></summary>
 <table><tr><th>Change set</th><th>Status</th><th>Requested by</th><th>Changes</th><th></th></tr>
 {% for cs in change_sets %}<tr><td><a href="/knowledge/changes/{{ cs.id }}">{{ cs.id }}</a><br><span class="muted">{{ cs.created_at|dt }}{% if cs.run_id %} · <a href="/runs/{{ cs.run_id }}">run</a>{% endif %}</span></td>
 <td>{{ cs.status|replace('_', ' ') }}</td><td>{{ cs.requested_by }}<br><span class="muted">{{ (cs.origin or {}).get('source', '') }}</span></td>
@@ -23,7 +25,7 @@ change sets; the knowledge agent drafts them and runs propose corrections. Accou
 <form method="post" action="/knowledge/changes/{{ cs.id }}/apply" style="display:inline"><button>Apply all</button></form>
 <form method="post" action="/knowledge/changes/{{ cs.id }}/reject" style="display:inline"><button>Reject</button></form>
 {% elif can_decide and cs.status == 'applied' %}<form method="post" action="/knowledge/changes/{{ cs.id }}/undo"><button>Undo</button></form>{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</table>
+{% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</table></details>
 
 <h2>Lessons from runs</h2>
 <p class="muted">What runs learned about how the business works, kept whatever each run's outcome. Every later run

@@ -16,7 +16,7 @@ from bta.accounts import credentials
 from bta.browser import login, site_map
 from bta.browser.runtime import Runtime
 from bta.config import agent_and_role, industry_pack, service_profiles, site_profiles
-from bta.coordinator import catalog, coder, store, workers
+from bta.coordinator import catalog, checker, coder, store, workers
 from bta.coordinator.brief import Brief, check, repeats
 from bta.engine import llm
 from bta.engine.run_context import RunContext, StopRun
@@ -307,12 +307,42 @@ class Coordinator:
                 out.append(s["ref"])
         return out
 
+    async def _check_writes(self, d: Decision, turn: int) -> tuple[list[Brief], list[dict]]:
+        """A turn's writes go out only when an independent check finds no gap in them. Otherwise they're held back,
+        the rest of the turn's subagents still go, and the gaps come back as a report."""
+        writes = [b for b in d.launch if b.type in self.cat.types and self.cat.types[b.type].kind == "act"]
+        if not writes:
+            return d.launch, []
+        rep = await checker.check(self, turn, "before_writing", writes=writes)
+        if not rep["gaps"]:
+            return d.launch, [rep]
+        held = {id(b) for b in writes}
+        return [b for b in d.launch if id(b) not in held], [rep]
+
+    async def _check_finish(self, d: Decision, turn: int) -> tuple[Decision, dict | None]:
+        """A finish that claims work done is checked first. With gaps, the first time, the coordinator gets them and
+        goes on (the gaps report is returned). The next finish is final: met only if its check finds no gap;
+        otherwise it's partly met, with the gaps left for later."""
+        if d.finish not in ("done", "partial"):
+            return d, None
+        before = self.ctx.flags.get("finish_checks", 0)
+        rep = await checker.check(self, turn, "finish", finish=d.finish, answer=d.answer,
+                                  left_for_later=d.left_for_later)
+        self.ctx.flags["finish_checks"] = before + 1
+        self.ctx.save_flags()
+        if not rep["gaps"]:
+            return d, None
+        if before == 0 and turn < self.cat.budgets.max_turns:
+            return d, rep
+        left = d.left_for_later + [f"found by {rep['ref']}: {x}" for x in checker.gap_lines(rep)]
+        return d.model_copy(update={"finish": "partial", "left_for_later": left}), None
+
     async def _launch(self, d: Decision, turn: int) -> list[dict]:
-        reports = []
+        launch, reports = await self._check_writes(d, turn)
         logins = self._logins()
         refs = {s["ref"] for s in store.subagents(self.run_id)}
         pending: dict[str, int] = {}
-        for b in d.launch:
+        for b in launch:
             self.ctx.check_controls()
             called, b = b.ref, self._named(b, refs)
             if b.site_id and b.login:
@@ -400,7 +430,13 @@ class Coordinator:
                 problems = self._apply_knowledge(decision)
                 store.save_plan(self.run_id, turn, [p.model_dump() for p in decision.plan], decision.decision)
                 if decision.finish != "continue":
-                    return self._finish(decision, None)
+                    final, gaps = await self._check_finish(decision, turn)
+                    if gaps is None:
+                        return self._finish(final, None)
+                    reports = [gaps]
+                    self.ctx.flags["pending_reports"] = reports
+                    self.ctx.save_flags()
+                    continue
                 if decision.ask:
                     return self._ask(decision.ask, turn)
                 problems += await self._open_sessions(decision, turn)

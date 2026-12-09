@@ -208,7 +208,8 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
             try:
                 rows, final = await browser.run_agent(ctx, guard, task, BrowserOutput,
                                                      max_seconds=cat.budgets.subagent_max_seconds,
-                                                     max_steps=cat.budgets.browser_max_steps, thinking=cat.thinking)
+                                                     max_steps=cat.budgets.browser_max_steps, thinking=cat.thinking,
+                                                     slot="learner" if b.type == "learner" else "executor")
                 status = "done"
                 break
             except StopRun as e:

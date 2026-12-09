@@ -68,16 +68,21 @@ flowchart TB
   CHECK["Code checks each brief: its type, the read scope,<br/>the write permission, the past item, and that what<br/>changes from item to item comes from this item"]:::code
   GO["Launched, each with its brief"]:::code
   BACK["Refused: the reason goes back<br/>to the coordinator next turn"]:::stop
+  HOLDW["Code holds the turn's writes for the checker<br/>(next diagram); its other subagents go"]:::code
+  HELD["Held back: the gaps go to the<br/>coordinator next turn"]:::stop
   WANT --> SAME
   SAME -->|yes| SESS --> WRITE
   SAME -->|no| WRITE
   WRITE -->|yes| PAST --> CHECK
   WRITE -->|no| CHECK
-  CHECK -->|ok| GO
+  CHECK -->|"ok: a read"| GO
+  CHECK -->|"ok: a write"| HOLDW
+  HOLDW -->|"no gaps"| GO
+  HOLDW -->|gaps| HELD
   CHECK -->|no| BACK
 </pre></div>
-  <h3>Finishing: the independent check</h3>
-  <p>Robin doesn't mark its own work. A finish is held by code until a checker, launched by code with a brief code builds, has compared the result with the request.</p>
+  <h3>The independent check: before writes, and before a finish</h3>
+  <p>Robin doesn't mark its own work. A turn's writes, and a finish "done" or "partly", are held by code until a checker, launched by code with a brief code builds, has compared them with the request and the run's record. It opens no site: what the record doesn't back is a gap the coordinator closes.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   classDef model stroke-width:3px
@@ -85,15 +90,24 @@ flowchart TB
   classDef stop stroke:#b3261e,stroke-width:2px,color:#b3261e
   classDef store stroke-dasharray:1 3
 
-  PROP["The coordinator decides to finish,<br/>with its answer"]
-  HOLD["Code holds the finish and launches a checker<br/>its brief built by code: the request, today's date, the industry's terms,<br/>the answer and the evidence; never the coordinator's reasoning"]:::code
-  CHK["Checker · checker.md<br/>gaps, each with why: not what was asked,<br/>a claim with no evidence, a choice made without evidence"]:::model
-  GAPS(["Gaps?"]):::code
+  PROPW["A turn launches writes<br/>(after the brief checks)"]
+  PROP["The coordinator decides to finish<br/>done or partly, with its answer"]
+  HOLD["Code holds them and launches a checker<br/>its brief built by code: the request, today's date, the knowledge,<br/>the writes or the answer, and the run's record;<br/>never the coordinator's reasoning or its test for done"]:::code
+  CHK["Checker · checker.md<br/>gaps, each with why: not what was asked (items, period,<br/>already done), no evidence in this run, a choice made without evidence"]:::model
+  WGAPS(["Gaps in the writes?"]):::code
+  WGO["The writes go out"]:::code
+  WHELD["The writes are held back;<br/>the turn's other subagents still go"]:::stop
+  GAPS(["Gaps in the finish?"]):::code
   FIRST(["The first finish?"]):::code
   BACK["Next turn: the checker's report, like any report<br/>a reader, a write, or a question closes what it can"]
   MET["Finish: met<br/>the answer with sources; what it learned kept as lessons"]:::model
   PART["Finish: partly met<br/>the gaps left for later, and why"]:::model
-  PROP --> HOLD --> CHK --> GAPS
+  PROPW --> HOLD
+  PROP --> HOLD --> CHK
+  CHK -->|"before writing"| WGAPS
+  CHK -->|"at the finish"| GAPS
+  WGAPS -->|no| WGO
+  WGAPS -->|yes| WHELD --> BACK
   GAPS -->|no| MET
   GAPS -->|yes| FIRST
   FIRST -->|yes| BACK
@@ -216,7 +230,7 @@ flowchart LR
       <tr><td class="mono">service-writer</td><td>A service: texts, email drafts, forms, sheets, signatures</td><td>yes</td><td>a connected account</td><td>one write, under its permission</td><td>Code reads back the service's answer</td></tr>
       <tr><td class="mono">records-keeper</td><td>The business's records</td><td>yes</td><td>none</td><td>one change, under its permission</td><td>Code: the new record version; the manager can undo</td></tr>
       <tr><td class="mono">calculator</td><td>Code</td><td>no</td><td>none</td><td>never</td><td>Code: the inputs, a worked example</td></tr>
-      <tr><td class="mono">checker</td><td>The run's own record: request, answer, evidence</td><td>yes</td><td>none</td><td>never</td><td>Code: a second finish is final, met only with no gaps</td></tr>
+      <tr><td class="mono">checker</td><td>The run's own record: request, the writes or the answer, evidence</td><td>yes</td><td>none</td><td>never</td><td>Code: writes with gaps held back; a second finish is final, met only with no gaps</td></tr>
     </tbody>
   </table></div>
   <h3>Every model call in a run</h3>
@@ -230,11 +244,11 @@ flowchart LR
       <tr><td>A calculator</td><td class="mono">none</td><td class="mono">none</td><td>Code evaluates the formula</td></tr>
       <tr><td>Signing in (when Browser Use does it)</td><td class="mono">agent_login.md</td><td class="mono">executor</td><td>The clicks to sign in; secrets are placeholders</td></tr>
       <tr><td>After a write</td><td class="mono">verifier.md</td><td class="mono">verifier</td><td>Whether the page shows it was done</td></tr>
-      <tr><td>Before a finish stands</td><td class="mono">checker.md</td><td class="mono">planner</td><td>Whether the result does what the requester asked: what's not what was asked, unbacked, or picked without evidence</td></tr>
+      <tr><td>Before a turn's writes go out, and before a finish stands</td><td class="mono">checker.md</td><td class="mono">checker</td><td>Whether the writes or the result do what the requester asked: what's not what was asked, unbacked, or picked without evidence</td></tr>
       <tr><td>Finishing</td><td class="mono">answer.md · remember_answers.md</td><td class="mono">planner · form_mapper</td><td>The answer from the session knowledge; long-term facts in the requester's answers</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Code, never a model: launching and stopping subagents, holding a finish for the checker, the scope and write-permission checks on each brief, the check that a write follows the closest past item, sign-in, calculations, tool operations, the logs. Prompt names for the coordinator and subagents are placeholders until built.</p>
+  <p class="note">Code, never a model: launching and stopping subagents, holding a turn's writes and a finish for the checker, the scope and write-permission checks on each brief, the check that a write follows the closest past item, sign-in, calculations, tool operations, the logs.</p>
 </section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>

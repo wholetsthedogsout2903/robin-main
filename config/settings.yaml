@@ -14,8 +14,11 @@ models:
   verifier: gemini-3.5-flash
   formula_builder: gemini-3.5-flash   # UK-1.2: plain language -> structured formula
   classifier: gemini-3.5-flash        # CL-1.1: labels the rows rules and history couldn't
+  checker: gemini-3.1-pro-preview    # 2026-12-09: the independent check before writes and the finish; the coordinator's model, its own brief
+  learner: gemini-4-neon              # 2026-12-09: learner trial (3.5/3.8 Flash, 4 Hydrogen, 4 Neon): Neon tested every lesson on held-out rows, fewest tokens; no eval baseline yet (EV-4)
   thinking:                           # NF-5: per slot; a slot not listed uses the model's own default thinking
     planner: high                     # 2026-12-01: Browser Use sets Gemini 3 Pro to low unless a level is given
+    checker: high
     executor: low                     # browser steps, most of a run's calls. On T1-a, T2-a, T3-a (3 runs each,
                                       # 9/9 passed): ~19% fewer tokens than all-default. Low or medium on every slot
                                       # failed the calculated write (T3-a: 0/4 low, 2/3 medium) (2026-11-20)

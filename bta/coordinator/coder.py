@@ -43,11 +43,12 @@ def _path(p: str) -> Path:
     return path if path.is_absolute() else config.ROOT / path
 
 
-def _model() -> tuple[str, dict, dict]:
-    """The coding agent's model (the subagents' model in settings), its provider settings, and the environment its
-    provider reads. Only what the model's provider needs is passed on; no other secret is ever in its environment."""
+def _model(slot: str = "executor") -> tuple[str, dict, dict]:
+    """The coding agent's model (the subagent's slot in settings: the learner's for a learner, else the executor's),
+    its provider settings, and the environment its provider reads. Only what the model's provider needs is passed on;
+    no other secret is ever in its environment."""
     m = config.settings().models
-    model = m.executor
+    model = getattr(m, slot) or m.executor
     if m.provider == "vertex-gemini":
         env = {"GOOGLE_CLOUD_PROJECT": m.project, "GOOGLE_VERTEX_LOCATION": m.location}
         adc = Path(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
@@ -97,7 +98,8 @@ def sandbox(ws: Path, own: Path, python: Path) -> Path:
     return shell
 
 
-def prepare(ws: Path, customer_id: str, names: list[str], cat: Catalog) -> tuple[list[str], dict]:
+def prepare(ws: Path, customer_id: str, names: list[str], cat: Catalog,
+            slot: str = "executor") -> tuple[list[str], dict]:
     """The workspace: read-only copies of the brief's files; beside it, the coding agent's own folder with its
     settings, its sandboxed shell and a private home, so it reads no one's own settings. Returns the copies' names
     and the environment it runs with."""
@@ -120,7 +122,7 @@ def prepare(ws: Path, customer_id: str, names: list[str], cat: Catalog) -> tuple
         files.copy_out(f, str(dest))
         dest.chmod(0o444)
         copies.append(dest.name)
-    model, providers, provider_env = _model()
+    model, providers, provider_env = _model(slot)
     (own / "config" / "opencode" / "opencode.json").write_text(json.dumps({
         "$schema": "https://opencode.ai/config.json", "model": model, "providers": providers, "shell": str(shell),
         "autoupdate": False, "share": "disabled", "permissions": PERMISSIONS}, indent=2))
@@ -185,7 +187,8 @@ async def code_task(co, sub: dict, b: Brief, cat: Catalog, report) -> dict:
     ws = workspace(ctx.run_id, b.ref)
     tokens0 = ctx.meter.used
     try:
-        copies, env = prepare(ws, ctx.agent.customer_id, b.files, cat)
+        copies, env = prepare(ws, ctx.agent.customer_id, b.files, cat,
+                              slot="learner" if b.type == "learner" else "executor")
     except (CoderMissing, files.FileError) as e:
         return report(b, "blocked", [], final=str(e))
     from bta.coordinator.workers import _given  # the facts and, for a learning type, the industry's terms

@@ -406,3 +406,17 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
 - **Docs:** doc 12 rows marked built; `notes/todo.md` pruned of planner-only items; `notes/demo.md` and
   `notes/eval-plan.md` removed (in git history). Details and reasons: DECISIONS.md, from "Coordinator and
   subagents".
+
+## 2026-12-09: Robin's own agent, lessons, the independent check
+
+- **Robin** is the coordinator's own agent (`config/coordinator.yaml`); the old "Ops Agent" is the planner flow's.
+- **Lessons** replace the knowledge inbox: kept at a run's end whatever its outcome, the matching ones shown to the
+  coordinator every turn, listed on the Knowledge page and on each run page (`bta lessons`).
+- **Learning pass with four learner models** (3.5 and 3.8 Flash, Gemini 4 Hydrogen and Neon): each learned which
+  property an expense belongs to; Neon tested every lesson on rows it wasn't learned from, at the fewest tokens.
+  The learner now has its own model setting, on Neon.
+- **The independent check (CO-1.7)**: code holds a turn's writes and a finish for a checker that sees the request,
+  today's date and the run's record, never the coordinator's reasoning. Why: the management-fee rerun wrote
+  December's fees from lessons without looking whether they were booked.
+- **UI and docs**: robin-site's look across the app, the evals dashboard and the architecture map (now seven
+  pages); change sets fold away on the Knowledge page.

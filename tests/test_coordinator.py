@@ -466,7 +466,7 @@ def test_CO_a_subagent_that_ends_short_reports_what_it_found_whats_missing_and_t
                                             left_for_later=["the period: not shown"])]
     run_id = loop.submit("a task", "alice")
     rep = asyncio.run(loop.execute(run_id))
-    a, b = (s["report"] for s in store.subagents(run_id))
+    a, b = (s["report"] for s in store.subagents(run_id) if s["type"] != "checker")
     assert a["status"] == "stuck" and a["findings"][0]["fact"] == "Total due: v1" and a["final"] == ""
     assert a["missing"] == [{"what": "the period", "why": "not shown; the record charges a fee"}]
     assert a["dead_end"] == {"where": ["s.example.test/record", "s.example.test/bill"], "same_as": []}
@@ -508,7 +508,7 @@ def test_CO_a_file_a_site_subagent_downloads_is_kept_and_reported(fake, monkeypa
     fake.responses["Decision"] = [_decision(launch=[reader]), _decision(finish="done", answer="a")]
     run_id = loop.submit("a task", "alice")
     asyncio.run(loop.execute(run_id))
-    [sub] = store.subagents(run_id)
+    [sub] = [s for s in store.subagents(run_id) if s["type"] != "checker"]
     [kept] = sub["report"]["files"]
     assert kept["rows"] == 3
     [f] = db.query("SELECT * FROM files WHERE run_id = ?", run_id)  # only the CSV: other kinds are left out
@@ -701,6 +701,16 @@ def test_CO_2_16_a_brief_on_files_names_files_in_the_store_and_only_a_reader_wor
     assert catalog.load().works_on("learner", "", ["rows.csv"]) == "files"
 
 
+def test_CO_2_16_a_learner_uses_its_own_model_when_set_and_the_executors_otherwise(monkeypatch):
+    from bta.coordinator import coder
+    m = config.settings().models
+    monkeypatch.setattr(m, "executor", "model-e")
+    monkeypatch.setattr(m, "learner", "")
+    assert coder._model("learner")[0].endswith("/model-e")
+    monkeypatch.setattr(m, "learner", "model-l")
+    assert coder._model("learner")[0].endswith("/model-l") and coder._model()[0].endswith("/model-e")
+
+
 def test_CO_2_16_without_the_coding_agent_set_up_a_learner_on_files_ends_blocked(fake):
     path = config.CONFIG_DIR / "coordinator.yaml"
     raw = yaml.safe_load(path.read_text())
@@ -775,3 +785,76 @@ def test_CO_3_4_lessons_from_earlier_runs_are_shown_to_later_runs_matching_the_t
     later = loop.submit("label the rows from payee alpha", "alice")
     shown = loop.Coordinator(later)._knowledge_text()
     assert "12 of 12 rows" in shown and "9 of 9 rows" not in shown
+
+
+def _gap(what="items left out"):
+    from bta.coordinator.checker import CheckVerdict, Gap
+    return CheckVerdict(checked="checked", gaps=[Gap(what=what, kind="not_asked", why="the records list more")])
+
+
+def test_CO_1_7_a_finish_with_gaps_goes_back_to_the_coordinator_and_its_second_finish_is_final(fake):
+    from bta.coordinator.checker import CheckVerdict
+    db.init()
+    fake.responses["Decision"] = [_decision(finish="done", answer="first answer"),
+                                  _decision(finish="done", answer="second answer")]
+    fake.responses["CheckVerdict"] = [_gap(), CheckVerdict(checked="checked")]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert rep["objective_met"] and rep["answer"] == "second answer"
+    assert "items left out" in store.turns(run_id)[1]["shown_user"]  # the gaps came back as a report
+    assert [s["ref"] for s in store.subagents(run_id)] == ["checker-1", "checker-2"]
+    assert store.subagents(run_id)[0]["ended_by"] == "code"
+
+
+def test_CO_1_7_a_second_finish_with_gaps_is_partly_met_with_the_gaps_left_for_later(fake):
+    db.init()
+    fake.responses["Decision"] = [_decision(finish="done", answer="a"), _decision(finish="done", answer="b")]
+    fake.responses["CheckVerdict"] = [_gap("still left out")]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert not rep["objective_met"] and rep["partly_met"]
+    assert any("still left out" in x and "checker-2" in x for x in rep["left_for_later"])
+
+
+def test_CO_1_7_cannot_isnt_checked(fake):
+    db.init()
+    fake.responses["Decision"] = [_decision(finish="cannot", answer="no permission")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    assert store.subagents(run_id) == []
+
+
+def test_CO_1_7_writes_with_gaps_are_held_back_while_the_turns_other_subagents_go(fake):
+    from bta.coordinator.checker import CheckVerdict
+    db.init()
+    p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
+    w = Brief(ref="site-editor-1", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+              write_permission=p.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+              precedent_from="record 1")
+    calc = Brief(ref="calculator-1", type="calculator", goal="add", done_when="sum known", expression="a + b",
+                 inputs=[Named(name="a", value="1"), Named(name="b", value="2")])
+    fake.responses["Decision"] = [
+        _decision(assessment="MY OWN REASONING", done_test="MY OWN TEST", launch=[w, calc]),
+        _decision(finish="cannot", answer="stopped")]
+    fake.responses["CheckVerdict"] = [_gap("this period's is already there"), CheckVerdict(checked="checked")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    subs = {s["ref"]: s for s in store.subagents(run_id)}
+    assert set(subs) == {"checker-1", "calculator-1"}  # the write never started; the calculator did
+    assert subs["checker-1"]["report"]["held_back"] == ["site-editor-1"]
+    shown = store.turns(run_id)[1]["shown_user"]
+    assert "already there" in shown and "held_back" in shown
+    brief = subs["checker-1"]["brief_text"]  # built by code: the request and the writes, never the reasoning
+    assert "a task" in brief and "write x" in brief
+    assert "MY OWN REASONING" not in brief and "MY OWN TEST" not in brief
+
+
+def test_CO_1_7_writes_with_no_gap_go_out(fake):
+    db.init()
+    p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
+    w = Brief(ref="site-editor-1", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+              write_permission=p.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+              precedent_from="record 1")
+    co = loop.Coordinator(loop.submit("a task", "alice"))
+    launch, reports = asyncio.run(co._check_writes(_decision(launch=[w]), 1))
+    assert launch == [w] and reports[0]["gaps"] == [] and "held_back" not in reports[0]

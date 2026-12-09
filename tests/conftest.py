@@ -23,8 +23,10 @@ class FakeLLM:
     def __init__(self):
         from bta.engine.planner import Triage
         from bta.engine.self_answer import SelfAnswers
+        from bta.coordinator.checker import CheckVerdict
         self.responses: dict = {"Triage": Triage(),  # TE-2.3d: by default nothing asked is findable
-                                "SelfAnswers": SelfAnswers()}  # TE-2.3e: nor answered by its sources
+                                "SelfAnswers": SelfAnswers(),  # TE-2.3e: nor answered by its sources
+                                "CheckVerdict": CheckVerdict(checked="checked")}  # CO-1.7: by default no gap
         self.calls: list[tuple[str, str]] = []
 
     async def ainvoke(self, messages, output_format=None, **kwargs):

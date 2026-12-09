@@ -32,6 +32,8 @@ class Models(BaseModel):
     verifier: str
     formula_builder: str
     classifier: str                # CL-1.1: the classify service's model stage
+    learner: str = ""              # the learner subagents' model, on sites and in code; empty: the executor's
+    checker: str = ""              # the independent check before writes and before a finish; empty: the executor's
     # NF-5: thinking per model slot (planner, executor, ...); a slot not listed uses the model's own default
     thinking: dict[str, Literal["minimal", "low", "medium", "high"]] = {}
     max_output_tokens: int = 32768  # per call; thinking counts toward it

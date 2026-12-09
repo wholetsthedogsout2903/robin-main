@@ -1200,6 +1200,17 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   subagent type code launches with a brief code builds (the request, today's date, the industry's terms, the answer,
   the evidence; never the coordinator's reasoning). Its gaps go back as a report; the second finish is final, met
   only with no gaps, else partly met with the gaps left for later.
+- CO-1.7 built (2026-12-09) with a second point, before writing (user: "I don't believe code scales"). A code gate
+  that refuses an add until "the same item" was looked for can't know what "the same" is on every site; the
+  existing verifier only checks a save just after its click, on the page it's on, and never runs with writes held.
+  The management-fee rerun (20c00a26f097) wrote December's fees from lessons alone, never looking whether they were
+  booked, with the glossary's "first check whether this period's is already there" in front of it. So the checker
+  also runs before each turn's writes: with gaps, code holds those writes back and the coordinator closes the gaps.
+  The judgment stays with a model; code only decides when it runs. One model call, no site; on the coordinator's
+  model (settings `checker`). Its verdict class is CheckVerdict (the verifier's is Verdict).
+- The learner has its own model setting (settings `learner`, gemini-4-neon) after a four-model trial of the
+  learning pass: Neon tested every lesson on rows it wasn't learned from, at the fewest tokens (0.83M; 3.5 Flash
+  1.94M). Other subagents stay on 3.5 Flash.
 - The coordinator is shown today's date every turn (it had none, so "this month" couldn't be told from last month),
   and the pack's glossary has the user's industry default for recurring fees and charges (pack v24). With both, the
   management-fee rerun dated December's fees and took 8% of rent; it still guessed between two identical properties.

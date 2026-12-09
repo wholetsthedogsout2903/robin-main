@@ -38,6 +38,7 @@ config: site and service profiles, the industry pack, business and user knowledg
 | `change_feedback.md` | planner (as a task for the knowledge agent) | `web/app.py` | The manager's feedback on drafted changes, sent back for a new draft (BK-5.3a). `$items` |
 | `formula.md` | formula_builder | `knowledge/user.py` | Turns a plain-language formula into a spec (UK-2.3) |
 | `coordinator.md` | planner | `coordinator/loop.py` | The coordinator's turn: assess the session knowledge against the objective, change the plan and knowledge, launch subagents (a write following the closest past item of its kind), ask or finish |
+| `checker.md` | checker | `coordinator/checker.py` | The independent check before a turn's writes and before a finish: the requester's words, today's date, the run's record and the knowledge, never the coordinator's reasoning; reports gaps (not asked, no evidence, picked without evidence) |
 | `subagent_browser.md` | executor (Browser Use task) | `coordinator/workers.py` | A browser subagent's task: its type's rules, brief, site notes and map, session knowledge. `$type_rules` `$site_name` `$site_url` `$goal` `$done_when` `$given_facts` `$row` `$write` `$site_notes` `$site_map` `$session_knowledge` |
 | `subagent_service.md` | executor | `coordinator/workers.py` | A service or records subagent's system prompt: one operation per step, then findings. `$type_rules` |
 | `subagent_web_finder.md` | (inserted) | `coordinator/workers.py` | The web-finder type's rules, inserted as `$type_rules` |

@@ -9,8 +9,8 @@ manager reviews what it did, by exception, never each step before it happens.
 
 1. **Act, then report.** No step waits for a person. Write permissions (doc 12, CO-4) say what the agent may
    change; within them it acts, verifies, logs and reports. The manager sees the outcome, what was uncertain and
-   what was learned, and can undo what's undoable. It doesn't mark its own work: before a run reports done, an
-   independent check compares the result with the request, from the evidence alone (doc 12, CO-1.7).
+   what was learned, and can undo what's undoable. It doesn't mark its own work: an independent check compares the work
+   with the request, from the evidence alone, before its writes go out and before it reports done (doc 12, CO-1.7).
 2. **Decide by what a mistake would cost.** Where a wrong call is cheap and can be undone (a category, a record's
    empty field), the agent makes its best call, says why and marks it uncertain when it is. Where a mistake is hard
    to undo or reaches outside the business (sending, paying, signing, deleting), it acts only under an explicit

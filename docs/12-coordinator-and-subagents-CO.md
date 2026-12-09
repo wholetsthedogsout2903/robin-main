@@ -48,14 +48,17 @@ it turn by turn.
   (where earlier runs saw "Add a Bill" under a property's Transactions). Each row follows its lease's last water bill,
   with this bill's period and amount in place of the old ones. Code checks each brief first: the permission is the
   coordinator's, the type may submit, the rows are within its limits, the past charge it follows is named and was
-  found on the lease itself, and no part that changes from bill to bill was copied or dropped.
+  found on the lease itself, and no part that changes from bill to bill was copied or dropped. Then code holds the
+  three writes and launches a **checker** (CO-1.7) with the request, today's date, the three rows and the run's record:
+  the leases are the active ones, the period is this month's, and the turn-3 reader saw no bill for it on any lease
+  yet. No gaps, so the three site-editors start.
 - **Turn 5.** Two bills are posted and verified. The third site-editor lost its tab after clicking Save and can't tell
   whether the bill posted; it stops and reports. The coordinator doesn't retry blind: a site-reader looks at that
   lease.
 - **Turn 6.** No bill for the period on that lease. The coordinator supersedes the "unsure" entry and starts a new
-  site-editor with the same row.
+  site-editor with the same row, checked again before it goes.
 - **Turn 7.** Verified. The coordinator closes the held session and finishes with the three bills and their sources.
-  Code holds the finish and launches a **checker** with the request, today's date, the three rows and their evidence.
+  Code holds the finish and launches a checker again, with the answer and the evidence.
 - **Turn 8.** The checker finds no gaps: three active leases, three bills, this month's period, shares adding up to
   the bill, each verified on the page. The finish stands: the objective is met. The BS&A account was added to the records by a
   records-keeper under "keep records" in turn 3, so next month's run settles it in turn 1. What the run learned is
@@ -75,7 +78,7 @@ stop; a subagent answers only through its report. The session knowledge is what 
 | CO-1.4 | The plan is a living list of open questions and actions, each with its status and the subagent working it. Every change is a new version with its reason | Built |
 | CO-1.5 | It asks the requester only what no source holds and no subagent could find out: a decision, an approval, a private fact. Asking pauses the run; answers resume the coordinator where it was | Built |
 | CO-1.6 | Run limits and stopping a run: to be designed with the guardrails (below) | Proposed |
-| CO-1.7 | **An independent check before finishing.** Robin doesn't mark its own work. When the coordinator decides to finish, code holds the finish and launches a **checker** (CO-7), with a brief code builds: the requester's words, today's date, the industry's terms, the objective, the proposed answer, and the evidence (findings with their sources, rows written or held, files, lessons with their test results). Never the coordinator's reasoning or its own test for done. The checker reports gaps, each with why: not what was asked (the wrong items or period, items left out), a claim with no evidence behind it, or a choice made without evidence (one of two identical options). The coordinator sees the report on its next turn like any other and closes what it can (a reader, a write, a question to the requester), then finishes again. That second finish is final: **met** only if the checker found no gaps; otherwise code makes it **partly met**, with the gaps left for later and why | Proposed |
+| CO-1.7 | **An independent check before writing and before finishing.** Robin doesn't mark its own work. At two points code holds what the coordinator decided and launches a **checker** (CO-7) with a brief code builds: the requester's words, today's date, the objective, the knowledge the coordinator had (records, the requester's knowledge, the industry's terms, the lessons that match the task) and the run's record (each subagent's findings with their evidence, rows written or prepared, the session facts). Never the coordinator's reasoning or its own test for done. **Before a turn's writes:** the checker sees the writes about to go out; with any gap, code holds them back (the turn's other subagents still go) and the gaps go to the coordinator. **At a finish** "done" or "partial": it sees the proposed answer and what's left for later. The checker reports gaps, each with why: not what was asked (the wrong items or period, items left out, work already done this period), something with no evidence in this run (a claim no finding backs; how things stand now, which knowledge from earlier runs doesn't show), or a choice made without evidence (one of two identical options). It opens no site: the coordinator closes a gap with a reader, a changed write or a question to the requester, then launches the writes or finishes again. The second finish is final: **met** only if its check finds no gaps; otherwise code makes it **partly met**, with the gaps left for later and why. A finish "cannot" isn't checked | Built |
 
 ## Subagents
 | ID | Requirement | Priority |
@@ -149,7 +152,7 @@ The catalog:
 | service-writer | act | One write through a service: a text, an email draft, a filled copy of a form, a sheet update, a document sent for signature | text-communicator, email-drafter, document-handler |
 | records-keeper | act | One change to the business's records | records-keeper |
 | calculator | compute | One stored formula or expression, run by code, no model | none |
-| checker | research | Checks a run's result against the request before it finishes, from the run's own record (CO-1.7): what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site | none (reads only the run's record) |
+| checker | research | Checks a turn's writes before they go out, and a run's result before it finishes, against the request and the run's own record (CO-1.7): what's not what was asked, unbacked, or picked without evidence. Launched by code, never by the coordinator; opens no site | none (reads only the run's record) |
 
 ## Guardrails
 To be designed (2026-12-05). For now the design has only what's above: the coordinator's read scope and write

@@ -1,6 +1,6 @@
 # Todo
 
-The open work, as of 2026-12-08. What's been done is in [`progress.md`](progress.md); each workflow's status is in
+The open work, as of 2026-12-09. What's been done is in [`progress.md`](progress.md); each workflow's status is in
 [`workflows.md`](workflows.md); the pilot plan is in [`pilot.md`](pilot.md); why things are the way they are is in
 [`DECISIONS.md`](../DECISIONS.md).
 
@@ -12,7 +12,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 
 **Yours (product owner)**
 - [ ] Give verdicts in robin-evals (`uv run robin-evals serve`, http://127.0.0.1:8010): the first yes per case sets
-      the result later runs are compared with, and their budget.
+      the result later runs are compared with, and their budget. New since 2026-12-09: the learning pass with four
+      learner models (`ae542506`, `d5db000a`, `12a41786`, `dc0ee84d`) and the management fee (`82faea95`).
+- [ ] Push main to origin, and delete the merged `co-coordinator-subagents` branch.
 - [ ] Decide on the 105 label rules from Stessa's history, change set `2c32cb2faac3`. The learner now finds its own
       lessons, so rejecting it is reasonable.
 - [ ] Decide the pending change sets: property facts imported from chat `8745159c1ecf`, `34829febcbda`; utility
@@ -37,11 +39,19 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       (`notes/demo.md`).
 
 **Coordinator and subagents (doc 12)**
-- [ ] Build the independent check before finishing (CO-1.7): a checker launched by code, its brief built by code;
-      after the Gemini 4 coordinator trials.
+- [ ] Rerun the management fee with the checker (CO-1.7, built 2026-12-09), writes held: does the check before
+      writing send the coordinator to look whether December's fees are booked, and does the finish's check catch
+      "Added" when writes were held? Then the rest of the suite, since every run now has the checker.
+- [ ] Merge lessons that say the same thing, by topic, so they stop growing with every run (162 active; 35 mention
+      the management fee, about 15 saying the same). Proposed: each lesson has a topic, one current lesson per topic,
+      a model call merges a new finding into it (better-tested evidence wins), code keeps history, no secrets, caps
+      per lesson and on topics shown; the 162 go through it once. Open: does a contradiction resolve itself by
+      evidence or go to the manager; are topics free or from a fixed list (the pack's collections, a site's kinds of
+      item). Also settles eval runs adding lessons every time (Evals, below).
+- [ ] Show the coordinator its token budget each turn (used, left, each subagent's cost): Gemini 4 coordinators
+      researched until the 3M budget ran out (2026-12-09). Proposed, not decided.
 - [ ] Run the water bills with writes held (`uv run robin-evals run water-bills-northville`): the live check that a
       write follows its lease's own past charge (CO-4.7, fix 2).
-- [ ] Merge `co-coordinator-subagents` into main.
 - [ ] Decide whether the planner flow (`bta run`, doc 02 TE-2 and TE-3) is retired. If so, remove it, its prompts
       and tests, and mark those spec rows replaced by doc 12. **[spec]**
 - [ ] Run limits and stopping a run (CO-1.6), with the guardrails, which are left to be designed. **[spec]**
@@ -58,7 +68,10 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] A live-write case on the test property (above).
 - [ ] A backtest the agent hasn't seen: labels from after its lessons were learned, or a property kept out of
       learning. Today's score is an upper bound.
-- [ ] A learning case adds its lessons on every run: keep eval runs' lessons out, or mark them.
+- [ ] A learning case adds its lessons on every run: keep eval runs' lessons out, or mark them (or let lesson
+      merging, above, absorb them).
+- [ ] The learner model change (gemini-4-neon, settings `learner`) and the checker's model need an eval-set run
+      against the baseline (EV-4).
 - [ ] New cases as the agent gets new kinds of work; each problem a live run shows becomes a case or a note on one.
 - [ ] robin-main's own eval set (`bta eval`, EV-1 to EV-5) last ran 2026-10-31 on the planner; rerun or retire it
       with the planner. Settle OQ-18 (do evals block a merge).
