@@ -101,9 +101,14 @@ def submit_subtask(s: SubtaskPlan, user_id: str, agent_id: str | None = None) ->
 
 
 def _ensure_idle(agent_id: str) -> None:
-    """One agent with one browser profile runs one task at a time (parallel agents are out of scope). A run waiting
+    """One browser profile runs one task at a time, whichever agent uses it (parallel agents are out of scope). A run waiting
     for answers has touched nothing, so it doesn't hold the agent (TE-2.3a)."""
-    busy = db.one("SELECT id FROM runs WHERE agent_id = ? AND status IN ('queued', 'running')", agent_id)
+    from bta.config import agents
+    known = agents()
+    profile = known[agent_id][0].browser_profile_ref if agent_id in known else None
+    sharing = [a.id for a, _ in known.values() if a.browser_profile_ref == profile] or [agent_id]
+    busy = db.one(f"SELECT id FROM runs WHERE agent_id IN ({', '.join('?' * len(sharing))}) "
+                  "AND status IN ('queued', 'running')", *sharing)
     if busy:
         raise PromptRejected(f"The agent is busy with run {busy['id']}. Try again when it finishes.")
 

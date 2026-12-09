@@ -3,9 +3,23 @@
 # below. Changes to this file are admin-only and go through reviewed commits; git history is the audit log.
 
 coordinator:
-  # The agent whose identity, manager, logins, browser profile and read scope (sites, services, record collections)
-  # the coordinator uses. Its role's action rules aren't used: what may be written is the write permissions below.
-  agent_id: agent-1
+  # Who the coordinator is: the one worker the business sets up. Its own entry, not one of config/agent.yaml's agents
+  # (those serve only the planner flow, `bta run`); the app lists it with them so its runs, logins and stop switch work.
+  id: robin
+  name: Robin
+  customer_id: default
+  manager: mgr                 # gets its reports and sign-in failure notices
+  browser_profile: agent-1     # its signed-in browser profile (the folder keeps the name it was made with)
+  logins_from: agent-1         # its site logins, stored under the id they were saved with
+  # What it may read. Reading is the default; what it may write is only the write permissions below.
+  reads:
+    sites: [ledger, billing, apartments, dte, bsaonline, dwsd, stessa]
+    custom_sites: true         # and every site an admin adds in the UI, read only unless a write permission names it
+    services: [google_sheets, google_drive, pdf, docusign, csv, classify, tables, gmail, texts]
+    records: [property, unit, contact, lease, utility_account, charge_format, playbook, rule, label_rule, inspection, note, system]
+  # The texts service writes only to these contacts, picked by what the brief asks for; anyone else is refused by code.
+  text_recipients: {collection: contact, where: {roles: contractor}, match: trades}
+
   # Guardrails are to be designed. Off: a subagent's page actions are never refused; each is still classified and
   # logged, and a change is still verified and recorded as a write. A site subagent starts on its one site and may
   # follow it to any domain it leads to; sign-in details are still typed only on the site's own domains.

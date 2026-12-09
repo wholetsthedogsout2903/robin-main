@@ -1,3 +1,5 @@
+# The planner flow's agents (`bta run` and the New task page). The coordinator, Robin, is set up on its own in
+# config/coordinator.yaml; the app lists it after these.
 # GA-1.1 / GA-1.6: the agents and their roles. The first agent is the default for new tasks.
 # GA-1.5: role changes are admin-only. This file changes only through reviewed commits, and git history
 # is the audit log. The Admin screen shows it read-only.

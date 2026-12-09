@@ -6,7 +6,7 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 import yaml
 from pydantic import BaseModel, model_validator
@@ -244,7 +244,39 @@ def _file_agents() -> dict[str, tuple[Agent, Role]]:
     for a in raw["agents"]:
         agent = Agent(**a)
         out[agent.id] = (agent, roles[agent.role_id])
+    co = _coordinator_agent()
+    if co:
+        out[co[0].id] = co
     return out
+
+
+def _coordinator_agent() -> tuple[Agent, Role] | None:
+    """The coordinator's own identity and read scope, from config/coordinator.yaml, as an agent with a role so runs,
+    logins and the stop switch treat it like any agent. Listed last, so it's never the planner's default. Its role
+    allows reading and the action types its write permissions name; each write is still limited to one permission."""
+    path = CONFIG_DIR / "coordinator.yaml"
+    if not path.exists():
+        return None
+    c = (_load(path) or {}).get("coordinator") or {}
+    if "id" not in c:
+        return None
+    reads = c.get("reads") or {}
+    perms = c.get("write_permissions") or []
+    budgets = c.get("budgets") or {}
+    actions = {"read"} | {a for p in perms for a in p.get("actions", [])}
+    role = Role(id=c["id"], name=f"{c.get('name', c['id'])}: what it may read", allowed_sites=reads.get("sites", []),
+                allowed_services=reads.get("services", []), knowledge_collections=reads.get("records", []),
+                custom_sites=bool(reads.get("custom_sites")),
+                text_recipients=TextRecipients(**c["text_recipients"]) if c.get("text_recipients") else None,
+                action_rules={t: ("allowed" if t in actions else "forbidden") for t in get_args(ActionType)},
+                limits=Limits(max_irreversible_actions=sum(p.get("per_run", 0) for p in perms),
+                              max_batch_size=max([p.get("per_run", 0) for p in perms] or [0]),
+                              max_tokens_per_run=budgets.get("max_tokens", 3000000),
+                              max_subtasks=budgets.get("max_subagents", 40)))
+    agent = Agent(id=c["id"], customer_id=c.get("customer_id", "default"), name=c.get("name", c["id"]),
+                  manager_id=c["manager"], role_id=role.id, browser_profile_ref=c["browser_profile"],
+                  logins_from=c.get("logins_from"))
+    return agent, role
 
 
 _CONFIG_SITES: dict[str, list[str]] = {}  # a role's sites as config lists them, before the UI's sites are added

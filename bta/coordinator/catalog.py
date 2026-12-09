@@ -99,7 +99,7 @@ def load() -> Catalog:
         if unknown:
             raise CatalogError(f"config/coordinator.yaml: type {t.name} names unknown role(s) {', '.join(unknown)}")
     c = raw["coordinator"]
-    return Catalog(agent_id=c["agent_id"], guardrails=bool(c.get("guardrails", False)), thinking=c.get("thinking"),
+    return Catalog(agent_id=c["id"], guardrails=bool(c.get("guardrails", False)), thinking=c.get("thinking"),
                    budgets=Budgets(**(c.get("budgets") or {})),
                    coding_agent=CodingAgent(**c["coding_agent"]) if c.get("coding_agent") else None,
                    write_permissions=[WritePermission(**p) for p in c.get("write_permissions") or []],
