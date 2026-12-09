@@ -1,11 +1,13 @@
-// Draws every diagram on the page (Mermaid) in the page's light or dark colors, and makes each zoomable.
+// Draws every diagram on the page (Mermaid) in robin-site's colors, always light, and makes each zoomable.
   (function () {
-    var forced = document.documentElement.getAttribute("data-theme");
-    var dark = forced ? forced === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
     var hasMermaid = !!window.mermaid;
     if (hasMermaid) mermaid.initialize({
-      startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default",
-      themeVariables: { fontFamily: "IBM Plex Sans, system-ui, sans-serif", fontSize: "14px" },
+      startOnLoad: false, securityLevel: "strict", theme: "base",
+      themeVariables: { fontFamily: "Inter, system-ui, sans-serif", fontSize: "14px", background: "#ffffff",
+        primaryColor: "#ffffff", primaryBorderColor: "#2a7576", primaryTextColor: "#1c2024", lineColor: "#6a7178",
+        secondaryColor: "#d6ecea", tertiaryColor: "#fbfaf6", edgeLabelBackground: "#fbfaf6", clusterBkg: "#fbfaf6",
+        actorBkg: "#ffffff", actorBorder: "#2a7576", noteBkgColor: "#fbe7dc", noteBorderColor: "#d4622a",
+        signalColor: "#1c2024", signalTextColor: "#1c2024" },
       flowchart: { htmlLabels: true, useMaxWidth: true }, sequence: { useMaxWidth: true }
     });
 
@@ -13,6 +15,8 @@
       if (!hasMermaid) return;
       var pres = Array.prototype.slice.call(document.querySelectorAll("pre.mermaid"));
       if (!pres.length) return;
+      // Labels are measured as they're drawn: wait for the page's fonts, or longer labels are cut off.
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
       await mermaid.run({ nodes: pres });
       if (!window.svgPanZoom) return;  // the diagrams still show, just not zoomable
       document.querySelectorAll(".diagram").forEach(zoomable);
@@ -24,7 +28,9 @@
       var vb = svg.viewBox && svg.viewBox.baseVal;
       var ratio = vb && vb.width ? vb.height / vb.width : 0.6;
       var width = box.clientWidth;
-      var tall = Math.round(Math.min(Math.max(width * ratio, 320), window.innerHeight * 0.8));
+      // No taller than the diagram drawn a little larger than its own size, so a narrow diagram isn't blown up.
+      var natural = vb && vb.width ? vb.height * Math.min(1.25, width / vb.width) : Infinity;
+      var tall = Math.round(Math.min(Math.max(width * ratio, 320), window.innerHeight * 0.8, Math.max(natural, 320)));
       box.classList.add("zoomable");
       box.style.height = tall + "px";
       svg.removeAttribute("height");

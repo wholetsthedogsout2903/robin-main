@@ -1,35 +1,27 @@
 /* Layout: one reading column of numbered sections; each section = short explanation + one diagram or map. */
 :root {
-  --bg: #f5f6f8; --surface: #ffffff; --fg: #18202c; --muted: #586274; --line: #d7dce4;
-  --accent: #2f5bd3;
-  --cfg: #a3620b; --cfg-bg: #fbf1e1;      /* YAML in git */
-  --sql: #2f5bd3; --sql-bg: #e8eefc;      /* SQLite */
-  --disk: #2f7d55; --disk-bg: #e3f3ea;    /* files on disk */
-  --ext: #7a4bb8; --ext-bg: #f0e9fa;      /* outside services */
-  --warn: #b4442f; --warn-bg: #fbe9e5;
-  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* robin-site's look (robin-site/public/style.css): paper white, Fraunces for headings, Inter for text, robin's-egg
+     teal, a robin-orange dot. Always light. The four store colors stay distinct, in the same quiet tones. */
+  --bg: #fbfaf6; --surface: #ffffff; --fg: #1c2024; --muted: #6a7178; --line: #e6e2d9;
+  --accent: #2a7576; --egg: #d6ecea; --robin: #d4622a;
+  --cfg: #9a5b12; --cfg-bg: #fbefdc;      /* YAML in git */
+  --sql: #2a7576; --sql-bg: #d6ecea;      /* SQLite */
+  --disk: #4d6b2e; --disk-bg: #e6eedb;    /* files on disk */
+  --ext: #6b4f8a; --ext-bg: #ece6f2;      /* outside services */
+  --warn: #b3261e; --warn-bg: #f8e1df;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Fraunces", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #11151c; --surface: #181e27; --fg: #e5e9f0; --muted: #9aa4b5; --line: #2c3442;
-  --accent: #7d9cf0;
-  --cfg: #e5a64a; --cfg-bg: #2b2215; --sql: #8aa6f2; --sql-bg: #1a2338;
-  --disk: #6cc497; --disk-bg: #16281f; --ext: #b994ea; --ext-bg: #251c33;
-  --warn: #ee8a76; --warn-bg: #2f1a16; color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #11151c; --surface: #181e27; --fg: #e5e9f0; --muted: #9aa4b5; --line: #2c3442;
-  --accent: #7d9cf0;
-  --cfg: #e5a64a; --cfg-bg: #2b2215; --sql: #8aa6f2; --sql-bg: #1a2338;
-  --disk: #6cc497; --disk-bg: #16281f; --ext: #b994ea; --ext-bg: #251c33;
-  --warn: #ee8a76; --warn-bg: #2f1a16; color-scheme: dark }
 
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
 .wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 80px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 header { display: grid; gap: 10px; margin-bottom: 28px; }
 .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.15; margin: 0; text-wrap: balance; font-weight: 700; }
-h2 { font-size: 22px; margin: 0; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h1 { font-family: var(--font-head); font-size: clamp(28px, 4vw, 40px); line-height: 1.15; margin: 0; text-wrap: balance; font-weight: 600; letter-spacing: -.02em; }
+h2 { font-family: var(--font-head); font-weight: 600; letter-spacing: -.01em; font-size: 24px; margin: 0; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
 h2 .n { font-family: var(--font-mono); font-size: 14px; color: var(--accent); font-weight: 500; }
 h3 { font-size: 16px; margin: 0; }
 p { margin: 0; max-width: 70ch; }
@@ -120,7 +112,7 @@ nav.pages { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
 nav.pages a { font-size: 13.5px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg);
   text-decoration: none; background: var(--surface); }
 nav.pages a:hover { border-color: var(--accent); color: var(--accent); }
-nav.pages a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+nav.pages a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .card { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
   color: var(--fg); text-decoration: none; }
@@ -128,3 +120,8 @@ nav.pages a[aria-current="page"] { background: var(--accent); border-color: var(
 .card b { color: var(--accent); }
 .card span { font-size: 13.5px; color: var(--muted); }
 section:first-of-type { border-top: 0; }
+
+/* The brand, as on robin-site: the name with its orange dot. */
+.brand { font-family: var(--font-head); font-weight: 600; font-size: 1.35rem; color: var(--fg); text-decoration: none; }
+.brand .dot { display: inline-block; width: 8px; height: 8px; margin-left: 3px; border-radius: 50%; background: var(--robin); }
+.eyebrow { color: var(--accent); }
