@@ -85,8 +85,9 @@ class Coordinator:
         run = db.get_run(run_id)
         agent, role = agent_and_role(self.cat.agent_id)
         self.ctx = RunContext(run_id=run_id, user_id=run["user_id"], agent=agent, role=role, profiles=site_profiles(),
-                              meter=llm.TokenMeter(self.cat.budgets.max_tokens or role.limits.max_tokens_per_run,
-                                                   run["tokens"] or 0),
+                              # a resumed run gets its budget again, on top of what it had used when it stopped
+                              meter=llm.TokenMeter((self.cat.budgets.max_tokens or role.limits.max_tokens_per_run)
+                                                   + (run["token_base"] or 0), run["tokens"] or 0),
                               flags=run["flags"] or {})
         self.hold_writes = bool(self.ctx.flags.get("hold_writes"))
         self.web_runtime = None
@@ -594,6 +595,14 @@ def submit(prompt: str, user_id: str, hold_writes: bool = False) -> str:
 
 async def execute(run_id: str) -> dict:
     return await Coordinator(run_id).run()
+
+
+def resume(run_id: str) -> None:
+    """A stopped run goes on from its last turn with its token budget again: what it used so far doesn't count."""
+    run = db.get_run(run_id)
+    if run is None or run["status"] != "stopped":
+        raise ValueError("only a stopped run can be resumed")
+    db.update("runs", {"id": run_id}, status="queued", stop_requested=0, token_base=run["tokens"] or 0)
 
 
 def answer(run_id: str, answers: list[str]) -> None:

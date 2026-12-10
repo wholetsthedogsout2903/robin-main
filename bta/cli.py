@@ -612,6 +612,10 @@ def cmd_co(args) -> None:
         loop.answer(args.text, answers)
         _co_outcome(args.text, asyncio.run(loop.execute(args.text)))
     elif args.action == "resume":
+        try:
+            loop.resume(args.text)
+        except ValueError as e:
+            sys.exit(str(e))
         _co_outcome(args.text, asyncio.run(loop.execute(args.text)))
     elif args.action == "log":
         if args.html:

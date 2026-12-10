@@ -997,3 +997,16 @@ def test_CO_3_4_lessons_sharing_a_distinctive_word_with_what_the_run_found_are_s
     store.add_fact(run_id, "row 4 is a payment to zeta-corp of 12.00", by="site-reader-1", evidence="page /rows",
                    status="reported")
     assert "zeta-corp get K-q" in co._knowledge_text()
+
+
+def test_CO_a_run_stopped_by_its_token_budget_resumes_with_its_budget_again(fake):
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    ceiling = loop.Coordinator(run_id).ctx.meter.ceiling
+    db.update("runs", {"id": run_id}, status="stopped", stop_reason="budget_tokens", tokens=ceiling + 5)
+    assert loop.Coordinator(run_id).ctx.meter.exceeded
+    loop.resume(run_id)
+    meter = loop.Coordinator(run_id).ctx.meter
+    assert not meter.exceeded and meter.ceiling - meter.used == ceiling
+    with pytest.raises(ValueError):
+        loop.resume(run_id)  # only a stopped run
