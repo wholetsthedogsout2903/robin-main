@@ -66,6 +66,7 @@ Critical path to a first partner, in order: 1, 2, 4, then supervised first runs.
 | **Total** | | **~$350** |
 
 List prices (Google's pricing pages and third-party calculators, 2026-11-14); check in the pricing calculator.
+Measured per run, per working hour and per month on real runs (2026-12-09): [`costs.md`](costs.md).
 
 ### Workflows to offer first
 The ones that have worked live: bookkeeping labels, utility bills, forms filled from business knowledge. Each

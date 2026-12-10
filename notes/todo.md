@@ -2,7 +2,7 @@
 
 The open work, as of 2026-12-09. What's been done is in [`progress.md`](progress.md); each workflow's status is in
 [`workflows.md`](workflows.md); the pilot plan is in [`pilot.md`](pilot.md); why things are the way they are is in
-[`DECISIONS.md`](../DECISIONS.md).
+[`DECISIONS.md`](../DECISIONS.md); what runs cost in money and time is in [`costs.md`](costs.md).
 
 Runs now go through the coordinator and its subagents (doc 12, `bta co run`). Items that only applied to the planner
 (`bta run`: staged planning, discover, review lists, plan checks, guardrail markers) were dropped on 2026-12-08;
