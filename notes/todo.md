@@ -30,8 +30,9 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
 - [ ] A test property on Apartments.com with a bill to post, so robin-evals can have a live-write case.
 - [ ] Texting: upgrade Twilio from trial; give the knowledge agent the contractor text template; decide who's texted
       when two contractors share a trade, and emergencies.
-- [ ] Turn on Google sign-in: a Web OAuth client saved as `data/google_sign_in_client.json`; publish the consent
-      screen.
+- [ ] Turn on Google sign-in: add `http://localhost:8000/auth/google/callback` to the Authorized redirect URIs of
+      the OAuth client in `data/google_oauth_client.json` (sign-in now uses it), then restart `bta serve`. Publish the
+      consent screen before anyone outside its test users signs in.
 - [ ] Rotate the DWSD personal-linh password (it was found in a data breach); decide whether the line that held it
       stays in git history (removing it means rewriting history and a force-push).
 - [ ] Terms reviews for Apartments.com, DTE, BS&A, DWSD and Stessa (`TODO(ToS)` in the site profiles) before any

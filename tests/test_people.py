@@ -1,6 +1,8 @@
 """NF-1a to NF-1c: inviting people, Google sign-in, deactivating. Opaque names and example.com addresses only."""
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -111,6 +113,7 @@ def test_NF_1b_a_config_user_with_an_email_signs_in_with_google(isolated):
 
 def test_NF_1b_the_callback_checks_its_state(monkeypatch):
     monkeypatch.setattr(people, "google_client", lambda: {"client_id": "id", "client_secret": "s"})
+    monkeypatch.setattr(people, "google_origin", lambda: "")
     monkeypatch.setattr(people, "google_identity", lambda code, uri: claims())
     _, token = people.invite(CUSTOMER, admin(), "P", "p@example.com", "member")
     client = TestClient(web.app)
@@ -120,6 +123,35 @@ def test_NF_1b_the_callback_checks_its_state(monkeypatch):
     assert bad.headers["location"].startswith("/login?message=")
     good = client.get(f"/auth/google/callback?code=c&state={state}", follow_redirects=False)
     assert good.headers["location"] == "/" and client.get("/", follow_redirects=False).status_code == 200
+
+
+def test_NF_1b_sign_in_uses_the_connect_client_when_it_has_none_of_its_own(monkeypatch, tmp_path):
+    from bta import config
+    (tmp_path / "connect.json").write_text(json.dumps({"web": {"client_id": "connect-id", "client_secret": "s"}}))
+    s = config.settings().model_copy(update={"google_oauth": {"client_file": str(tmp_path / "connect.json"),
+                                                              "redirect_uri": "http://app.test:8000/connect/cb"}})
+    monkeypatch.setattr(people, "settings", lambda: s)
+    assert people.google_client()["client_id"] == "connect-id"
+    assert people.google_origin() == "http://app.test:8000"
+    (Path(s.data_path) / "google_sign_in_client.json").write_text(json.dumps({"web": {"client_id": "own-id"}}))
+    assert people.google_client()["client_id"] == "own-id"  # its own client, when there is one, comes first
+
+
+def test_NF_1b_sign_in_starts_and_returns_on_the_registered_address(monkeypatch):
+    monkeypatch.setattr(people, "google_client", lambda: {"client_id": "id", "client_secret": "s"})
+    monkeypatch.setattr(people, "google_origin", lambda: "http://testserver")
+    seen = []
+    monkeypatch.setattr(people, "google_identity", lambda code, uri: seen.append(uri) or claims())
+    _, token = people.invite(CUSTOMER, admin(), "P", "p@example.com", "member")
+    client = TestClient(web.app)
+    start = client.get(f"/auth/google?invite={token}", follow_redirects=False)
+    assert "redirect_uri=http%3A%2F%2Ftestserver%2Fauth%2Fgoogle%2Fcallback" in start.headers["location"]
+    state = re.search(r"state=([^&]+)", start.headers["location"]).group(1)
+    assert client.get(f"/auth/google/callback?code=c&state={state}", follow_redirects=False).headers["location"] == "/"
+    assert seen == ["http://testserver/auth/google/callback"]
+    monkeypatch.setattr(people, "google_origin", lambda: "http://elsewhere.test:8000")  # opened on another address
+    moved = client.get(f"/auth/google?invite={token}", follow_redirects=False)
+    assert moved.headers["location"] == f"http://elsewhere.test:8000/auth/google?invite={token}"
 
 
 def test_NF_1a_the_admin_screen_lists_people(monkeypatch):

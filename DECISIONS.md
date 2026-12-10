@@ -1255,3 +1255,9 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   logged as a write (`reported`, unverified); with writes held, every write is marked `broke_hold`, shown to the
   checker, and code adds it to the answer. It works on any site with no markers, but only after the fact and only when
   the writer notices. Not done: holding in code with guardrails off, and a marker for the site's dropdown (fix 2).
+- "Sign in with Google" uses the Connect Google client (user, 2026-12-09: "implement the 'Sign in with Google'
+  option"). It was built (NF-1b) but off: it needed its own client file, which was never made. Now it falls back to
+  the client in `google_oauth.client_file` (a file of its own still comes first), and always sends Google the address
+  the settings register (`google_oauth.redirect_uri`'s origin plus `/auth/google/callback`); a sign-in started on
+  another address (127.0.0.1) moves there first so its state cookie is found on return. Same scopes as before:
+  openid, email, profile.

@@ -151,12 +151,22 @@ def _signed_in(user) -> RedirectResponse:
     return resp
 
 
+def _google_callback_url(request: Request) -> str:
+    origin = people.google_origin()
+    return origin + "/auth/google/callback" if origin else str(request.url_for("google_callback"))
+
+
 @app.get("/auth/google")
 def google_start(request: Request, invite: str = ""):
     if people.google_client() is None:
         raise HTTPException(status_code=404)
+    origin = people.google_origin()
+    here = f"{request.url.scheme}://{request.url.netloc}"
+    if origin and here != origin:  # start on the registered address, so the state cookie is there when Google returns
+        return RedirectResponse(origin + "/auth/google" + (f"?invite={quote(invite)}" if invite else ""),
+                                status_code=303)
     state = secrets.token_urlsafe(24)
-    resp = RedirectResponse(people.google_auth_url(state, str(request.url_for("google_callback"))), status_code=303)
+    resp = RedirectResponse(people.google_auth_url(state, _google_callback_url(request)), status_code=303)
     resp.set_cookie(OAUTH_COOKIE, _signed(f"{state}|{invite}"), httponly=True, samesite="lax", max_age=600)
     return resp
 
@@ -168,7 +178,7 @@ def google_callback(request: Request, code: str = "", state: str = ""):
     if not saved or not code or not hmac.compare_digest(expected, state):
         return RedirectResponse("/login?message=" + quote("Google sign-in didn't complete; try again"), status_code=303)
     try:
-        claims = people.google_identity(code, str(request.url_for("google_callback")))
+        claims = people.google_identity(code, _google_callback_url(request))
         user = people.sign_in_with_google(claims, invite or None)
     except (people.PeopleError, ValueError) as e:
         back = f"/invite/{invite}" if invite else "/login"

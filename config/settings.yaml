@@ -61,6 +61,8 @@ verification:
 google_oauth:
   client_file: data/google_oauth_client.json   # git-ignored; a Web application client
   # Must be listed exactly (http, not https, for localhost) on the client's Authorized redirect URIs in Google Cloud.
+  # "Sign in with Google" uses this client too (unless data/google_sign_in_client.json exists), on the same address
+  # with the path /auth/google/callback, which must be listed as well.
   redirect_uri: http://localhost:8000/connect/google/callback
 
 # CA-1.9: autotab-lite's DocuSign app, registered once by us. client_file is git-ignored JSON with "integration_key"

@@ -10,10 +10,10 @@ import json
 import re
 import secrets
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from bta import db
-from bta.config import User, settings, users
+from bta.config import ROOT, User, settings, users
 
 INVITE_HOURS = 72
 MIN_PASSWORD = 12
@@ -151,12 +151,21 @@ def deactivate(person_id: str, admin: User) -> None:
 # --- Google sign-in (NF-1b) ------------------------------------------------------------------------------------
 
 def google_client() -> dict | None:
-    """A Web application OAuth client from Google Cloud, saved in the data folder; None turns the button off."""
-    path = Path(settings().data_path) / "google_sign_in_client.json"
-    if not path.exists():
-        return None
-    raw = json.loads(path.read_text())
-    return raw.get("web") or None
+    """A Web application OAuth client from Google Cloud: one saved for sign-in in the data folder, or else the client
+    that connects Google accounts, since one client serves both once both callbacks are registered on it. None turns
+    the button off."""
+    connect = settings().google_oauth.get("client_file")
+    for path in (Path(settings().data_path) / "google_sign_in_client.json", ROOT / connect if connect else None):
+        if path and path.is_file():
+            return json.loads(path.read_text()).get("web") or None
+    return None
+
+
+def google_origin() -> str:
+    """Where Google sends people back: the app's address as registered on the OAuth client (the origin of the
+    connect callback in settings). Empty when none is set; then the address the person used is sent."""
+    u = urlsplit(settings().google_oauth.get("redirect_uri", ""))
+    return f"{u.scheme}://{u.netloc}" if u.scheme and u.netloc else ""
 
 
 def google_auth_url(state: str, redirect_uri: str) -> str:
