@@ -167,6 +167,17 @@ where each guardrail is defined, and how a subagent gets its own set.
 | CO-5.2 | **Subagent record**: the brief exactly as given (its text, the facts handed over, scope, budget), every step (what the model was shown, what it decided, the action and its result, the screenshot), the report, its tokens and time, and how it ended (done, not done, blocked, stopped, and by whom) | Built |
 | CO-5.3 | The run page shows the coordinator's timeline with each subagent under the turn that launched it; opening a subagent shows its record (CO-5.2). Secrets never appear in either (CR-2.2) | Built |
 
+## Scheduled tasks
+Added 2026-12-11 (user: "Add a feature to schedule a task on a cadence (with an UI)"); scheduled runs were out of scope
+until then.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| CO-8.1 | A requester schedules a task in their own words on a cadence: every day, every week on a weekday, or every month on a day (a day past the month's end is its last day), at a time of day in the requester's time zone (taken from their browser). Code works out each next time; the same wall-clock time holds across daylight-saving changes. The task is screened as a run's prompt is, when it's scheduled | P0, Built |
+| CO-8.2 | When a schedule comes due, the server starts it as a coordinator run under the person who scheduled it, with writes held if the schedule says so; the run names its schedule. Slots missed while the server was down run once, not once each | P0, Built |
+| CO-8.3 | One browser profile runs one task at a time: a due schedule waits while the agent is busy and starts when it's free. Paused, a schedule starts nothing; resumed, it starts at its next time from then, without making up missed ones | P0, Built |
+| CO-8.4 | The Scheduled page lists a person's schedules (an admin sees all) with the cadence in words, the next time, and recent runs, and creates, pauses, resumes and deletes them. Only the owner or an admin changes one. Deleting keeps its past runs | P0, Built |
+
 ## Open questions
 - Several browser subagents at once on one agent's profile: one tab each in a shared Chromium, or one at a time.
 - Two logins on one site at the same time (CO-6): one profile holds one site session, so a second login needs its own

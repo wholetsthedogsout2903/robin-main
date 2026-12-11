@@ -43,7 +43,8 @@ Critical path to a first partner, in order: 1, 2, 4, then supervised first runs.
    the critical path. Already screens: invites, site logins and TOTP secrets, Connect Google and DocuSign, tasks,
    questions, live view, knowledge, files, export and import. Twilio stays a CLI step that we do for partners who
    want texting.
-3. **Recurring tasks** (about 1 week) **[spec]**: scheduling is out of the MVP spec.
+3. **Recurring tasks**: built 2026-12-11 (doc 12 CO-8, the Scheduled page). Left: answering a scheduled run's
+   questions on its run page (only `bta co answer` works for coordinator runs today), and stop alerts.
 4. **Reliability** (2-3 weeks, partly in parallel with 2): evals per pilot workflow in `robin-evals`, real jobs we
    judge yes or no (EV-8); run limits (CO-1.6); stop alerts by email.
 5. **New sites without hand-edited profiles** (about 1 week): site maps grow from the site notes coordinated runs

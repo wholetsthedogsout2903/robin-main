@@ -160,6 +160,12 @@ CREATE TABLE IF NOT EXISTS writes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subagent_id TEXT, permission TEXT, target TEXT, row TEXT,
   description TEXT, verified INTEGER, evidence TEXT, ts REAL
 );
+-- A task run by the coordinator on a cadence. A run it starts names it in its flags (schedule_id).
+CREATE TABLE IF NOT EXISTS schedules (
+  id TEXT PRIMARY KEY, user_id TEXT, prompt TEXT, cadence TEXT, at_time TEXT, weekday INTEGER, monthday INTEGER,
+  timezone TEXT, hold_writes INTEGER DEFAULT 0, active INTEGER DEFAULT 1, next_at REAL, last_run_id TEXT,
+  last_error TEXT, created_at REAL
+);
 """
 
 # Columns added after a table was first created. init() adds any that an existing database is missing.

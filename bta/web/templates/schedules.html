@@ -1,0 +1,70 @@
+{% extends "base.html" %}{% block body %}
+<h1>Scheduled tasks</h1>
+<p class="muted">A scheduled task runs on its own, in your words, on the cadence you pick, as if you'd started it then.
+If the agent is busy at that time, it starts as soon as the agent is free. Its runs show in <a href="/runs">Run
+history</a>. If one asks a question, it waits for your answer.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form method="post" action="/schedules" class="schedule-form">
+<label for="s-prompt">Task</label>
+<textarea id="s-prompt" name="prompt" rows="4" required placeholder="What should be done, in the words you'd use for a new task">{{ form.prompt or '' }}</textarea>
+<div class="when">
+  <label>Repeats
+    <select name="cadence" id="s-cadence">
+      {% for c, label in [('daily','Every day'),('weekly','Every week'),('monthly','Every month')] %}
+      <option value="{{ c }}" {% if (form.cadence or 'weekly') == c %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label data-for="weekly">On
+    <select name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}" {% if (form.weekday or 0) == loop.index0 %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+  <label data-for="monthly">On day
+    <select name="monthday">{% for d in range(1, 32) %}<option value="{{ d }}" {% if (form.monthday or 1) == d %}selected{% endif %}>{{ 'Last day' if d == 31 else d }}</option>{% endfor %}</select></label>
+  <label>At <input type="time" name="at_time" required value="{{ form.at_time or '08:00' }}"></label>
+</div>
+<input type="hidden" name="timezone" id="s-tz" value="UTC">
+<label class="check"><input type="checkbox" name="hold_writes" value="1" {% if form.hold_writes %}checked{% endif %}>
+  Hold writes: go as far as the final save and stop there, so nothing is changed</label>
+<p class="muted small" id="s-tz-note">Times are in your time zone.</p>
+<p><button>Schedule</button></p>
+</form>
+
+<h2>Your schedules</h2>
+<table><tr><th>Task</th><th>When</th><th>Next run</th><th>Recent runs</th><th></th></tr>
+{% for s in schedules %}<tr class="{{ '' if s.active else 'paused' }}">
+<td>{{ s.prompt[:140] }}{% if s.prompt|length > 140 %}…{% endif %}
+  {% if s.hold_writes %}<br><span class="badge">writes held</span>{% endif %}
+  {% if user.role == 'admin' and s.user_id != user.id %}<br><span class="muted small">{{ s.user_id }}</span>{% endif %}
+  {% if s.last_error %}<br><span class="error small">Last time: {{ s.last_error }}</span>{% endif %}</td>
+<td>{{ s.when }}</td>
+<td>{% if s.active %}{{ s.next_local }}{% else %}<span class="badge">paused</span>{% endif %}</td>
+<td>{% for r in s.runs %}<a href="/runs/{{ r.id }}" title="{{ r.created_at|dt }}"><span class="badge {{ r.status }}">{{ r.status }}</span></a> {% else %}<span class="muted">none yet</span>{% endfor %}</td>
+<td class="actions">
+  <form method="post" action="/schedules/{{ s.id }}/{{ 'pause' if s.active else 'resume' }}"><button class="secondary">{{ 'Pause' if s.active else 'Resume' }}</button></form>
+  <form method="post" action="/schedules/{{ s.id }}/delete" onsubmit="return confirm('Delete this schedule? Its past runs stay.')"><button class="secondary">Delete</button></form>
+</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Nothing scheduled yet.</td></tr>{% endfor %}</table>
+
+<style>
+.schedule-form{max-width:760px}
+.schedule-form .when{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-end}
+.schedule-form label.check{display:flex;gap:8px;align-items:baseline;font-weight:400}
+.small{font-size:.85rem}
+tr.paused td{color:var(--muted)}
+td.actions{white-space:nowrap} td.actions form{display:inline}
+td.actions button{padding:4px 12px;font-size:.88rem}
+</style>
+<script>
+(function () {
+  var tz = "UTC";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) {}
+  document.getElementById("s-tz").value = tz;
+  document.getElementById("s-tz-note").textContent = "Times are in your time zone, " + tz + ".";
+  var cadence = document.getElementById("s-cadence");
+  function show() {
+    document.querySelectorAll(".when [data-for]").forEach(function (el) {
+      el.style.display = el.getAttribute("data-for") === cadence.value ? "" : "none";
+    });
+  }
+  cadence.addEventListener("change", show); show();
+})();
+</script>
+{% endblock %}

@@ -48,7 +48,9 @@ async def lifespan(app: FastAPI):
     orchestrator.recover_interrupted()  # NF-3
     questions.expire()  # TE-2.3a
     review.expire()  # TE-2.13
+    ticker = asyncio.create_task(_scheduler())
     yield
+    ticker.cancel()
 
 
 app = FastAPI(title="Browser Task Agent", lifespan=lifespan)
@@ -242,6 +244,23 @@ def _start(run_id: str) -> None:
     task.add_done_callback(_tasks.discard)
 
 
+SCHEDULE_CHECK_SECONDS = 30
+
+
+async def _scheduler() -> None:
+    """Starts the scheduled tasks that are due, every half minute, as coordinator runs in this process."""
+    from bta.coordinator import loop, schedules
+    while True:
+        try:
+            for run_id in schedules.start_due():
+                task = asyncio.create_task(loop.execute(run_id))
+                _tasks.add(task)
+                task.add_done_callback(_tasks.discard)
+        except Exception as e:  # a bad schedule mustn't stop the others for good
+            print(f"scheduler: {scrub(str(e))[:300]}")
+        await asyncio.sleep(SCHEDULE_CHECK_SECONDS)
+
+
 def _agent_choices() -> list:
     """The agents a task from this page can go to: the planner flow's. The coordinator runs from `bta co run`."""
     from bta.coordinator import catalog
@@ -310,6 +329,61 @@ def stop(request: Request, run_id: str):
     except orchestrator.PromptRejected as e:
         raise HTTPException(status_code=403, detail=str(e))
     return RedirectResponse(f"/runs/{run_id}/live", status_code=303)
+
+
+# --- Scheduled tasks -------------------------------------------------------------------------------------
+
+def _schedule_or_404(sid: str, user):
+    from bta.coordinator import schedules
+    s = schedules.get(sid)
+    if s is None or (user.role != "admin" and s["user_id"] != user.id):
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    return s
+
+
+def _schedules_page(request: Request, user, error: str = "", form: dict | None = None, status_code: int = 200):
+    from bta.coordinator import schedules
+    return render(request, "schedules.html", user, status_code=status_code, error=error, form=form or {},
+                  schedules=schedules.listed(None if user.role == "admin" else user.id),
+                  weekdays=schedules.WEEKDAYS)
+
+
+@app.get("/schedules", response_class=HTMLResponse)
+def schedules_page(request: Request):
+    return _schedules_page(request, require(request))
+
+
+@app.post("/schedules", response_class=HTMLResponse)
+def schedule_create(request: Request, prompt: str = Form(...), cadence: str = Form(...), at_time: str = Form(...),
+                    weekday: int = Form(0), monthday: int = Form(1), timezone: str = Form("UTC"),
+                    hold_writes: str = Form("")):
+    from bta.coordinator import schedules
+    user = require(request)
+    try:
+        schedules.create(user.id, prompt, cadence, at_time, timezone, weekday, monthday, bool(hold_writes))
+    except (schedules.ScheduleError, orchestrator.PromptRejected) as e:
+        # CR-2.7: a refused task isn't stored or echoed back
+        keep = isinstance(e, schedules.ScheduleError)
+        return _schedules_page(request, user, error=str(e), status_code=400,
+                               form={"prompt": prompt if keep else "", "cadence": cadence, "at_time": at_time,
+                                     "weekday": weekday, "monthday": monthday, "hold_writes": bool(hold_writes)})
+    return RedirectResponse("/schedules", status_code=303)
+
+
+@app.post("/schedules/{sid}/{how}")
+def schedule_change(request: Request, sid: str, how: str):
+    from bta.coordinator import schedules
+    user = require(request)
+    _schedule_or_404(sid, user)
+    if how == "pause":
+        schedules.set_active(sid, False)
+    elif how == "resume":
+        schedules.set_active(sid, True)
+    elif how == "delete":
+        schedules.delete(sid)
+    else:
+        raise HTTPException(status_code=404)
+    return RedirectResponse("/schedules", status_code=303)
 
 
 # --- 4. Run history ---------------------------------------------------------------------------------------

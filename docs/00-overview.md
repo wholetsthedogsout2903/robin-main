@@ -146,7 +146,7 @@ from the industry pack (`docs/principles.md`, 2026-12-07).
 - Structured inputs other than the prompt. Files are added to the file store as a setup step, and a prompt refers to
   them by name (doc 10)
 - Unsupported sites or open-ended web tasks
-- Scheduled runs, public API, mobile
+- Public API, mobile (scheduled tasks are in scope since 2026-12-11, doc 12 CO-8)
 - Bypassing CAPTCHAs or bot detection
 - **P1 (interface):** tools other than Google Sheets, PDF and business knowledge, the delegate capability (coordinators), SMS and other
   channels besides email, sending messages through channels, and customer self sign-up with many customers

@@ -1261,3 +1261,11 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   the settings register (`google_oauth.redirect_uri`'s origin plus `/auth/google/callback`); a sign-in started on
   another address (127.0.0.1) moves there first so its state cookie is found on return. Same scopes as before:
   openid, email, profile.
+- Scheduled tasks (user, 2026-12-11: "Add a feature to schedule a task on a cadence (with an UI)"), doc 12 CO-8.
+  Scheduled runs were out of scope; now a task in the requester's words runs as a coordinator run on a cadence. The
+  simplest reading: three cadences (daily, weekly on a weekday, monthly on a day, 31 meaning the last day) at a time
+  of day, no cron syntax; the time zone is the requester's browser's. The `bta serve` process checks every 30 s and
+  starts due schedules in-process, under the person who scheduled them; a due schedule waits while the agent is busy
+  (one profile, one task), missed slots run once, and a resumed schedule doesn't make up missed ones. Writes can be
+  held per schedule. Only the owner or an admin changes one. Not done: answering a coordinator run's questions on the
+  run page (todo), and alerts when a scheduled run stops.

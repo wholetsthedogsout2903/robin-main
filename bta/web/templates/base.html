@@ -73,7 +73,7 @@ details.section[open]>summary h2::before{transform:rotate(90deg)}
 </style></head><body>
 {% if user %}<nav>
 <a class="brand" href="/">Robin<span class="dot"></span></a>
-<a href="/">New task</a><a href="/runs">Run history</a><a href="/credentials">Credentials</a>
+<a href="/">New task</a><a href="/schedules">Scheduled</a><a href="/runs">Run history</a><a href="/credentials">Credentials</a>
 <a href="/knowledge">Knowledge</a><a href="/files">Files</a>{% if user.role == 'admin' %}<a href="/admin/sites">Sites</a><a href="/admin">Admin</a>{% endif %}
 <a href="/notifications">Notifications{% if unread %} ({{ unread }}){% endif %}</a>
 <span class="who">{{ user.name }} · {{ user.role }}</span>
