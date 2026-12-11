@@ -114,8 +114,9 @@ The build chat only drives the real agent. The agent must build its knowledge an
   site, service, kind of task and customer, or does it only fix the run that showed the problem? Say so for each fix,
   with what could break elsewhere (prompt size, cost per turn, a rule that refuses good work). A fix that only helps
   one run isn't proposed as is: find the general behavior behind it, or say plainly that it's narrow.
-- Propose the two most valuable fixes, not a long list (2026-12-07): rank by what each saves or unblocks across runs,
-  give those two with why they're first, and name the rest in one line at most.
+- Propose the three most valuable fixes, not a long list (2026-12-07; three since 2026-12-11): rank by what each saves
+  or unblocks across runs, give those three with why they're first, and name the rest in one line at most. The three
+  don't overlap: each fixes a different cause, and none is a variant, part or fallback of another.
 - Look up public facts (a site's URL or sign-in page, which provider serves a city) yourself before asking. Ask
   only for private facts and decisions: which accounts, approvals, secrets. Never ask for a password in chat.
 - Pick sensible defaults for trivial details (wording, due dates, categories, layout) and state the choice in one

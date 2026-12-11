@@ -32,7 +32,8 @@ budgets:
   brief_tokens: 60000        # TE-1.5: the most the task brief's model call may use (it sees sites, knowledge and records, TE-1.5a)
 
 thresholds:
-  loop_same_action: 3        # GA-3.5: same action on same element N times
+  loop_same_action: 3        # GA-3.5: same action on same element N times among the last loop_window actions
+  loop_window: 8             # GA-3.5: how many recent actions a repeat is counted among
   loop_no_change: 3          # GA-3.5: no page change after N actions
   loop_fallbacks_read_only: 3  # GA-3.5a: fallback attempts a read-only subtask gets before a loop stops it
   login_max_attempts: 2      # LG-1.5

@@ -46,13 +46,24 @@ Marked **[spec]** where a spec change is needed first. Ordered by value within e
       rest of the suite, since every run now has the checker.
 - [ ] A turn that asks launches nothing: the coordinator relaunched dropped writes twice in c01ae2bcd107. Proposed:
       launch the turn's subagents, then wait for the answers. Not decided.
-- [ ] Before writing, the checker holds every write of the turn for a gap in one, and counts items not yet done as
-      a gap ("left out"), which is the finish's to judge (held writes twice in c01ae2bcd107). Proposed: each gap
-      names its writes, and only those are held. Not decided.
+- [ ] Two identical items in one multi-row write (two equal payments on the same day) make the brief check refuse
+      the whole batch ("each of several rows goes to a different item"), a9fc1e31d31e. Proposed: number them ("1 of
+      2") when the source has that many.
+- [ ] Pick logging logs the click that opens a dropdown and the click on the option as two picks, both with an empty
+      value ("picked ''"; the value is only in the goal text), a9fc1e31d31e: 26 logged for about 21 changes. Log only
+      the option's click, with its label.
+- [ ] On resume, screenshot numbering restarts at 0001 and overwrites the earlier subagents' screenshots.
+- [ ] Writes on a long list page cost about 100k tokens a row (each step sends the 50-row page, about 36k tokens).
 - [ ] A coordinator run waits as `waiting_for_answers`; the run page's answer form, `bta answer` and email replies
       look for `waiting_for_answer`, so only `bta co answer` works. Proposed: one status. Not decided.
 - [ ] A file-processor at its step limit ends with nothing (both runs on 2026-12-09); its last step should report
       what it saw. Proposed, not decided.
+- [ ] Files pile up as copies of copies, e.g. "Transactions (29) (filtered) (2) (filtered).csv" (user, 2026-12-10).
+      Each run downloads the export once or twice; the "(29)" is the browser's count across all runs, in one shared
+      download folder. The pile-up is file-processors filtering a filtered copy again: 4483bf2fe540 made 16 files from
+      one export, 14 of them copies of copies; bc5ad411ebad had 7 by turn 3. Fix later: name a download by its run
+      and site instead of the browser's counter, and have the coordinator hand a file-processor the run's source
+      file and the earlier filter's description, not the last copy. Not designed yet.
 - [ ] Merge lessons that say the same thing, by topic, so they stop growing with every run (162 active; 35 mention
       the management fee, about 15 saying the same). Proposed: each lesson has a topic, one current lesson per topic,
       a model call merges a new finding into it (better-tested evidence wins), code keeps history, no secrets, caps

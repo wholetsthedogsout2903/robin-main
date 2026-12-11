@@ -22,6 +22,8 @@ class Budgets(BaseModel):
     service_max_steps: int = 8
     subagent_max_seconds: int = 900  # a backstop: stopped by time, a subagent leaves only its last note
     stuck_after: int = 10   # page changes, all back to pages it had been on, before a browser subagent must finish
+    loop_warnings: int = 1  # times a browser subagent repeating the same action is warned before it may only finish
+    rows_per_write: int = 10  # rows one site write subagent may make, one per item, of the same kind on the same site
     max_tokens: int = 0     # per run; 0: the agent's role limit
     question_rounds: int = 2   # times a run may stop to ask the requester; after that it goes on with best guesses
 

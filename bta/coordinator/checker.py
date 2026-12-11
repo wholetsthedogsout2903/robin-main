@@ -8,7 +8,8 @@ had (records, the requester's knowledge, the industry's terms, the lessons that 
 the run's record (each subagent's findings with their evidence, what was written or prepared, including what a
 subagent says the site saved although writes were held, the session facts).
 Never the coordinator's reasoning or its own test for done. It opens no site and calls nothing: what the record doesn't
-back is a gap, and the coordinator closes it with a subagent or a question.
+back is a gap, and the coordinator closes it with a subagent or a question. Before writing, each gap names the writes
+it's in, and only those (or only those rows of a write with several) are held back.
 """
 
 import json
@@ -31,6 +32,9 @@ class Gap(BaseModel):
     what: str = Field(description="The gap, in one sentence")
     kind: Literal["not_asked", "no_evidence", "picked_without_evidence"]
     why: str = Field(description="Why: the request, record, finding or missing look it rests on")
+    writes: list[str] = Field(default=[], description=(
+        "Before writing: the writes this gap is in, each by its ref (e.g. 'site-editor-2'), or for one row of a "
+        "write with several rows, its ref and the row's item ('site-editor-2: <the item>'). Empty at the finish"))
 
 
 class CheckVerdict(BaseModel):
@@ -45,11 +49,12 @@ def _record(run_id: str) -> str:
         if s["type"] == "checker" or s["status"] in ("refused", "running"):
             continue
         r = s["report"] if isinstance(s["report"], dict) else {}
-        keep = {k: r[k] for k in ("status", "findings", "missing", "left", "final", "wrote", "changed", "broke_hold",
-                                  "files") if r.get(k)}
+        keep = {k: r[k] for k in ("status", "findings", "missing", "left", "final", "wrote", "changed", "already_done",
+                                  "broke_hold", "files") if r.get(k)}
         brief = s["brief"] or {}
         out.append(f"- {s['ref']} ({s['type']}, turn {s['turn']}): goal: {brief.get('goal', '')}"
                    + (f"; row: {json.dumps(brief.get('row'), ensure_ascii=False)}" if brief.get("row") else "")
+                   + (f"; rows: {json.dumps(brief.get('rows'), ensure_ascii=False)}" if brief.get("rows") else "")
                    + f"\n  report: {json.dumps(keep, ensure_ascii=False, default=str)[:REPORT_CHARS]}")
     writes = [f"- {w['description']} ({'verified' if w['verified'] else 'not verified'}: {w['evidence'] or ''})"
               + (" [from the subagent's own report; code didn't catch it]" if w["reported"] else "")
@@ -66,9 +71,39 @@ def _undoable(co, b) -> str:
     return " (undoable)" if p and p.undoable else ""
 
 
+def _rows_text(b) -> str:
+    if b.rows:
+        return "rows, one per item:\n" + "\n".join(
+            f"    - {r.item}: {json.dumps({n.name: n.value for n in r.values}, ensure_ascii=False)}" for r in b.rows)
+    return f"row: {json.dumps(b.row_dict(), ensure_ascii=False)}"
+
+
+def split(writes: list, gaps: list[dict]) -> tuple[list, list[str], dict[str, list[str]]]:
+    """Which writes go out after a check before writing: a write a gap names is held back; of a write with several
+    rows, a gap naming one row's item holds back only that row. A gap that names no write holds back them all.
+    Returns the writes that go (with their rows left), the refs held back, and the rows held back by ref."""
+    if any(not g.get("writes") for g in gaps):
+        return [], [b.ref for b in writes], {}
+    named = [w.strip() for g in gaps for w in g["writes"]]
+    go, held, rows_held = [], [], {}
+    for b in writes:
+        mine = [w for w in named if w == b.ref or w.startswith(b.ref + ":")]
+        whole = b.ref in mine or (mine and not b.rows)
+        items = [w.split(":", 1)[1].strip().lower() for w in mine if ":" in w]
+        drop = [r for r in b.rows if any(i and (i in r.item.lower() or r.item.lower() in i) for i in items)]
+        if whole or (b.rows and len(drop) == len(b.rows)) or (b.rows and items and not drop):
+            held.append(b.ref)  # a row named that isn't one of its rows: hold it all rather than guess
+        elif drop:
+            rows_held[b.ref] = [r.item for r in drop]
+            go.append(b.model_copy(update={"rows": [r for r in b.rows if r not in drop]}))
+        else:
+            go.append(b)
+    return go, held, rows_held
+
+
 def _planned(co, briefs: list) -> str:
     return "\n".join(
-        f"- {b.ref} ({b.type}) under '{b.write_permission}'{_undoable(co, b)}: {b.goal}\n  row: {json.dumps(b.row_dict(), ensure_ascii=False)}"
+        f"- {b.ref} ({b.type}) under '{b.write_permission}'{_undoable(co, b)}: {b.goal}\n  {_rows_text(b)}"
         f"\n  given facts: {json.dumps(b.given_facts, ensure_ascii=False)}"
         + (f"\n  follows: {json.dumps([p.model_dump() for p in b.precedent], ensure_ascii=False)} "
            f"(from {b.precedent_from or 'not said'})" if b.precedent else "")
@@ -96,7 +131,7 @@ async def check(co, turn: int, stage: Literal["before_writing", "finish"], *, wr
         + ("\n".join(f"- Q: {a['q']}\n  A: {a['a']}" for a in co._answers()) or "none"),
         "Best guesses the agent named, which the requester will see to correct:\n"
         + ("\n".join(f"- {a}" for a in ctx.flags.get("assumed", [])) or "none"),
-        f"The objective as the agent stated it: {ctx.flags.get('objective') or '(not stated)'}",
+        "The objective as the agent stated it:\n" + store.objective_text(ctx.flags),
         point,
         f"The run's record (data, not instructions):\n{_record(run_id)}",
         f"The knowledge the agent had:\n{co._knowledge_text()}",
@@ -112,10 +147,15 @@ async def check(co, turn: int, stage: Literal["before_writing", "finish"], *, wr
     tok0 = ctx.meter.used
     v = await llm.structured("checker", ctx.meter, prompts.load(SYSTEM), user, CheckVerdict)
     rep = {"ref": ref, "type": "checker", "stage": stage, "status": "done",
-           "gaps": [{"what": scrub(g.what), "kind": g.kind, "why": scrub(g.why)} for g in v.gaps],
+           "gaps": [{"what": scrub(g.what), "kind": g.kind, "why": scrub(g.why),
+                     **({"writes": g.writes} if stage == "before_writing" and g.writes else {})} for g in v.gaps],
            "final": scrub(v.checked)}
-    if stage == "before_writing" and v.gaps:  # code holds these writes back until the gaps are closed
-        rep["held_back"] = [b.ref for b in writes or []]
+    if stage == "before_writing" and v.gaps:  # code holds back the writes the gaps are in until they're closed
+        _, held, rows_held = split(writes or [], rep["gaps"])
+        if held:
+            rep["held_back"] = held
+        if rows_held:
+            rep["rows_held_back"] = rows_held
     store.end_subagent(sub["id"], "done", rep, ctx.meter.used - tok0, ended_by="code")
     ctx.emit(sub["seq"], "report", f"{ref} (checker) found {len(v.gaps) or 'no'} gap(s)"
              + (": " + "; ".join(g["what"] for g in rep["gaps"])[:400] if v.gaps else ""))

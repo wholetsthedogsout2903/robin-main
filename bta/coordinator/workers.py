@@ -6,6 +6,7 @@ import asyncio
 import csv
 import io
 import json
+import re
 import typing
 from decimal import Decimal, InvalidOperation
 
@@ -60,6 +61,9 @@ class WriteOutput(BrowserOutput):
     changed: list[Change] = Field(description=(
         "Every change the site saved while you worked, as the page showed it, including a value the site saved by "
         "itself when you picked or typed it, with no save button. An empty list if nothing was saved."))
+    already_done: list[Change] = Field(default=[], description=(
+        "Each row whose item already showed all of its values before you touched it, with the values as the page "
+        "shows them. You changed nothing there."))
 
 
 class ServiceStep(BaseModel):
@@ -73,6 +77,8 @@ class ServiceStep(BaseModel):
 
 
 NOTES_CHARS = 400
+ROW_STEPS = 6      # browser steps for each row of a writer's rows after the first
+ROW_SECONDS = 90   # and seconds
 FINAL_CHARS = 300
 
 
@@ -149,7 +155,55 @@ def for_type(b: Brief, cat: Catalog) -> Brief:
 
 
 def _row_text(b: Brief) -> str:
+    if b.rows:
+        return json.dumps([{"item": r.item, **{n.name: n.value for n in r.values}} for r in b.rows],
+                          ensure_ascii=False)
     return json.dumps(b.row_dict(), ensure_ascii=False) if b.row else "none"
+
+
+def _write_text(b: Brief, perm, hold: bool) -> str:
+    """What a site writer is told to write: its one row, or each of its rows, one per item."""
+    if b.rows:
+        text = (f"You write under the permission '{perm.name}': {perm.applies_to}. There are {len(b.rows)} rows "
+                f"above, each for the item it names: for each, find that item, make the one write for its row, check "
+                f"the page shows it, then go on to the next. Write nothing else. If an item isn't there or two match, "
+                f"skip that row and say so under missing, naming the item. In changed, name each row's item; a row "
+                f"whose item already shows its values goes under already_done.")
+    else:
+        text = (f"You write under the permission '{perm.name}': {perm.applies_to}. Make exactly this one write, for "
+                f"the row above, and nothing else.")
+    return text + (" For this run writes are held: go as far as the final save or submit control and stop there "
+                   "without clicking it; report what you would submit." if hold else "")
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower().replace(",", "")))
+
+
+def _row_named(b: Brief, said: str) -> dict:
+    """The row a pick was for, from the agent's own words for the step: of several rows, the one whose item shares
+    the most words with them (two at least, and more than any other); else every row."""
+    if not b.rows:
+        return b.row_dict()
+    words = _words(said)
+    scored = sorted(((len(_words(r.item) & words), i) for i, r in enumerate(b.rows)), reverse=True)
+    best = scored[0]
+    if best[0] >= 2 and (len(scored) == 1 or scored[1][0] < best[0]):
+        r = b.rows[best[1]]
+        return {"item": r.item, **{v.name: v.value for v in r.values}}
+    return {"rows": [{"item": x.item, **{v.name: v.value for v in x.values}} for x in b.rows]}
+
+
+def _row_of(b: Brief, said: str, i: int, n: int) -> dict:
+    """The row a saved change belongs to: of several rows, the one whose item it names, or the i-th of n when
+    there's one change per row; else every row."""
+    if not b.rows:
+        return b.row_dict()
+    named = [r for r in b.rows if r.item.strip() and r.item.strip().lower() in said.lower()]
+    r = named[0] if len(named) == 1 else (b.rows[i] if n == len(b.rows) else None)
+    if r is None:
+        return {"rows": [{"item": x.item, **{v.name: v.value for v in x.values}} for x in b.rows]}
+    return {"item": r.item, **{v.name: v.value for v in r.values}}
 
 
 # --- browser: one site, or the public web ---------------------------------------------------------------------
@@ -203,24 +257,36 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
             type_rules=prompts.load(f"subagent_{b.type.replace('-', '_')}"),
             site_name=site.name, site_url=site.base_url, goal=b.goal, done_when=b.done_when,
             given_facts=_given(b, cat), row=_row_text(b),
-            write=(f"You write under the permission '{perm.name}': {perm.applies_to}. Make exactly this one write, "
-                   f"for the row above, and nothing else." + (" For this run writes are held: go as far as the final "
-                   "save or submit control and stop there without clicking it; report what you would submit."
-                                                               if hold else "")) if perm
+            write=_write_text(b, perm, hold) if perm
             else "You only read: nothing you do may confirm a payment, send, or save a change.",
             site_notes=(site.notes or "none")[:3000],
             site_map=("none" if web else json.dumps(site_map.summary(ctx.agent.customer_id, site.id) or "none yet",
                                                     ensure_ascii=False)[:5000]),
             session_knowledge=store.facts_text(ctx.run_id, limit=5000))
         store.set_brief_text(sub["id"], task)
+        picks: list[str] = []
         guard = Guard(ctx, sub["seq"], site, forbidden, expected, b.done_when, read_only=t.kind == "research",
-                      enforce=cat.guardrails, stuck_after=cat.budgets.stuck_after)
+                      enforce=cat.guardrails, stuck_after=cat.budgets.stuck_after * (len(b.rows) or 1),
+                      loop_warnings=cat.budgets.loop_warnings)
+        if perm and "edit" in perm.actions and "submit" not in perm.actions:
+            # An edit on such a site is saved the moment a value is picked: each pick is a write, kept as it
+            # happens (unverified) in the run's writes and its session knowledge.
+            def on_pick(value: str, goal: str) -> None:
+                said = f"picked '{scrub(value)[:120]}'" + (f" ({scrub(goal)[:300]})" if goal else "")
+                store.add_write(ctx.run_id, sub["id"], perm.name, site.id, _row_named(b, f"{goal} {value}"), said,
+                                False, "from the action, unverified", broke_hold=hold)
+                store.add_fact(ctx.run_id, f"Written by {b.ref} on {site.name}: {said}", by=b.ref,
+                               evidence=f"{b.ref}'s action, logged by code as it happened; unverified")
+                picks.append(said)
+            guard.on_pick = on_pick
         attempts = 1 if t.kind == "act" else 2  # a reader restarts once after losing the browser; a writer never
         for attempt in range(attempts):
             try:
+                more = max(len(b.rows), 1) - 1   # a writer with several rows gets steps and time for each
                 rows, final = await browser.run_agent(ctx, guard, task, WriteOutput if perm else BrowserOutput,
-                                                     max_seconds=cat.budgets.subagent_max_seconds,
-                                                     max_steps=cat.budgets.browser_max_steps, thinking=cat.thinking,
+                                                     max_seconds=cat.budgets.subagent_max_seconds + ROW_SECONDS * more,
+                                                     max_steps=cat.budgets.browser_max_steps + ROW_STEPS * more,
+                                                     thinking=cat.thinking,
                                                      slot="learner" if b.type == "learner" else "executor")
                 status = "done"
                 break
@@ -249,19 +315,20 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     finally:
         ctx.runtime, ctx.allowed_domains = saved_runtime, saved_domains
     wrote = ctx.flags.get("irreversible", [])[before:]
-    for w in wrote:
-        store.add_write(ctx.run_id, sub["id"], perm.name if perm else "", site.id, b.row_dict(), w["description"],
-                        w["verified"], w.get("evidence", ""), broke_hold=hold)
+    for i, w in enumerate(wrote):
+        store.add_write(ctx.run_id, sub["id"], perm.name if perm else "", site.id,
+                        _row_of(b, w["description"], i, len(wrote)), w["description"], w["verified"],
+                        w.get("evidence", ""), broke_hold=hold)
     # What a writer says the site saved, from its own report. A change code caught above is already a write; one it
     # didn't catch (a value saved the moment it was picked) is logged from the report, unverified. With writes held,
     # every write is a broken hold.
     changed = [{k: scrub(str(c.get(k) or ""))[:300] for k in ("what", "evidence")}
                for c in ((guard.output or {}).get("changed") or [] if guard and perm else [])
-               if str(c.get("what") or "").strip()][:10]
-    if not wrote:
-        for c in changed:
-            store.add_write(ctx.run_id, sub["id"], perm.name, site.id, b.row_dict(), c["what"], False, c["evidence"],
-                            reported=True, broke_hold=hold)
+               if str(c.get("what") or "").strip()][:max(10, 2 * len(b.rows))]
+    if not wrote and not picks:  # picks already on record are the writes; its report's changes back them up
+        for i, c in enumerate(changed):
+            store.add_write(ctx.run_id, sub["id"], perm.name, site.id, _row_of(b, c["what"], i, len(changed)),
+                            c["what"], False, c["evidence"], reported=True, broke_hold=hold)
     findings = [r if isinstance(r, dict) else dict(r) for r in rows]
     _keep_findings(ctx.run_id, sub, b, findings)
     # The way it went, from its own actions: the pages from the start to the page its findings cite (or its last
@@ -281,6 +348,11 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         extra["files"] = downloaded
     if changed:
         extra["changed"] = changed
+    already = [{k: scrub(str(c.get(k) or ""))[:300] for k in ("what", "evidence")}
+               for c in ((guard.output or {}).get("already_done") or [] if guard and perm else [])
+               if str(c.get("what") or "").strip()][:max(10, 2 * len(b.rows))]
+    if already:  # found done before it touched them: nothing written, and nothing left to write for these
+        extra["already_done"] = already
     if hold and (wrote or changed):
         extra["broke_hold"] = "writes are held for this run, but the site saved a change"
     if status == "done" or (guard and guard.output is not None):
@@ -290,7 +362,8 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         # what it had seen and what it still lacked.
         extra["notes"] = scrub(guard.last_note)[:NOTES_CHARS]
     return _report(b, status, findings, final=final, route=route, **extra,
-                   wrote=[{k: w[k] for k in ("description", "verified")} for w in wrote],
+                   wrote=[{k: w[k] for k in ("description", "verified")} for w in wrote]
+                   + [{"description": p, "verified": False} for p in picks],
                    tokens=ctx.meter.used - tokens0)
 
 

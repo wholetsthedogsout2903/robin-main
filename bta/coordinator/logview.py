@@ -64,7 +64,7 @@ def text(run_id: str) -> str:
     flags = run["flags"] or {}
     out += [f"RUN {run_id} · {run['status']}" + (f" ({run['stop_reason']}: {run['stop_detail']})"
                                                  if run["stop_reason"] else ""),
-            f"Task: {run['prompt']}", f"Objective: {flags.get('objective')}", f"Test for done: {flags.get('done_test')}",
+            f"Task: {run['prompt']}", store.objective_text(flags),
             f"Tokens: {run['tokens']}" + ("  · writes were held for this run" if flags.get("hold_writes") else ""),
             "", "REPORT", _j(run["report"]), ""]
     first_system = c["turns"][0]["shown_system"] if c["turns"] else ""
@@ -130,9 +130,8 @@ def page(run_id: str, shot_url=None) -> str:
              + (f" · {e(run['stop_reason'] or '')}: {e(run['stop_detail'] or '')}" if run["stop_reason"] else "")
              + f" · {run['tokens']} tokens" + (" · writes held for this run" if flags.get("hold_writes") else "")
              + "</p>",
-             f"<table><tr><th>Task</th><td>{e(run['prompt'])}</td></tr><tr><th>Objective</th><td>"
-             f"{e(str(flags.get('objective')))}</td></tr><tr><th>Test for done</th><td>"
-             f"{e(str(flags.get('done_test')))}</td></tr></table>",
+             f"<table><tr><th>Task</th><td>{e(run['prompt'])}</td></tr><tr><th>Objective</th>"
+             f"<td style='white-space:pre-wrap'>{e(store.objective_text(flags))}</td></tr></table>",
              _det("Report", _pre(run["report"]), True)]
     first_system = c["turns"][0]["shown_system"] if c["turns"] else ""
     timeline = []

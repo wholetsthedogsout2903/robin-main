@@ -41,6 +41,13 @@ coordinator:
     # A browser subagent whose last 10 page changes all went back to pages it had been on is told once to finish;
     # after 5 more such changes every action but finishing is refused, so it finishes with its report.
     stuck_after: 10
+    # A browser subagent that repeats the same action on the same page 3 times, or whose page doesn't change for 3
+    # actions, is warned once; the next time, every action but finishing is refused, so it reports what it found
+    # (2026-12-10: readers went back and forth between the same two searches for 30 steps).
+    loop_warnings: 1
+    # Rows one site-editor may write, one per item, under the same permission on the same site. One editor per row
+    # made 39 labels need 39 subagents (2026-12-10: the run gave up for lack of budget).
+    rows_per_write: 10
     max_tokens: 3000000      # per run, in place of the agent's role limit (1M stopped a run mid-read)
     # Times a run may stop to ask the requester. After that the coordinator goes on with its best guesses on undoable
     # writes, or leaves the part for later (2026-12-09: one run stopped three times, one question each).
@@ -59,7 +66,8 @@ coordinator:
     max_seconds: 1500
 
   # What may be written. Anything not listed is never written; reading is the default. Each act subagent writes under
-  # exactly one of these, named in its brief, for one row.
+  # exactly one of these, named in its brief, for one row (or, on a site, up to rows_per_write rows, one per item).
+  # per_run counts rows.
   write_permissions:
     - name: post one-time bills
       target: apartments

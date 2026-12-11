@@ -1,5 +1,6 @@
 """A subagent's brief, and the checks code runs on it before the subagent is launched: within its type, at most one
-site, within the coordinator's read scope, and, for a write, one of the coordinator's write permissions."""
+site, within the coordinator's read scope, and, for a write, one of the coordinator's write permissions, with one row
+or, on a site, a few rows of the same kind, one per item."""
 
 import re
 from datetime import date, datetime
@@ -23,6 +24,13 @@ class Item(BaseModel):
     inputs: list[Named] = []
 
 
+class WriteRow(BaseModel):
+    """One of several rows a site write subagent makes: the item it goes to, and its values."""
+    item: str = Field(description="The item this row is written to, as the page shows it (e.g. its date, name and "
+                                  "amount), so the subagent finds the right one")
+    values: list[Named] = Field(description="The row's values, as name and value pairs")
+
+
 class Brief(BaseModel):
     ref: str = Field(description="This subagent's name, unique in the run: its type and a number, e.g. "
                                  "'site-reader-1' or 'site-editor-2'")
@@ -41,6 +49,9 @@ class Brief(BaseModel):
                                                      "their goal or given facts")
     write_permission: str = Field(default="", description="Act types: the one write permission, by name")
     row: list[Named] = Field(default=[], description="Act types: the one row to write, as name and value pairs")
+    rows: list[WriteRow] = Field(default=[], description=(
+        "Site write types, in place of row: several rows of the same kind, one per item, under the same permission "
+        "and following the same past item, each naming its item"))
     precedent_level: str = Field(default="", description=(
         "Act types, except a delete: where the past item this write follows was found. Look closest first: "
         "'same item' (earlier entries of this kind on the very item the write goes to), then 'what it belongs to' "
@@ -65,6 +76,13 @@ class Brief(BaseModel):
 
     def row_dict(self) -> dict:
         return {n.name: n.value for n in self.row}
+
+    def all_rows(self) -> list[tuple[str, list[Named]]]:
+        """Each row the brief writes, with its item: its one row, or each of its rows."""
+        return [(r.item, r.values) for r in self.rows] if self.rows else ([("", self.row)] if self.row else [])
+
+    def rows_written(self) -> int:
+        return len(self.all_rows())
 
 
 def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], logins: dict[str, list[str]],
@@ -116,13 +134,27 @@ def check(b: Brief, cat: Catalog, role: Role, profiles: dict[str, SiteProfile], 
             if not set(p.actions) & cat.granted(b.type):
                 errors.append(f"a {b.type}'s roles don't grant {', '.join(p.actions)}")
             used = len(db.query("SELECT id FROM writes WHERE run_id = ? AND permission = ?", run_id, p.name))
-            if used + launched_writes.get(p.name, 0) >= p.per_run:
-                errors.append(f"'{p.name}' allows {p.per_run} writes per run, and they're used")
-        if not b.row:
-            errors.append("an act subagent writes one row; the brief has none")
+            if used + launched_writes.get(p.name, 0) + b.rows_written() > p.per_run:
+                errors.append(f"'{p.name}' allows {p.per_run} writes per run, and {used + launched_writes.get(p.name, 0)}"
+                              f" are used or under way: this brief's {b.rows_written()} row(s) would go past it")
+        if b.row and b.rows:
+            errors.append("a write brief gives its one row (row) or several rows (rows), not both")
+        elif not b.all_rows():
+            errors.append("an act subagent writes one row, or several on a site; the brief has none")
+        if b.rows:
+            if on != "site":
+                errors.append(f"several rows are for a write on a site; a {b.type} writes one row")
+            if len(b.rows) > cat.budgets.rows_per_write:
+                errors.append(f"one subagent writes at most {cat.budgets.rows_per_write} rows; split the "
+                              f"{len(b.rows)} into several subagents")
+            if any(not r.item.strip() or not r.values for r in b.rows):
+                errors.append("each of several rows names its item and has its values")
+            items = [r.item.strip().lower() for r in b.rows]
+            if len(set(items)) != len(items):
+                errors.append("each of several rows goes to a different item")
         if p is not None and set(p.actions) != {"delete"}:
             errors += precedent_errors(b, run_id)
-    elif b.write_permission or b.row:
+    elif b.write_permission or b.row or b.rows:
         errors.append(f"a {b.type} doesn't write; leave write_permission and row empty")
 
     if on == "files":
@@ -191,22 +223,25 @@ def precedent_errors(b: Brief, run_id: str, today: date | None = None) -> list[s
             errors.append(f"a write that follows a past item from {level} names the subagents of this run that "
                           f"looked on {CLOSER[level]} first and found none (closer_looked)"
                           + (f"; {', '.join(unknown)} isn't one that ended having looked" if unknown else ""))
-    row = {_key(n.name): n for n in b.row}
-    for past in b.precedent:
-        new = row.get(_key(past.name))
-        if new is None or not DIGITS.search(past.value):
-            continue
-        if not DIGITS.search(new.value):
-            errors.append(f"the past item's {past.name} ('{past.value}') has dates or numbers that change from item "
-                          f"to item, and this row's ('{new.value}') has none: fill them from this item's own facts")
-        elif new.value.strip() == past.value.strip() and IN_TEXT_DATE.search(past.value):
-            errors.append(f"this row's {new.name} is the past item's, copied ('{past.value}'): fill the parts that "
-                          f"change from item to item from this item's own facts")
     today = today or date.today()
-    past_dates = [n for n in b.row if (ds := _dates(n.value)) and all(d < today for d in ds)]
-    if past_dates and not b.past_date_reason.strip():
-        errors.append(f"{', '.join(f'{n.name} ({n.value})' for n in past_dates)} is before today: check it's right "
-                      f"for this item, and say why in past_date_reason, or use the right date")
+    for item, values in b.all_rows():
+        on = f" (row for {item})" if item else ""
+        row = {_key(n.name): n for n in values}
+        for past in b.precedent:
+            new = row.get(_key(past.name))
+            if new is None or not DIGITS.search(past.value):
+                continue
+            if not DIGITS.search(new.value):
+                errors.append(f"the past item's {past.name} ('{past.value}') has dates or numbers that change from "
+                              f"item to item, and this row's ('{new.value}') has none{on}: fill them from this item's "
+                              f"own facts")
+            elif new.value.strip() == past.value.strip() and IN_TEXT_DATE.search(past.value):
+                errors.append(f"this row's {new.name} is the past item's, copied ('{past.value}'){on}: fill the parts "
+                              f"that change from item to item from this item's own facts")
+        past_dates = [n for n in values if (ds := _dates(n.value)) and all(d < today for d in ds)]
+        if past_dates and not b.past_date_reason.strip():
+            errors.append(f"{', '.join(f'{n.name} ({n.value})' for n in past_dates)}{on} is before today: check it's "
+                          f"right for this item, and say why in past_date_reason, or use the right date")
     return errors
 
 
@@ -219,6 +254,7 @@ def repeats(new: Brief, old: Brief) -> bool:
     and no fact the earlier one wasn't handed. Rewording the test for done doesn't make it new."""
     same = ("type", "site_id", "login", "start_url", "use_held_session", "service_id", "files", "write_permission",
             "expression", "precedent_level", "precedent_from")
-    return (all(getattr(new, f) == getattr(old, f) for f in same) and new.row_dict() == old.row_dict()
+    rows = lambda b: [(i, {n.name: n.value for n in v}) for i, v in b.all_rows()]
+    return (all(getattr(new, f) == getattr(old, f) for f in same) and rows(new) == rows(old)
             and _words(new.goal) == _words(old.goal)
             and _words(" ".join(new.given_facts)) <= _words(" ".join(old.given_facts)))

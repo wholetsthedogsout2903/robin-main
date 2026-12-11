@@ -22,6 +22,9 @@
 {% if r.answer %}<h3>Answer</h3><p style="white-space:pre-wrap">{{ r.answer }}</p>{% endif %}
 <table>
 <tr><th>Objective</th><td>{{ r.objective }}</td></tr>
+{% if r.objective_parts %}<tr><th>Items</th><td>{{ r.objective_parts['items'] }}</td></tr>
+<tr><th>Each item ends with</th><td>{% for q in r.objective_parts.each_item %}{{ q.what }} <span class="muted">(from the {{ q.source }}{% if q.ref %}: “{{ q.ref }}”{% endif %})</span><br>{% endfor %}</td></tr>
+{% if r.objective_parts.not_included %}<tr><th>Not included</th><td>{% for x in r.objective_parts.not_included %}{% if x is string %}{{ x }}{% else %}{{ x.what }} <span class="muted">(from the {{ x.source }}: “{{ x.ref }}”)</span>{% endif %}<br>{% endfor %}</td></tr>{% endif %}{% endif %}
 <tr><th>Test for done</th><td>{{ r.done_test }}</td></tr>
 <tr><th>Sources</th><td>{% for s in r.sources %}{{ s }}<br>{% else %}none{% endfor %}</td></tr>
 <tr><th>Subagents</th><td>{% for s in r.subagents %}{{ s.ref }} · {{ s.type }} · {{ s.status }}<br>{% else %}none{% endfor %}</td></tr>

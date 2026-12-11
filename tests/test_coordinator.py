@@ -14,7 +14,7 @@ import yaml
 from bta import config, db
 from bta.config import agent_and_role, site_profiles
 from bta.coordinator import catalog, logview, loop, store, workers
-from bta.coordinator.brief import Brief, Item, Named, check, precedent_errors
+from bta.coordinator.brief import Brief, Item, Named, WriteRow, check, precedent_errors
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def test_CO_4_3_a_write_needs_one_of_the_coordinators_permissions_for_its_target
     other = next(s for s in agent_and_role(cat.agent_id)[1].allowed_sites if s != p.target and s in site_profiles())
     assert any(f"is for {p.target}" in e for e in _check(ok.model_copy(update={"site_id": other})))
     assert any("one row" in e for e in _check(ok.model_copy(update={"row": []})))
-    assert any("they're used" in e for e in _check(ok, pending={p.name: p.per_run}))
+    assert any("would go past it" in e for e in _check(ok, pending={p.name: p.per_run}))
     assert any("doesn't write" in e for e in _check(Brief(ref="A", type="site-reader", goal="g", done_when="d",
                                                           site_id=p.target, write_permission=p.name)))
 
@@ -173,7 +173,10 @@ def test_CO_2_2_the_calculator_runs_by_code_once_per_item():
 
 
 def _decision(**kw):
-    base = dict(objective="obj", done_test="test", assessment="a", decision="d", plan=[])
+    base = dict(objective=loop.Objective(goal="obj", items="items", done_test="test",
+                                         each_item=[loop.Requirement(what="w", source="industry's terms",
+                                                                     ref="portal")]),
+                assessment="a", decision="d", plan=[])
     return loop.Decision(**{**base, **kw})
 
 
@@ -206,6 +209,59 @@ def test_CO_5_the_coordinator_keeps_each_turn_each_brief_and_each_report(fake):
     for part in ("COORDINATOR TURN 1", "SHOWN (user message)", "SUBAGENT calculator-1", "BRIEF", "CODE CHECKS", "REPORT"):
         assert part in log
     assert "<details" in logview.page(run_id)
+
+
+def test_CO_1_the_first_turns_objective_is_kept_with_what_each_item_ends_with_and_shown_to_later_turns_and_checker(fake):
+    db.init()
+    first = loop.Objective(goal="obj", items="the rows of one period", done_test="every row has both labels",
+                           each_item=[loop.Requirement(what="label A", source="request", ref="A Task"),
+                                      loop.Requirement(what="label B at its most detailed level",
+                                                       source="industry's terms", ref="portal")],
+                           not_included=[loop.Exclusion(what="rows of other periods: the request names one",
+                                                        source="request", ref="a task")])
+    later = first.model_copy(update={"goal": "a narrower objective"})
+    fake.responses["Decision"] = [_decision(objective=first),
+                                  _decision(objective=later, finish="done", answer="done", sources=["s"])]
+    run_id = loop.submit("a task", "alice")
+    rep = asyncio.run(loop.execute(run_id))
+    assert rep["objective"] == "obj" and rep["done_test"] == "every row has both labels"
+    assert rep["objective_parts"]["each_item"][1] == {"what": "label B at its most detailed level",
+                                                      "source": "industry's terms", "ref": "portal"}
+    shown = ("Objective: obj\nItems: the rows of one period\nEach item ends with:\n- label A (from the request: \"A Task\")\n"
+             "- label B at its most detailed level (from the industry's terms: \"portal\")\nNot included:\n"
+             "- rows of other periods: the request names one (from the request: \"a task\")\n"
+             "Test for done: every row has both labels")
+    assert shown in store.turns(run_id)[1]["shown_user"] and "a narrower objective" not in store.turns(run_id)[1]["shown_user"]
+    check = next(s for s in store.subagents(run_id) if s["type"] == "checker")
+    assert shown in check["brief_text"] and shown in logview.text(run_id)
+    assert "Objective: x\nTest for done: y" == store.objective_text({"objective": "x", "done_test": "y"})  # older runs
+    old = {"goal": "g", "items": "i", "done_test": "t", "each_item": [{"what": "w", "source": "request"}],
+           "not_included": ["n"]}  # parts from before refs
+    assert "- w (from the request)\nNot included:\n- n\n" in store.objective_text({"objective_parts": old})
+
+
+def test_CO_1_each_part_of_the_objective_must_quote_its_source_else_it_is_asked_again_once(fake):
+    db.init()
+    req = loop.Requirement(what="label A", source="request", ref="label every row")
+    made_up = loop.Requirement(what="label C", source="lessons", ref="a lesson nobody wrote")
+    first = loop.Objective(goal="obj", items="rows", done_test="t", each_item=[req, made_up],
+                           not_included=[loop.Exclusion(what="sending it", source="request", ref="don't send it")])
+    again = first.model_copy(update={"not_included": [
+        loop.Exclusion(what="sending it", source="request", ref="never send"),  # still not in the request
+        loop.Exclusion(what="the old rows", source="request", ref="(not the OLD rows)")]})
+    fake.responses["Decision"] = [_decision(objective=first), _decision(objective=again),
+                                  _decision(finish="cannot", answer="no")]
+    run_id = loop.submit("Label every row, not the old rows", "alice")
+    asyncio.run(loop.execute(run_id))
+    decisions = [t for k, t in fake.calls if k == "Decision"]
+    assert "From code, about the objective" not in decisions[0]
+    assert "'label C' names the lessons, but \"a lesson nobody wrote\" isn't in it" in decisions[1]
+    assert "'sending it' names the request" in decisions[1] and "'label A'" not in decisions[1]
+    parts = db.get_run(run_id)["flags"]["objective_parts"]  # after the one retry
+    assert [x["what"] for x in parts["not_included"]] == ["the old rows"]  # leaving out needs a source
+    assert parts["each_item"][1]["ref"].startswith("(not found in the lessons)")  # doing more is kept
+    assert "From code, about the objective" not in decisions[2]  # asked once, on the first turn only
+    assert len(store.turns(run_id)) == 2
 
 
 def test_CO_1_5_asking_pauses_the_run_and_the_answer_resumes_the_coordinator(fake):
@@ -428,6 +484,36 @@ def test_CO_a_subagent_going_around_the_same_pages_is_told_once_then_may_only_fi
         g.trail.arrive(u + p)
     assert g.circling() == "stop" and g.stuck and g.circling() == "stop"
     assert events.count("stuck") == 3
+
+
+@pytest.mark.parametrize("enforce", [False, True])
+def test_GA_3_5_a_subagent_repeating_itself_is_warned_once_then_may_only_finish_even_with_guardrails_off(enforce):
+    from types import SimpleNamespace
+    from bta.browser.executor import LOOP_STOP, LOOP_WARN, Guard, GuardedTools, loop_key
+    events = []
+    g = Guard(SimpleNamespace(emit=lambda i, kind, d: events.append(kind)), 0, SimpleNamespace(id="s"), set(), [], "",
+              read_only=True, enforce=enforce, stuck_after=10, loop_warnings=1)
+    a = loop_key("input", {"index": 7, "text": "v1"}, "https://s.example.test/list?q=v2", "input", "Search")
+    b = loop_key("input", {"index": 9, "text": "v2"}, "https://s.example.test/list?q=v1", "input", "Search")
+    verdicts = [g.loop.record(k, changed=True) for k in [a, b] * 5]  # two searches, back and forth
+    assert verdicts == [None] * 4 + ["fallback"] + [None] * 4 + ["stop"]
+    if enforce:
+        return  # guardrails on, the loop stops the subtask outright, as before
+    assert g.looped("fallback") == LOOP_WARN and not g.stuck
+    assert g.looped("stop") == LOOP_STOP and g.stuck and events == ["loop", "stuck"]
+
+    class Act:
+        def __init__(self, name):
+            self.name = name
+
+        def model_dump(self, **kw):
+            return {self.name: {}}
+
+    async def ran(*a, **k):
+        return "ran"
+    tools = SimpleNamespace(guard=g, _act=ran)
+    assert "only finishing" in asyncio.run(GuardedTools.act(tools, Act("click"), None)).error
+    assert asyncio.run(GuardedTools.act(tools, Act("done"), None)) == "ran"  # it finishes, with its findings
 
 
 def test_CO_a_subagent_that_ends_short_reports_what_it_found_whats_missing_and_the_same_dead_end(fake, monkeypatch):
@@ -849,6 +935,134 @@ def test_CO_1_7_writes_with_gaps_are_held_back_while_the_turns_other_subagents_g
     assert "MY OWN REASONING" not in brief and "MY OWN TEST" not in brief
 
 
+def _batch(n=3, ref="site-editor-1"):
+    p = next(p for p in catalog.load().write_permissions if p.target == "stessa" and p.actions == ["edit"])
+    return Brief(ref=ref, type="site-editor", goal="label rows", done_when="each row shows its labels",
+                 site_id=p.target, write_permission=p.name, precedent_level="a record or lesson",
+                 precedent_from="record 1", rows=[WriteRow(item=f"item {i}", values=[Named(name="k", value=f"v{i}")])
+                                                  for i in range(n)]), p
+
+
+def test_CO_4_3_a_site_writer_takes_a_few_rows_of_the_same_kind_one_per_item_counted_against_the_limit():
+    b, p = _batch(3)
+    assert _check(b) == []
+    cat = catalog.load()
+    assert any(f"at most {cat.budgets.rows_per_write} rows" in e for e in _check(_batch(cat.budgets.rows_per_write + 1)[0]))
+    assert any("not both" in e for e in _check(b.model_copy(update={"row": [Named(name="k", value="v")]})))
+    assert any("different item" in e for e in _check(b.model_copy(update={"rows": [b.rows[0], b.rows[0]]})))
+    assert any("names its item" in e for e in _check(b.model_copy(update={"rows": [WriteRow(item=" ", values=b.rows[0].values)]})))
+    assert any("would go past it" in e for e in _check(b, pending={p.name: p.per_run - 2}))   # 3 rows count as 3
+    assert _check(b, pending={p.name: p.per_run - 3}) == []
+    service = next(x for x in cat.write_permissions if x.target in ("gmail", "texts", "pdf"))
+    svc = Brief(ref="S", type="service-writer", goal="g", done_when="d", service_id=service.target,
+                write_permission=service.name, precedent_level="a record or lesson", precedent_from="record 1",
+                rows=b.rows)
+    assert any("several rows are for a write on a site" in e for e in _check(svc))
+    stale = b.model_copy(update={"rows": [WriteRow(item="item 0", values=[Named(name="date", value="01/02/2020")])]})
+    assert any("(row for item 0) is before today" in e for e in _check(stale))   # each row checked
+
+
+def test_CO_1_7_a_gap_holds_back_only_the_writes_and_rows_it_names_and_items_not_in_this_batch_are_no_gap():
+    from bta.coordinator.checker import split
+    one, _ = _batch(3, "site-editor-1")
+    two, _ = _batch(2, "site-editor-2")
+    go, held, rows = split([one, two], [{"writes": ["site-editor-1: item 1"]}])
+    assert held == [] and rows == {"site-editor-1": ["item 1"]}
+    assert [r.item for r in go[0].rows] == ["item 0", "item 2"] and go[1] == two
+    go, held, _ = split([one, two], [{"writes": ["site-editor-2"]}])
+    assert go == [one] and held == ["site-editor-2"]
+    go, held, _ = split([one, two], [{"writes": []}])   # a gap that names no write holds them all
+    assert go == [] and held == ["site-editor-1", "site-editor-2"]
+    go, held, _ = split([one], [{"writes": ["site-editor-1: an item it doesn't have"]}])
+    assert go == [] and held == ["site-editor-1"]
+    text = (Path(__file__).parents[1] / "bta" / "prompts" / "checker.md").read_text()
+    assert "items these writes don't cover aren't a gap here" in text
+
+
+def test_CO_1_7_a_writes_gap_holds_back_only_its_rows_and_the_rest_go(fake):
+    from bta.coordinator.checker import CheckVerdict, Gap
+    db.init()
+    b, _ = _batch(3)
+    fake.responses["CheckVerdict"] = CheckVerdict(checked="c", gaps=[
+        Gap(what="item 1's value has no evidence", kind="no_evidence", why="no finding", writes=["site-editor-1: item 1"])])
+    co = loop.Coordinator(loop.submit("a task", "alice"))
+    launch, reports = asyncio.run(co._check_writes(_decision(launch=[b]), 1))
+    assert [r.item for r in launch[0].rows] == ["item 0", "item 2"]
+    assert reports[0]["rows_held_back"] == {"site-editor-1": ["item 1"]} and "held_back" not in reports[0]
+    assert "item 1:" in fake.calls[-1][1] and "rows, one per item" in fake.calls[-1][1]   # the checker saw each row
+
+
+def test_CO_4_a_writer_with_several_rows_is_told_each_item_and_each_saved_change_is_kept_with_its_row():
+    b, p = _batch(3)
+    text = workers._write_text(b, p, hold=False)
+    assert "3 rows" in text and "for each, find that item" in text and "name each row's item" in text
+    assert '"item": "item 2"' in workers._row_text(b)
+    assert workers._row_of(b, "Saved item 2: k = v2", 0, 1) == {"item": "item 2", "k": "v2"}   # named
+    assert workers._row_of(b, "saved", 1, 3) == {"item": "item 1", "k": "v1"}                  # one per row
+    assert len(workers._row_of(b, "saved", 0, 2)["rows"]) == 3                                  # can't tell: all
+    one = b.model_copy(update={"rows": [], "row": [Named(name="k", value="v")]})
+    assert workers._row_of(one, "saved", 0, 1) == {"k": "v"}
+
+
+def test_CO_4_a_value_picked_on_a_site_that_saves_on_pick_is_logged_as_it_happens_with_its_row(fake):
+    from types import SimpleNamespace
+    from browser_use.agent.views import ActionResult
+    from bta.browser.executor import Guard, log_pick
+    picked = []
+    g = Guard(SimpleNamespace(emit=lambda *a, **k: None), 1, SimpleNamespace(name="s", id="s"), set(), [], "d")
+    g.agent = SimpleNamespace(state=SimpleNamespace(last_model_output=SimpleNamespace(next_goal="the goal")))
+    log_pick(g, "click", {}, "Value A", {"role": "option"}, ActionResult())
+    assert picked == []                                       # nothing listens: not a writer that saves on pick
+    g.on_pick = lambda value, goal: picked.append((value, goal))
+    log_pick(g, "click", {}, "Value A", {"role": "option"}, ActionResult())
+    log_pick(g, "click", {}, "Open", {"role": "button"}, ActionResult())          # not a pick
+    log_pick(g, "click", {}, "Value B", {"role": "option"}, ActionResult(error="no such element"))   # didn't happen
+    log_pick(g, "select_dropdown", {"text": "Value C"}, "", {}, ActionResult())
+    assert picked == [("Value A", "the goal"), ("Value C", "the goal")]
+    b, _ = _batch(3)
+    assert workers._row_named(b, "Select v1 for the item 1 row")["item"] == "item 1"
+    assert "rows" in workers._row_named(b, "Select v1 for the row")              # can't tell which: all rows
+
+
+def test_CO_4_a_writer_cut_off_before_its_report_has_what_code_logged_in_its_report(fake):
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    co = loop.Coordinator(run_id)
+    sub = store.new_subagent(run_id, 1, "site-editor-1", "site-editor", "act", {}, [])
+    other = store.new_subagent(run_id, 1, "site-editor-2", "site-editor", "act", {}, [])
+    store.add_write(run_id, sub["id"], "P", "site", {"k": "v"}, "picked 'v'", False, "from the action, unverified")
+    store.add_write(run_id, other["id"], "P", "site", {"k": "w"}, "picked 'w'", False, "from the action, unverified")
+    assert co._wrote(sub) == {"wrote": [{"description": "picked 'v'", "verified": False}]}
+    assert co._wrote(store.new_subagent(run_id, 1, "site-editor-3", "site-editor", "act", {}, [])) == {}
+
+
+def test_CO_4_a_subagent_the_runs_stop_cuts_off_passes_on_its_last_note_also_when_the_run_is_resumed(fake):
+    db.init()
+    run_id = loop.submit("a task", "alice")
+    co = loop.Coordinator(run_id)
+    sub = store.new_subagent(run_id, 1, "site-editor-1", "site-editor", "act", {}, [])
+    for i, note in enumerate(["first look", "items 1 and 2 already show their values"], 1):
+        db.add_agent_step(run_id, sub["seq"], {"step": i, "data": {"memory": note}})
+    assert co._cut_off(sub) == {"notes": "items 1 and 2 already show their values"}
+    # cut off by code that didn't keep the note yet: a resume adds it
+    store.end_subagent(sub["id"], "stopped", {"ref": "site-editor-1", "status": "stopped", "final": "budget"}, 0)
+    db.update("runs", {"id": run_id}, status="stopped")
+    loop.resume(run_id)
+    [after] = store.subagents(run_id)
+    assert after["report"]["notes"] == "items 1 and 2 already show their values"
+    assert after["report"]["final"] == "budget"
+
+
+def test_GA_3_5_a_writer_with_several_rows_may_do_the_same_actions_once_per_row_but_not_go_back_and_forth():
+    from bta.safety.guardrails import LoopDetector
+    per_row = ["click:field", "click:option-{}", "click:other", "pick:{}", "check:{}"]
+    loop = LoopDetector(same_action=3, no_change=99, window=8)
+    assert all(loop.record(a.format(row), True) is None for row in range(10) for a in per_row)
+    loop = LoopDetector(same_action=3, no_change=99, window=8)  # search, scroll, clear, again: within a few actions
+    cycle = ["type:search a", "scroll", "click:clear", "type:search b", "scroll", "click:clear"]
+    assert "fallback" in [loop.record(a, True) for a in cycle * 2]
+
+
 def test_CO_1_7_writes_with_no_gap_go_out(fake):
     db.init()
     p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
@@ -902,6 +1116,42 @@ def test_CO_4_a_writer_reports_what_the_site_saved_and_code_logs_it_and_flags_a_
     assert "label set to v" in finish_check["brief_text"]
     assert ("SAVED ALTHOUGH WRITES WERE HELD" in finish_check["brief_text"]) == held
     assert ("although writes were held" in rep["answer"] and "label set to v" in rep["answer"]) == held
+
+
+def test_CO_4_a_writer_reports_rows_it_found_already_done_and_the_coordinator_sees_them(fake, monkeypatch):
+    from types import SimpleNamespace
+    from bta.browser import executor, login
+    db.init()
+    p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
+    w = Brief(ref="site-editor-1", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+              write_permission=p.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+              precedent_from="record 1")
+
+    async def nothing(*a, **k):
+        return None
+
+    async def no_files(*a, **k):
+        return []
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=set, new_downloads=no_files)
+
+    async def found_done(ctx, guard, task, out_model, **kw):
+        assert "already_done" in out_model.model_fields
+        guard.output = {"rows": [], "missing": [], "changed": [],
+                        "already_done": [{"what": "item x shows k: v", "evidence": "item page"}]}
+        return [], ""
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(login, "ensure_session", nothing)
+    monkeypatch.setattr(executor, "run_agent", found_done)
+    fake.responses["Decision"] = [_decision(launch=[w]), _decision(finish="done", answer="x was already done")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    assert store.writes(run_id) == []  # nothing was written
+    report = next(s["report"] for s in store.subagents(run_id) if s["ref"] == "site-editor-1")
+    assert report["already_done"] == [{"what": "item x shows k: v", "evidence": "item page"}]
+    finish_check = next(s for s in store.subagents(run_id) if s["ref"] == "checker-2")
+    assert "item x shows k: v" in finish_check["brief_text"]
 
 
 def _q(text="which label for x?", guess="label k"):

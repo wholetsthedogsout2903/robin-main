@@ -10,6 +10,25 @@ from bta.safety.sensitive import scrub
 STATUSES = ("reported", "confirmed", "superseded")
 
 
+def objective_text(flags: dict) -> str:
+    """The objective the first turn stated, laid out part by part, each with the source it rests on. A run from
+    before objectives had parts shows its objective and test for done."""
+    o = flags.get("objective_parts")
+    if not o:
+        return (f"Objective: {flags.get('objective') or '(state it this turn)'}\n"
+                f"Test for done: {flags.get('done_test') or '(state it this turn)'}")
+
+    def part(p) -> str:  # a part from before parts had a ref is plain text, or has no ref
+        if isinstance(p, str):
+            return f"- {p}"
+        return f"- {p['what']} (from the {p['source']}" + (f": \"{p['ref'][:160]}\")" if p.get("ref") else ")")
+
+    return "\n".join([f"Objective: {o['goal']}", f"Items: {o['items']}", "Each item ends with:",
+                      *(part(r) for r in o["each_item"]),
+                      *(["Not included:", *(part(x) for x in o["not_included"])] if o.get("not_included") else []),
+                      f"Test for done: {o['done_test']}"])
+
+
 def _clean(text, limit: int = 20000) -> str:
     return scrub(str(text or ""))[:limit]
 

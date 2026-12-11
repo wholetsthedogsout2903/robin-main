@@ -41,6 +41,11 @@ STUCK_WARN = ("Note from the system: your recent page changes all went back to p
               "you're stuck.")
 STUCK_STOP = ("Refused: you've kept going around the same pages, so only finishing is allowed now. Nothing was done. "
               "Finish now with your findings so far, what's missing and why, and where you're stuck.")
+LOOP_WARN = (" LOOP DETECTED: you are repeating yourself or the page isn't changing. If you already have what the test "
+             "for done needs, finish now with it. Otherwise try one different approach; if that doesn't work, finish "
+             "with success=false and your findings so far.")
+LOOP_STOP = (" LOOP DETECTED again: only finishing is allowed now. Finish now with your findings so far, what's "
+             "missing and why, and where you're stuck.")
 
 
 class Guard:
@@ -48,7 +53,7 @@ class Guard:
 
     def __init__(self, ctx: RunContext, idx: int, site: SiteProfile, forbidden: set[str],
                  irreversible_expected: list[str], success_criteria: str, read_only: bool = False,
-                 enforce: bool = True, stuck_after: int = 0):
+                 enforce: bool = True, stuck_after: int = 0, loop_warnings: int | None = None):
         self.ctx, self.idx, self.site = ctx, idx, site
         # stuck_after > 0: after that many page changes that all went back to pages it had been on, the agent is told
         # once; if it keeps going around them, every action but finishing is refused, so it finishes with a report.
@@ -58,21 +63,30 @@ class Guard:
         self.output: dict | None = None  # what the agent finished with, and whether it said it succeeded
         self.succeeded = True
         # enforce=False: no guardrails. Every action runs; its kind is still classified and logged, a change is still
-        # verified and recorded, and the browser still stays on the step's site. Only the stop button and budgets stop it.
+        # verified and recorded, and the browser still stays on the step's site. Only the stop button and budgets stop
+        # it, and the loop check: after its warnings, an agent that repeats itself may only finish, with its report.
         self.enforce = enforce
         self.forbidden = forbidden
         self.irreversible_expected = irreversible_expected
         self.success_criteria = success_criteria
         self.read_only = read_only and not irreversible_expected  # GA-3.5a
         t = settings().thresholds
+        # loop_warnings: how many times a loop is warned about before it's stopped; unset, the platform's thresholds
         self.loop = LoopDetector(t["loop_same_action"], t["loop_no_change"],
-                                 t["loop_fallbacks_read_only"] if self.read_only else 1)
+                                 loop_warnings if loop_warnings is not None
+                                 else t["loop_fallbacks_read_only"] if self.read_only else 1,
+                                 window=t.get("loop_window", 8))
         self.extracted: list[str] = []
         self.trail = Trail()  # the pages reached and the actions that led to each
         self.last_note = ""  # the agent's own running note at its latest step
         self.refused = 0  # GA-3.5b  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
         self.values: set[str] = set()  # TE-4.9: an agent edit's values to set, normalized
+        # A writer on a site that saves a value the moment it's picked: code is told each pick as it happens, with
+        # the agent's own goal for the step, so the write is on record even if the subagent is cut off before its
+        # report. (value, goal) -> None
+        self.on_pick = None
+        self.agent = None  # the browser agent, for its goal on the current step
         self.deferred_verify = False  # TE-4.10: code checks the result once the agent is done (a removal's confirm)
 
     async def should_stop(self) -> bool:
@@ -106,6 +120,16 @@ class Guard:
                           + ", ".join(self.trail.circled(self.stuck_after)))
             return "warn"
         return ""
+
+    def looped(self, verdict: str) -> str:
+        """The loop check fired: "fallback" warns the agent; "stop", with guardrails off, leaves it only finishing, so
+        it reports what it found instead of being cut off. Returns what the agent is told."""
+        if verdict == "fallback":
+            self.ctx.emit(self.idx, "loop", "Loop detected; told to finish with what it has or try one other approach")
+            return LOOP_WARN
+        self.stuck = True
+        self.ctx.emit(self.idx, "stuck", "Kept repeating itself after the loop warning: only finishing is allowed now")
+        return LOOP_STOP
 
     def halt(self, e: StopRun) -> ActionResult:
         self.stop = self.stop or e
@@ -184,6 +208,20 @@ def chooses_value(g: Guard, kind: str, text: str) -> Classification | None:
     if kind == "click" and g.values and _norm(text) in g.values:
         return Classification("edit", False, "chooses one of the values to set")
     return None
+
+
+def log_pick(g: Guard, name: str, params: dict, text: str, attrs: dict, result: ActionResult) -> None:
+    """A value picked (an option in a list, a dropdown's choice, one of the values to set) by a writer on a site that
+    saves it the moment it's picked: code is told, with the agent's own goal for the step."""
+    if not g.on_pick or name not in ("click", "select_dropdown") or result.error:
+        return
+    if not (attrs.get("role") == "option" or name == "select_dropdown" or _norm(text) in g.values):
+        return
+    try:
+        out = getattr(getattr(g.agent, "state", None), "last_model_output", None)
+        g.on_pick(text or str(params.get("text") or ""), str(getattr(out, "next_goal", "") or ""))
+    except Exception as e:  # keeping the record must never stop the write
+        g.ctx.emit(g.idx, "error_trace", f"Couldn't log a picked value: {scrub(str(e))[:200]}")
 
 
 _LEADS_ON = {"click", "input", "select_dropdown", "navigate"}
@@ -321,7 +359,7 @@ class GuardedTools(Tools):
         g = self.guard
         name = next((k for k, v in action.model_dump(exclude_unset=True).items() if v is not None), "")
         circling = g.circling() if getattr(g, "stuck_after", 0) and name and name != "done" else ""
-        if circling == "stop":
+        if circling == "stop" or (g.stuck and name and name != "done"):
             return ActionResult(error=STUCK_STOP)
         result = await self._act(action, browser_session, *args, **kwargs)
         if circling == "warn" and not result.error:
@@ -426,25 +464,23 @@ class GuardedTools(Tools):
             note = "A verification check appeared and the system completed it. Continue with the task."
             result.extracted_content = f"{result.extracted_content}\n{note}" if result.extracted_content else note
 
+        log_pick(g, name, params, text, attrs, result)
         if c.irreversible and not g.deferred_verify:  # TE-6.2: confirm the result straight after it
             verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")
             g.ctx.record_irreversible(g.idx, None, _describe(name, params, text), verdict.passed, verdict.evidence)
             if g.enforce and not verdict.passed:  # TE-6.3: no retry after an irreversible step
                 return g.halt(StopRun("verification_failed_irreversible", verdict.evidence))
 
-        if g.enforce and name not in _READ_ONLY:  # GA-3.5
+        if name not in _READ_ONLY:  # GA-3.5: with guardrails off too; a loop wastes the budget either way
             after = await g.ctx.runtime.signature()
             key = loop_key(name, params, url, tag, text)
             if name == "scroll":  # scrolling again from a new position isn't repeating the same action
                 key += f":{after[-8:]}"
             verdict = g.loop.record(key, changed=after != before)
-            if verdict == "fallback":
-                g.ctx.emit(g.idx, "loop", "Loop detected; asking the agent to try one different approach")
-                return ActionResult(error=(result.error or "") + " LOOP DETECTED: you are repeating yourself or the "
-                                    "page isn't changing. Try one different approach. If that doesn't work, call "
-                                    "done with success=false.")
-            if verdict == "stop":
+            if verdict == "stop" and g.enforce:
                 return g.halt(StopRun("loop_detected", "loop detected again after the fallback attempt"))
+            if verdict:
+                return ActionResult(error=(result.error or "") + g.looped(verdict))
         return result
 
 
@@ -510,6 +546,7 @@ async def run_agent(ctx: RunContext, guard: Guard, task: str, out_model: type[Ba
 
     async def on_step_start(agent):
         kept["tokens"] = ctx.meter.used
+        guard.agent = agent
         await ctx.runtime.redact()  # GA-3.6: before the DOM is read for the LLM
 
     async def on_step_end(agent):
