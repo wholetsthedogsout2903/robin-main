@@ -46,9 +46,22 @@ class Missing(BaseModel):
     why: str = Field(description="Why, as the site showed it: not shown, behind a sign-in or a fee, an error, down")
 
 
+class Step(BaseModel):
+    verb: typing.Literal["open", "click", "pick", "type", "submit"] = Field(description=(
+        "open an address, click a control, pick an option in a list, type into a field, or submit (the final save "
+        "or send)"))
+    text: str = Field(description=(
+        "The control's or option's label exactly as the page shows it, the text you typed, or the address you "
+        "opened"))
+    field: str = Field(default="", description="For type: the field's label")
+
+
 class BrowserOutput(BaseModel):
     rows: list[Finding]
     missing: list[Missing] = Field(default=[], description="Each part of the goal you didn't get, and why")
+    actions: list[Step] = Field(default=[], description=(
+        "The steps to use for this goal next time, in order from the page you started on: only the ones that got "
+        "you there, leaving out wrong turns, retries, scrolling and reading. Each one a step you took."))
 
 
 class Change(BaseModel):
@@ -100,6 +113,49 @@ def _sign_in_report(run_id: str) -> str:
     row = db.one("SELECT detail FROM events WHERE run_id = ? AND type = 'login' AND detail LIKE ? "
                  "ORDER BY ts DESC LIMIT 1", run_id, "Browser Use sign-in report:%")
     return scrub(row["detail"].split(":", 1)[1].strip())[:NOTES_CHARS] if row else ""
+
+
+def _n(text: str) -> str:
+    return " ".join(str(text or "").replace("…", " ").replace("...", " ").lower().split())
+
+
+def _squash(text: str) -> str:
+    """Letters and digits only: "Pay in Full?" and an element id "PayInFull" are the same name."""
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def checked_actions(reported: list, taken: list[dict]) -> tuple[list[dict], int]:
+    """The steps a subagent says to use, each kept only when it matches an action it took (the same verb, or a click
+    for a pick or a submit; and the same label, text or address, one cut short counting): a step it didn't take
+    isn't passed on. Each kept step gets the page it was taken on. Returns the kept steps and how many were left
+    out."""
+    kept, left_out = [], 0
+    for r in reported or []:
+        r = r if isinstance(r, dict) else dict(r)
+        verb, text = str(r.get("verb") or ""), _n(r.get("text"))
+        hit = None
+        for t in taken:
+            said = _n(t["text"])
+            same_verb = t["verb"] == verb or (verb in ("pick", "submit", "click") and t["verb"] in ("click", "pick",
+                                                                                                    "submit"))
+            if not text or not said or not same_verb:
+                page = _n(t["page"])
+                if verb == "open" and text and page and (text in page or page in text):
+                    hit = {**t, "verb": "open", "text": t["page"]}
+                    break
+                continue
+            if text == said or text.startswith(said) or said.startswith(text) or (len(text) > 3 and text in said) \
+                    or _squash(text) == _squash(said):
+                hit = t
+                break
+        if hit is None:
+            left_out += 1
+            continue
+        step = {"verb": verb, "text": scrub(str(r.get("text") or ""))[:200], "page": hit["page"]}
+        if verb == "type" and (r.get("field") or hit.get("field")):
+            step["field"] = scrub(str(r.get("field") or hit.get("field")))[:80]
+        kept.append(step)
+    return kept, left_out
 
 
 def _keep_findings(run_id: str, sub: dict, b: Brief, findings: list[dict]) -> None:
@@ -331,10 +387,18 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
                             c["what"], False, c["evidence"], reported=True, broke_hold=hold)
     findings = [r if isinstance(r, dict) else dict(r) for r in rows]
     _keep_findings(ctx.run_id, sub, b, findings)
-    # The way it went, from its own actions: the pages from the start to the page its findings cite (or its last
-    # read), and on each, the actions that led on. A later subagent on the same site can be handed it.
-    route = guard.trail.route([f.get("evidence", "") for f in findings]) if guard else ""
+    # The steps to use next time: the ones it reports, each checked against the actions it took. Without them (it
+    # was cut off, or reported none), the way it went, from its own actions: the pages from the start to the page its
+    # findings cite (or its last read), and on each, the actions that led on. A later subagent can be handed either.
     extra = {}
+    actions, left_out = checked_actions((guard.output or {}).get("actions") or [] if guard else [],
+                                        guard.taken if guard else [])
+    if actions:
+        extra["actions"] = actions
+        if left_out:
+            extra["actions_left_out"] = left_out
+    elif guard:
+        extra["route"] = guard.trail.route([f.get("evidence", "") for f in findings])
     if guard and guard.stuck and status in ("partial", "not_done"):  # met its test anyway: done
         status = "stuck"
     if guard and guard.output and guard.output.get("missing"):
@@ -361,7 +425,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         # Stopped before finishing: its own running note from its last step, unchecked, so the coordinator knows
         # what it had seen and what it still lacked.
         extra["notes"] = scrub(guard.last_note)[:NOTES_CHARS]
-    return _report(b, status, findings, final=final, route=route, **extra,
+    return _report(b, status, findings, final=final, **extra,
                    wrote=[{k: w[k] for k in ("description", "verified")} for w in wrote]
                    + [{"description": p, "verified": False} for p in picks],
                    tokens=ctx.meter.used - tokens0)

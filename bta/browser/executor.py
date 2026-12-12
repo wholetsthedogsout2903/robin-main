@@ -78,6 +78,7 @@ class Guard:
                                  window=t.get("loop_window", 8))
         self.extracted: list[str] = []
         self.trail = Trail()  # the pages reached and the actions that led to each
+        self.taken: list[dict] = []  # each action that ran without an error: verb, text, field, page
         self.last_note = ""  # the agent's own running note at its latest step
         self.refused = 0  # GA-3.5b  # UO-1.1: what each extract returned, logged and shown to the verifier
         self.stop: StopRun | None = None
@@ -225,6 +226,28 @@ def log_pick(g: Guard, name: str, params: dict, text: str, attrs: dict, result: 
 
 
 _LEADS_ON = {"click", "input", "select_dropdown", "navigate"}
+
+
+def took(g: Guard, name: str, params: dict, text: str, attrs: dict, page_url: str, final: bool) -> None:
+    """An action that ran, in the words a step to repeat is reported in: open (an address), click, pick (an option
+    in a list), type (into a field) or submit (the final save or send), with the label or text and the page. A
+    subagent's reported steps are checked against these."""
+    if name == "navigate":
+        verb, said = "open", str(params.get("url") or "")
+    elif name == "input":
+        verb, said = "type", str(params.get("text") or "")
+    elif name == "select_dropdown":
+        verb, said = "pick", str(params.get("text") or "")
+    elif name == "click":
+        verb = "submit" if final else "pick" if attrs.get("role") == "option" else "click"
+        # An element with no text of its own (a checkbox, an icon button) goes by its accessible name or id
+        said = text or str(attrs.get("aria-label") or attrs.get("title") or attrs.get("id") or attrs.get("name") or "")
+    else:
+        return
+    field = text or str(attrs.get("aria-label") or attrs.get("placeholder") or attrs.get("name") or "") \
+        if name == "input" else ""
+    g.taken.append({"verb": verb, "text": scrub(said)[:200], "field": scrub(field)[:80],
+                    "page": site_map.path_of(page_url).split("?")[0]})
 
 
 async def _learn_layout(g: "Guard", name: str, params: dict, text: str, after: str) -> None:
@@ -465,6 +488,8 @@ class GuardedTools(Tools):
             result.extracted_content = f"{result.extracted_content}\n{note}" if result.extracted_content else note
 
         log_pick(g, name, params, text, attrs, result)
+        if not result.error:
+            took(g, name, params, text, attrs, page_url, c.irreversible)
         if c.irreversible and not g.deferred_verify:  # TE-6.2: confirm the result straight after it
             verdict = await verify(g.ctx, g.idx, f"{'; '.join(g.irreversible_expected)}. {g.success_criteria}")
             g.ctx.record_irreversible(g.idx, None, _describe(name, params, text), verdict.passed, verdict.evidence)

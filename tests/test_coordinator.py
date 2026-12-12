@@ -1260,3 +1260,68 @@ def test_CO_a_run_stopped_by_its_token_budget_resumes_with_its_budget_again(fake
     assert not meter.exceeded and meter.ceiling - meter.used == ceiling
     with pytest.raises(ValueError):
         loop.resume(run_id)  # only a stopped run
+
+
+def test_CO_2_5_steps_to_use_are_kept_only_when_taken_and_each_gets_its_page():
+    from types import SimpleNamespace
+    from bta.browser import executor
+    g = SimpleNamespace(taken=[])
+    executor.took(g, "navigate", {"url": "https://s.example/list"}, "", {}, "https://s.example/", False)
+    executor.took(g, "click", {}, "Open the item form for row...", {}, "https://s.example/list?q=1", False)
+    executor.took(g, "input", {"text": "value a"}, "", {"aria-label": "Field one"}, "https://s.example/form", False)
+    executor.took(g, "click", {}, "choice b", {"role": "option"}, "https://s.example/form", False)
+    executor.took(g, "click", {}, "Save it", {}, "https://s.example/form", True)
+    executor.took(g, "click", {}, "", {"type": "checkbox", "id": "TickThisBox"}, "https://s.example/form", False)
+    executor.took(g, "scroll", {}, "", {}, "https://s.example/form", False)  # not a step
+    assert [t["verb"] for t in g.taken] == ["open", "click", "type", "pick", "submit", "click"]
+    assert g.taken[5]["text"] == "TickThisBox"   # no text of its own: its id
+    assert g.taken[2]["field"] == "Field one" and g.taken[1]["page"] == "s.example/list"
+    reported = [{"verb": "open", "text": "https://s.example/list"},
+                {"verb": "click", "text": "Open the item form for row 12"},  # its log cut the label short
+                {"verb": "type", "text": "value a"},
+                {"verb": "pick", "text": "choice b"},
+                {"verb": "click", "text": "a control it never pressed"},     # not taken: left out
+                {"verb": "type", "text": "a value it never typed"},           # not taken: left out
+                {"verb": "submit", "text": "Save it"},
+                {"verb": "click", "text": "Tick this box?"}]                  # its label as the page shows it
+    kept, left_out = workers.checked_actions(reported, g.taken)
+    assert [(s["verb"], s["text"]) for s in kept] == [
+        ("open", "https://s.example/list"), ("click", "Open the item form for row 12"), ("type", "value a"),
+        ("pick", "choice b"), ("submit", "Save it"), ("click", "Tick this box?")]
+    assert kept[2] == {"verb": "type", "text": "value a", "page": "s.example/form", "field": "Field one"}
+    assert left_out == 2
+
+
+def test_CO_2_5_a_report_has_the_checked_steps_to_use_and_one_without_them_has_its_route(fake, monkeypatch):
+    from types import SimpleNamespace
+    from bta.browser import executor, login
+    db.init()
+    r1 = Brief(ref="site-reader-1", type="site-reader", goal="read x", done_when="x is read", site_id=_site())
+    r2 = Brief(ref="site-reader-2", type="site-reader", goal="read y", done_when="y is read", site_id=_site())
+
+    async def nothing(*a, **k):
+        return None
+
+    async def no_files(*a, **k):
+        return []
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=set, new_downloads=no_files)
+
+    async def read(ctx, guard, task, out_model, **kw):
+        assert "actions" in out_model.model_fields
+        guard.taken = [{"verb": "click", "text": "Records", "field": "", "page": "s.example/home"}]
+        steps = [{"verb": "click", "text": "Records"}, {"verb": "click", "text": "Never pressed"}]
+        guard.output = {"rows": [{"fact": "x is 1", "evidence": "records page"}], "missing": [],
+                        "actions": steps if "read x" in task else []}
+        return guard.output["rows"], ""
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(login, "ensure_session", nothing)
+    monkeypatch.setattr(executor, "run_agent", read)
+    fake.responses["Decision"] = [_decision(launch=[r1, r2]), _decision(finish="done", answer="x is 1")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    reports = {s["ref"]: s["report"] for s in store.subagents(run_id)}
+    assert reports["site-reader-1"]["actions"] == [{"verb": "click", "text": "Records", "page": "s.example/home"}]
+    assert reports["site-reader-1"]["actions_left_out"] == 1 and "route" not in reports["site-reader-1"]
+    assert "actions" not in reports["site-reader-2"] and "route" in reports["site-reader-2"]
