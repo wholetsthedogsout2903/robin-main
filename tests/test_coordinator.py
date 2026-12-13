@@ -1118,6 +1118,45 @@ def test_CO_4_a_writer_reports_what_the_site_saved_and_code_logs_it_and_flags_a_
     assert ("although writes were held" in rep["answer"] and "label set to v" in rep["answer"]) == held
 
 
+@pytest.mark.parametrize("who, saved, written", [("reader", True, 0), ("writer", False, 0), ("writer", True, 1)])
+def test_CO_4_an_irreversible_click_is_a_write_only_when_a_writer_saved_it(fake, monkeypatch, who, saved, written):
+    from types import SimpleNamespace
+    from bta.browser import executor, login
+    db.init()
+    p = next(p for p in catalog.load().write_permissions if p.actions == ["submit"])
+    if who == "writer":
+        b = Brief(ref="site-editor-1", type="site-editor", goal="write x", done_when="x shows", site_id=p.target,
+                  write_permission=p.name, row=[Named(name="k", value="v")], precedent_level="a record or lesson",
+                  precedent_from="record 1")
+    else:
+        b = Brief(ref="site-reader-1", type="site-reader", goal="read x", done_when="x is known", site_id=p.target)
+
+    async def nothing(*a, **k):
+        return None
+
+    async def no_files(*a, **k):
+        return []
+
+    async def fake_browser(self):
+        self.ctx.runtime = SimpleNamespace(goto=nothing, downloads=set, new_downloads=no_files)
+
+    async def clicks_final_button(ctx, guard, task, out_model, **kw):
+        ctx.record_irreversible(guard.idx, None, "Clicked the final button", saved, "the page after it")
+        guard.output = {"rows": [], "missing": [], **({"changed": []} if who == "writer" else {})}
+        return [], ""
+    monkeypatch.setattr(loop.Coordinator, "site_browser", fake_browser)
+    monkeypatch.setattr(login, "ensure_session", nothing)
+    monkeypatch.setattr(executor, "run_agent", clicks_final_button)
+    fake.responses["Decision"] = [_decision(launch=[b]), _decision(finish="done", answer="x")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    assert len(store.writes(run_id)) == written
+    attempts = [e for e in db.query("SELECT * FROM events WHERE run_id = ?", run_id) if e["type"] == "attempt"]
+    assert len(attempts) == 1 - written
+    report = next(s["report"] for s in store.subagents(run_id) if s["ref"] == b.ref)
+    assert ("unconfirmed" in report) == (who == "writer" and not saved)
+
+
 def test_CO_4_a_writer_reports_rows_it_found_already_done_and_the_coordinator_sees_them(fake, monkeypatch):
     from types import SimpleNamespace
     from bta.browser import executor, login

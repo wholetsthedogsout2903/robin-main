@@ -370,10 +370,18 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
             downloaded = await _save_downloads(ctx, sub, b, site, seen)
     finally:
         ctx.runtime, ctx.allowed_domains = saved_runtime, saved_domains
-    wrote = ctx.flags.get("irreversible", [])[before:]
+    # A click code calls irreversible is a write only when the subagent may write and the check after it found the
+    # change saved. Any other (a reader opening a payment flow, a submit whose result wasn't confirmed) is an attempt,
+    # kept in the run's log; a writer's report of what the site saved is logged below.
+    clicks = ctx.flags.get("irreversible", [])[before:]
+    wrote = [w for w in clicks if perm and w["verified"]]
+    for w in clicks:
+        if not (perm and w["verified"]):
+            ctx.emit(sub["seq"], "attempt", f"{w['description']}: not a write, as "
+                     + ("it only reads" if not perm else f"the site didn't show it saved ({w.get('evidence', '')})"))
     for i, w in enumerate(wrote):
-        store.add_write(ctx.run_id, sub["id"], perm.name if perm else "", site.id,
-                        _row_of(b, w["description"], i, len(wrote)), w["description"], w["verified"],
+        store.add_write(ctx.run_id, sub["id"], perm.name, site.id,
+                        _row_of(b, w["description"], i, len(wrote)), w["description"], True,
                         w.get("evidence", ""), broke_hold=hold)
     # What a writer says the site saved, from its own report. A change code caught above is already a write; one it
     # didn't catch (a value saved the moment it was picked) is logged from the report, unverified. With writes held,
@@ -417,6 +425,9 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
                if str(c.get("what") or "").strip()][:max(10, 2 * len(b.rows))]
     if already:  # found done before it touched them: nothing written, and nothing left to write for these
         extra["already_done"] = already
+    unconfirmed = [w["description"] for w in clicks if perm and not w["verified"]]
+    if unconfirmed:  # a submit the site may or may not have saved: the coordinator checks before trying again
+        extra["unconfirmed"] = unconfirmed
     if hold and (wrote or changed):
         extra["broke_hold"] = "writes are held for this run, but the site saved a change"
     if status == "done" or (guard and guard.output is not None):

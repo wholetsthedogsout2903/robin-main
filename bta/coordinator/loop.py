@@ -104,7 +104,7 @@ class Decision(BaseModel):
     close_sessions: list[SessionChange] = []
     launch: list[Brief] = []
     ask: list[Question] = Field(default=[], description="Questions for the requester, all asked together: only what no source holds and a wrong guess would cost")
-    assumed: list[str] = Field(default=[], description="Best guesses you're going ahead on, on undoable writes only: what you chose, for which items, and why; shown to the requester to correct")
+    assumed: list[str] = Field(default=[], description="Best guesses you're going ahead on (wording on any write; anything else on undoable writes only): what you chose, for which items, and why; shown to the requester to correct")
     finish: Literal["continue", "done", "partial", "cannot"] = "continue"
     answer: str = Field(default="", description="When finishing: the answer for the requester, in plain words")
     left_for_later: list[str] = Field(default=[], description="When finishing partial: each part not done, and why")
@@ -552,7 +552,7 @@ class Coordinator:
                     return self._ask(decision.ask, turn)
                 if decision.ask:  # out of rounds: the run goes on without asking
                     problems.append(f"Not asked: this run's {self.cat.budgets.question_rounds} question rounds are "
-                                    "used. Go ahead with your best guess on an undoable write, naming it under "
+                                    "used. Go ahead with your best guess on wording, or on an undoable write, naming it under "
                                     "assumed; otherwise leave that part for later")
                 problems += await self._open_sessions(decision, turn)
                 reports = await self._launch(decision, turn)
@@ -628,7 +628,7 @@ class Coordinator:
         assumed = self.ctx.flags.get("assumed", [])
         answer = scrub(d.answer) if d else ""
         if assumed:  # the requester always sees the guesses the run went ahead on, whatever the answer says
-            answer += "\n\nBest guesses to check (each can be changed back):\n" + "\n".join(f"- {a}" for a in assumed)
+            answer += "\n\nBest guesses to check:\n" + "\n".join(f"- {a}" for a in assumed)
         broken = [w for w in store.writes(self.run_id) if w["broke_hold"]]
         if broken:  # the requester always hears that a site saved a change while writes were held
             answer += ("\n\nSaved on a site although writes were held for this run (check each, and change it back if "

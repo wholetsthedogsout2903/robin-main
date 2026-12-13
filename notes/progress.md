@@ -443,3 +443,14 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   run's questions from the case. Paths name each subagent's own steps and are scored twice: against the run's log
   and against the steps to use it reports. A basics master and suite. The workflows baseline (suite run
   `e1296530`): 1 of 7 passing, about 4.1M tokens.
+
+## 2026-12-13: fixes 1 to 3 from the workflows baseline
+- A click code calls irreversible is a write only when a writer made it and the check after it found it saved; any
+  other is an attempt in the run's log, and a writer's unconfirmed submit is listed in its report for the
+  coordinator to check (`25b1459af190` logged a reader's three payment-flow clicks as writes).
+- Wording no source fixes (a memo, a note) is a best guess on any write, named for the requester at the finish;
+  amounts and other choices on writes that aren't undoable still need evidence or an answer (`b8941d48ca66` asked).
+- Pack v25: a bill-back charges the bill's own charges, not the account's balance due; readers report each value
+  that could answer the goal with its label instead of choosing one (`5a3095c90904` read $0.00 due and posted
+  nothing).
+- A reviewer can leave out an update to a record and keep items that link to it; the 8 change sets are decided.

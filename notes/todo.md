@@ -6,7 +6,6 @@ the docs or git history. Done work goes to [`progress.md`](progress.md); workflo
 **[spec]**: a spec change comes first. Ordered by value within each group.
 
 **Yours (product owner)**
-- [ ] Decide on fixes 1 to 3 from the workflows baseline (Coordinator, below).
 - [ ] water-bills-stessa-apartments: read the bill from Stessa or the city's BS&A site, and its true amount ($305.92
       is the previous bill's payment).
 - [ ] Run `b8941d48ca66` (single-bill-apartments) waits for its memo answer: answer or stop it.
@@ -27,11 +26,6 @@ the docs or git history. Done work goes to [`progress.md`](progress.md); workflo
 - [ ] Demo: who and when.
 
 **Coordinator and subagents (doc 12)**
-- [ ] Fix 1 (proposed): log a write only when the site saved something; an unverified irreversible click stays an
-      attempt (`25b1459af190` logged three payment-flow clicks as writes).
-- [ ] Fix 2 (proposed): go ahead on a best guess for wording (a memo) and name it at the finish; never guess an
-      amount (`b8941d48ca66`).
-- [ ] Fix 3 (proposed): readers report a bill's charges apart from its balance due (`5a3095c90904` read $0.00).
 - [ ] Pick logging: log only the option's click, with its label, not the dropdown's too ("picked ''",
       `a9fc1e31d31e`, `7739fb527beb`).
 - [ ] Next (decided 12-13): one status for a run waiting on answers (`waiting_for_answers` vs
@@ -54,7 +48,6 @@ the docs or git history. Done work goes to [`progress.md`](progress.md); workflo
 - [ ] Run limits and stopping a run (CO-1.6), with the guardrails. **[spec]**
 
 **Evals (robin-evals)**
-- [ ] Commit the scorer fixes made after the baseline.
 - [ ] Rerun workflows after fixes 1 to 3, against baseline `e1296530` (1 of 7, about 4.1M tokens); it also covers
       the learner and checker model changes (EV-4).
 - [ ] Keep eval runs' lessons out of the lessons, or mark them.

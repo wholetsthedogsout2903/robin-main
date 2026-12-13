@@ -1275,3 +1275,8 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
 - The planner flow (`bta run`) is to be retired (user, 2026-12-13), not yet done: the coordinator, schedules, the
   email conversation and the web app still import its engine (`bta/engine/`), so removing it is a refactor of its
   own.
+- Best guesses on wording on any write (user, 2026-12-13): wording no source fixes (a memo, a note, a description)
+  goes out as a best guess on any write, named for the requester at the finish; an amount, or any other choice on a
+  write that isn't undoable, is still asked. The checker doesn't count such a named guess as a gap.
+- A bill-back's amount is the bill's charges, not the balance due (user, 2026-12-13): stated as industry knowledge,
+  pack v25 glossary.
