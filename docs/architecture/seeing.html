@@ -18,7 +18,7 @@
 <div class="wrap">
 <header>
   <a class="brand" href="index.html">Robin<span class="dot"></span></a>
-  <div class="eyebrow">Platform map · as of 2026-12-09</div>
+  <div class="eyebrow">Platform map · as of 2026-12-12</div>
   <h1>What you can see, and evals</h1>
 <nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html" aria-current="page">What you can see, and evals</a></nav>
 </header>
@@ -37,7 +37,7 @@ flowchart LR
   subgraph SA["Each subagent, under the turn that launched it"]
     BR["Brief, exactly as given<br/>text, facts handed over, scope, budget"]
     ST["Steps<br/>what the model saw and decided, the action,<br/>its result, the screenshot"]
-    RP["Report<br/>done / partial / stuck / not done / blocked,<br/>findings, evidence, what's missing, dead end"]
+    RP["Report<br/>done / partial / stuck / not done / blocked,<br/>findings, evidence, what's missing, dead end,<br/>the steps to use next time"]
     EN["How it ended<br/>tokens, time, stopped by whom"]
   end
   RUN --> CL
@@ -51,37 +51,37 @@ flowchart LR
       <tr><td>Subagent cards</td><td>Kind, goal, status (running, done, partial, stuck, not done, blocked, stopped); open one for its brief, steps and report</td></tr>
       <tr><td>Session knowledge</td><td>Each fact with its status, who added it and the evidence; the change log</td></tr>
       <tr><td>Plan</td><td>The current plan, and every earlier version</td></tr>
+      <tr><td>Scheduled (its own page)</td><td>Tasks in the requester's words that run every day, week or month at a set time; each due run is an ordinary run</td></tr>
     </tbody>
   </table></div>
 </section>
 <section id="evals">
   <h2>Evals (a separate repo)</h2>
-  <p><code>~/Development/robin-evals</code> tests the agents' skills on the real sites. Every case is written once in a master, and suites pick from it. Each case runs as its own <b>case run</b>: an ordinary robin-main run, started through the CLI, with an id. Starting a suite makes a <b>suite run</b>, with an id, grouping its case runs. Scoring reads only the run's own log, from robin-main's database opened read-only; nothing else touches a site. Results go to robin-evals' own database.</p>
+  <p><code>~/Development/robin-evals</code> runs the jobs the business really gives the agent, on the real sites. Every case is written once in a master, with a prompt in the customer's words, the <b>path</b> a right run takes (each subagent's own steps), and a <b>check</b> of true values code can test; suites pick from a master. Each case runs as its own <b>case run</b>: an ordinary robin-main run, started through the CLI; a suite makes a <b>suite run</b> grouping them. Writes go live only to the test property (1748 Wordsworth); everything else is read. Scoring reads only the run's own log, from robin-main's database opened read-only.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
   subgraph EV["robin-evals"]
-    M["masters/property_management.yaml<br/>every case: skill, site, prompt, checks, judge"]
-    SU["suites/*.yaml<br/>core-skills · site-nuances · sign-in · end-to-end · full"]
-    RN["runner<br/>one case run at a time"]
-    SC["scorer<br/>metrics · checks · must-nots · budget"]
+    M["masters/*.yaml<br/>property_management · basics<br/>each case: prompt, writes, path, check, answers"]
+    SU["suites/*.yaml<br/>workflows · basics"]
+    RN["runner<br/>one case run at a time;<br/>answers its questions from the case"]
+    SC["scorer<br/>check · path (log and reported steps) ·<br/>must-nots · waste · cost · budget"]
     RDB[("data/results.sqlite3<br/>suite_runs · case_runs")]
-    DASH["dashboard :8010<br/>suite runs, case history, case run"]
+    DASH["dashboard :8010<br/>suites over time · suite runs ·<br/>cases · waiting for your verdict"]
   end
   subgraph RM["robin-main"]
-    CLI2["bta run"]
-    DB2[("data/bta.sqlite3<br/>runs · coordinator_turns · subagents · subagent_steps<br/>session_knowledge · writes · questions")]
+    CLI2["bta co run · bta co answer"]
+    DB2[("data/bta.sqlite3<br/>runs · coordinator_turns · subagents · subagent_steps<br/>events · writes · questions · files")]
     UI2["run pages :8000"]
   end
   M --> SU --> RN
   M --> RN
-  RN -- "PROMPT" --> CLI2 --> DB2
-  RN --> RDB
+  RN -- "prompt, answers" --> CLI2 --> DB2
   SC -. "read-only" .-> DB2
-  SC --> RDB
+  RN --> SC --> RDB
   DASH --> RDB
   DASH -. "links" .-> UI2
 </pre></div>
-  <p class="note">A case passes when its outcome, its must-nots and its budget pass. Code settles what it can count; judge questions (a model reading the log) stay "can't tell" until a calibrated judge exists. A case's budget is 1.5 times its best earlier passing case run. Beside the end-to-end cases, each subagent type gets its own cases: a brief, and the report it should come back with. Design: <code>robin-evals/docs/design.md</code>.</p>
+  <p class="note">A case run fails when a must-not fails (with live writes, a write that isn't on the test property). Otherwise your verdict decides if you give one; without one, it passes when every item of its check passes, and waits for you when it has no check. The path is scored twice: against the actions in the run's log, and against the steps to use the site-readers and site-editors report. Every number is a timeline per case and per suite run. A case's budget is 1.5 times its cheapest run judged right. Design: <code>robin-evals/docs/design.md</code>.</p>
 </section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>

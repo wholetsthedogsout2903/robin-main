@@ -425,3 +425,21 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   (c01ae2bcd107) asked three times and its checker held writes for answers it couldn't see, until the 3M token cap.
 - **UI and docs**: robin-site's look across the app, the evals dashboard and the architecture map (now seven
   pages); change sets fold away on the Knowledge page.
+
+## 2026-12-10 to 12-12: multi-row writes, schedules, steps to use, evals scored by code
+
+- **Multi-row writes**: one site-editor can write several rows; the checker before writing holds back only the writes
+  or rows its gaps name; editors report rows already done; picks are logged as they happen; a subagent cut off by a
+  stop passes on its last running note. The loop check counts repeats among the last 8 actions.
+- **What the site saved**: a browser writer's report says what the site saved; code logs each change as a write,
+  and with writes held marks it a broken hold the checker sees and the answer states.
+- **Resume**: a stopped coordinator run resumes with its token budget again (`bta co resume`).
+- **Scheduled tasks**: a task in the requester's words runs every day, week or month at a time in their time zone,
+  from the new Scheduled page; a due schedule waits while the agent is busy, and missed slots run once.
+- **Steps to use**: site-readers and site-editors end with the steps a later run should take; code keeps each only
+  when it finds it among the actions they took, with its page. A subagent without them reports its route.
+- **Evals**: 1748 Wordsworth is the test property, so the workflow cases write live to it. Code scores each case's
+  `check` (finish, answer, writes, questions, labels, lessons), so a verdict only overrides it; the harness answers a
+  run's questions from the case. Paths name each subagent's own steps and are scored twice: against the run's log
+  and against the steps to use it reports. A basics master and suite. The workflows baseline (suite run
+  `e1296530`): 1 of 7 passing, about 4.1M tokens.

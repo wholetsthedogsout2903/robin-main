@@ -574,7 +574,8 @@ def _reviewed(cs: dict, keep: set[int], edits: dict[int, dict], feedback: dict[i
     for i, it in enumerate(cs["items"]):
         if i not in keep or feedback.get(i):
             items.append({**it, "dropped": True, **({"feedback": feedback[i]} if feedback.get(i) else {})})
-            dropped.add(it["record_id"])
+            if it["op"] == "add":  # a record left out of an update still exists, so links to it stay good
+                dropped.add(it["record_id"])
             continue
         it = dict(it)
         fix = edits.get(i, {}) if it["after"] is not None else {}

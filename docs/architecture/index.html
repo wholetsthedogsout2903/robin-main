@@ -18,7 +18,7 @@
 <div class="wrap">
 <header>
   <a class="brand" href="index.html">Robin<span class="dot"></span></a>
-  <div class="eyebrow">Platform map · as of 2026-12-09</div>
+  <div class="eyebrow">Platform map · as of 2026-12-12</div>
   <h1>How the agents, knowledge and data fit together</h1>
 <nav class="pages" aria-label="Pages of the map"><a href="index.html" aria-current="page">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
 </header>
@@ -45,14 +45,14 @@
   <h3>A run</h3>
   <div class="diagram"><pre class="mermaid">
 flowchart LR
-  P["Requester<br/>web UI · CLI · email"]
+  P["Requester<br/>web UI · CLI · email ·<br/>a scheduled task when due"]
   C["Coordinator<br/>keeps the objective,<br/>decides, does no work"]
   S["Subagents, small and many<br/>research · act · compute"]
   SK[("Working session knowledge<br/>shared within the run")]
   K["Independent checker<br/>launched by code before writes<br/>and at every finish"]
   P -->|task| C
   C -->|"brief: goal, done-when,<br/>given facts, budget"| S
-  S -->|"report: findings with evidence,<br/>what's missing and why"| C
+  S -->|"report: findings with evidence,<br/>what's missing and why,<br/>the steps to use next time"| C
   S <-->|"read, add findings"| SK
   C <-->|"confirm, supersede"| SK
   C -->|"writes about to go out, and a<br/>proposed finish, held by code"| K

@@ -18,7 +18,7 @@
 <div class="wrap">
 <header>
   <a class="brand" href="index.html">Robin<span class="dot"></span></a>
-  <div class="eyebrow">Platform map · as of 2026-12-09</div>
+  <div class="eyebrow">Platform map · as of 2026-12-12</div>
   <h1>Anatomy of a run</h1>
 <nav class="pages" aria-label="Pages of the map"><a href="index.html">Overview</a><a href="coordinator.html">Coordinator and subagents</a><a href="run.html" aria-current="page">Anatomy of a run</a><a href="example.html">Example, end to end</a><a href="sessions.html">Browser sessions</a><a href="knowledge.html">Knowledge and data</a><a href="seeing.html">What you can see, and evals</a></nav>
 </header>
@@ -33,7 +33,7 @@ flowchart TB
   classDef stop stroke:#b3261e,stroke-width:2px,color:#b3261e
   classDef store stroke-dasharray:1 3
 
-  REQ["Requester's task, in their words"]
+  REQ["Requester's task, in their words<br/>now, or on a schedule (daily, weekly, monthly)"]
   START["Coordinator starts · coordinator.md<br/>states the objective and the test for done"]:::model
   TURN["Coordinator turn · coordinator.md<br/>shown: today's date, the objective, the plan, new reports,<br/>the session knowledge, its own knowledge"]:::model
   NEXT(["What next?"]):::code
@@ -70,7 +70,7 @@ flowchart TB
   GO["Launched, each with its brief"]:::code
   BACK["Refused: the reason goes back<br/>to the coordinator next turn"]:::stop
   HOLDW["Code holds the turn's writes for the checker<br/>(next diagram); its other subagents go"]:::code
-  HELD["Held back: the gaps go to the<br/>coordinator next turn"]:::stop
+  HELD["Held back: only the writes or rows<br/>its gaps name; the gaps go to the<br/>coordinator next turn"]:::stop
   WANT --> SAME
   SAME -->|yes| SESS --> WRITE
   SAME -->|no| WRITE
@@ -97,7 +97,7 @@ flowchart TB
   CHK["Checker · checker.md<br/>gaps, each with why: not what was asked (items, period,<br/>already done), no evidence in this run, a choice made without evidence"]:::model
   WGAPS(["Gaps in the writes?"]):::code
   WGO["The writes go out"]:::code
-  WHELD["The writes are held back;<br/>the turn's other subagents still go"]:::stop
+  WHELD["The writes or rows its gaps name are held back;<br/>the rest, and the turn's other subagents, go"]:::stop
   GAPS(["Gaps in the finish?"]):::code
   FIRST(["The first finish?"]):::code
   BACK["Next turn: the checker's report, like any report<br/>a reader, a write, or a question closes what it can"]
@@ -127,9 +127,9 @@ flowchart TB
   CHECK["Code: the brief is within its type, names at most one site,<br/>stays in the coordinator's read scope, names a permission the<br/>coordinator holds; a write follows the closest past item and fills<br/>what changes from this item; budget set; brief logged exactly as given"]:::code
   WORK["Works its one task<br/>on a site · through a service · by code"]
   SK[("Working session knowledge")]:::store
-  REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left,<br/>files it saved (name, rows)"]:::code
+  REP["Report · done / partial / stuck / not done / blocked<br/>findings with evidence, what's missing and why, what's left,<br/>files it saved (name, rows); a writer: what the site saved,<br/>rows already done"]:::code
   FS[("File store<br/>downloads and new files,<br/>each noted in the session knowledge")]:::store
-  STOPPED["Stopped by the coordinator<br/>or the requester: findings so far kept"]:::stop
+  STOPPED["Stopped by the coordinator<br/>or the requester: findings so far<br/>and its last running note kept"]:::stop
 
   BRIEF --> CHECK --> WORK --> REP
   WORK -. "findings as it goes" .-> SK
@@ -149,9 +149,9 @@ flowchart LR
 
   TAB["A tab of the held session,<br/>or sign in to its one site<br/>(a web-finder never signs in)"]:::code
   STEP["Step · its type's prompt<br/>brief, site map (read only),<br/>session knowledge, the page"]:::model
-  ACT["One action<br/>click, type, read, search, recall"]:::code
-  LOG[("Run log<br/>the page, the action,<br/>the route so far")]:::store
-  CIRC(["Going in circles?<br/>its last page changes all<br/>went back to pages it had seen"]):::code
+  ACT["One action<br/>click, type, pick, read, search, recall"]:::code
+  LOG[("Run log<br/>the page, the action, the element;<br/>each pick as it happens")]:::store
+  CIRC(["Going in circles?<br/>repeats among its last 8 actions,<br/>or the page stops changing"]):::code
   TAB --> STEP --> ACT --> LOG --> CIRC
   CIRC -->|no| STEP
 </pre></div>
@@ -164,15 +164,16 @@ flowchart LR
   classDef store stroke-dasharray:1 3
 
   R["A reader has its answer"]
-  W["A writer has written"]
+  W["A writer has written<br/>its report says what the site saved;<br/>code logs each change as a write"]
   VER["Verifier · verifier.md<br/>does the page show the write?"]:::model
   STUCK["Going in circles: told once,<br/>then only finishing is allowed (stuck)"]:::stop
   BUD["Steps run out: the browser library<br/>allows only finishing"]:::stop
   LOST["Connection lost: a reader restarts once;<br/>a writer stops and reports"]:::stop
   DL[("A download: to the file store,<br/>noted in the session knowledge")]:::store
-  OUT["Report, with the route code kept"]:::code
-  R --> OUT
-  W --> VER --> OUT
+  STEPS["Steps to use next time, as it reports them<br/>(site-reader, site-editor): code keeps each only if<br/>it's among the actions it took, with its page;<br/>with none, the route code kept"]:::code
+  OUT["Report"]:::code
+  R --> STEPS --> OUT
+  W --> VER --> STEPS
   STUCK --> OUT
   BUD --> OUT
   LOST --> OUT
@@ -223,7 +224,7 @@ flowchart LR
     <tbody>
       <tr><td class="mono">web-finder</td><td>Browser, any public page</td><td>yes</td><td>never</td><td>never</td><td>Evidence: the page and its URL</td></tr>
       <tr><td class="mono">site-reader</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>never</td><td>Evidence: the page, screenshot</td></tr>
-      <tr><td class="mono">site-editor</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one row, under its permission</td><td>Verifier reads the page</td></tr>
+      <tr><td class="mono">site-editor</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one row, or several of one kind, under its permission</td><td>Verifier reads the page</td></tr>
       <tr><td class="mono">site-remover</td><td>Browser, one site</td><td>yes</td><td>if the site needs it</td><td>one delete, under its permission</td><td>Verifier reads the page</td></tr>
       <tr><td class="mono">file-reader</td><td>A service: PDFs, Google Sheets, email</td><td>yes</td><td>a connected account</td><td>never</td><td>Evidence: the file and where in it</td></tr>
       <tr><td class="mono">file-processor</td><td>The tables service: CSV and XLSX files, in code</td><td>yes: picks operations; labels a row no rule or history settles</td><td>never</td><td>never</td><td>New files and their shape, never all the rows</td></tr>

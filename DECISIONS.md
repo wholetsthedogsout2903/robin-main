@@ -1269,3 +1269,9 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   (one profile, one task), missed slots run once, and a resumed schedule doesn't make up missed ones. Writes can be
   held per schedule. Only the owner or an admin changes one. Not done: answering a coordinator run's questions on the
   run page (todo), and alerts when a scheduled run stops.
+- Masking account numbers won't be done (user, 2026-12-13). It was proposed as required before any customer use: mask
+  them in logs, reports and on display, full values in storage. Dropped from the to-do list; the relaxation of
+  2026-11-10 (Stessa descriptions hold payment references and card endings) stands.
+- The planner flow (`bta run`) is to be retired (user, 2026-12-13), not yet done: the coordinator, schedules, the
+  email conversation and the web app still import its engine (`bta/engine/`), so removing it is a refactor of its
+  own.

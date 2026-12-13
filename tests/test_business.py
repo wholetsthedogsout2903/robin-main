@@ -215,6 +215,17 @@ def test_BK_5_3a_the_reviewer_leaves_items_out_and_corrects_values_before_applyi
     assert business.latest(CUSTOMER, ["place", "item"]) == []
 
 
+def test_BK_5_3a_an_item_may_link_to_a_record_whose_update_was_left_out():
+    [place] = seed(change("add", "place", name="P", address="one"))
+    cs_id, _ = business.draft(CUSTOMER, [change("update", "place", record="P", address="two"),
+                                         change("add", "item", place="P", label="a", size="1", state="active")],
+                                "alice", None, {})
+    business.apply(cs_id, "mgr", {1}, {})
+    assert business.get(place)["fields"]["address"] == "one"
+    [item] = business.latest(CUSTOMER, ["item"])
+    assert item["fields"]["place"] == place
+
+
 def test_BK_5_3a_the_review_page_applies_the_ticked_items_with_corrections():
     from fastapi.testclient import TestClient
 
