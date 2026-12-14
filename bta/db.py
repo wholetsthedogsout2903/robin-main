@@ -201,6 +201,7 @@ def init() -> None:
             for name, type_ in cols.items():
                 if name not in have:
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {type_}")
+        c.execute("UPDATE runs SET status = 'waiting_for_answer' WHERE status = 'waiting_for_answers'")  # one name
         _lessons_from_old_inbox(c)
 
 

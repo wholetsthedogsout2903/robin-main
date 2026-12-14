@@ -1280,3 +1280,7 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   write that isn't undoable, is still asked. The checker doesn't count such a named guess as a gap.
 - A bill-back's amount is the bill's charges, not the balance due (user, 2026-12-13): stated as industry knowledge,
   pack v25 glossary.
+- Read the primary source (user, 2026-12-13): a fact is read where it's issued or first kept (a bill from the invoice
+  or the provider's own account), not from a site that syncs or records it, such as bookkeeping; a copy only when the
+  primary can't be reached, said so. Principle 7, the coordinator and checker prompts, and pack v26's glossary
+  ("utility bill"). Run `5a3095c90904`'s predecessor case read a Ferndale water bill's payment in Stessa.

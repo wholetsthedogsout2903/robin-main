@@ -578,7 +578,7 @@ def cmd_hash_password(args) -> None:
 
 
 def _co_outcome(run_id: str, rep: dict) -> None:
-    if rep.get("status") == "waiting_for_answers":
+    if rep.get("status") == "waiting_for_answer":
         print("The coordinator has questions:")
         for i, q in enumerate(rep["questions"]):
             print(f"  {i + 1}. {q}")

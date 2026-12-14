@@ -454,3 +454,9 @@ Task: "fill in rental certificate for 932 Marywood and prepare a DocuSign for si
   that could answer the goal with its label instead of choosing one (`5a3095c90904` read $0.00 due and posted
   nothing).
 - A reviewer can leave out an update to a record and keep items that link to it; the 8 change sets are decided.
+- One status for a run waiting on answers (`waiting_for_answer`, older runs migrated): the run page answers a
+  coordinator run too, and it goes on from its last turn, its answers kept for later runs; a waiting coordinator run
+  can be stopped from the page and expires like any other after 48 hours.
+- Read the primary source (principle 7, pack v26): a bill from the invoice or the provider's own account, not from
+  bookkeeping that syncs it; the checker counts a value read from a copy, when the primary could be read, as
+  unbacked. The eval case is now water-bill-apartments, its truth the city's bill ($277.99, 06/01 to 09/01/2026).

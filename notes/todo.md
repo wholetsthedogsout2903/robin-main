@@ -6,8 +6,6 @@ the docs or git history. Done work goes to [`progress.md`](progress.md); workflo
 **[spec]**: a spec change comes first. Ordered by value within each group.
 
 **Yours (product owner)**
-- [ ] water-bills-stessa-apartments: read the bill from Stessa or the city's BS&A site, and its true amount ($305.92
-      is the previous bill's payment).
 - [ ] Run `b8941d48ca66` (single-bill-apartments) waits for its memo answer: answer or stop it.
 - [ ] Check robin-evals' `masters/basics.yaml`, then run the basics suite.
 - [ ] Push main (69 commits ahead of origin).
@@ -28,8 +26,6 @@ the docs or git history. Done work goes to [`progress.md`](progress.md); workflo
 **Coordinator and subagents (doc 12)**
 - [ ] Pick logging: log only the option's click, with its label, not the dropdown's too ("picked ''",
       `a9fc1e31d31e`, `7739fb527beb`).
-- [ ] Next (decided 12-13): one status for a run waiting on answers (`waiting_for_answers` vs
-      `waiting_for_answer`); today only `bta co answer` works.
 - [ ] A turn that asks launches nothing (`c01ae2bcd107` relaunched dropped writes twice). Proposed: launch, then wait.
 - [ ] Two identical items in one multi-row write are refused (`a9fc1e31d31e`). Proposed: number them ("1 of 2").
 - [ ] Merge lessons by topic, one current lesson per topic (162 active, many repeats). Open: contradictions by

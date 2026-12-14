@@ -33,6 +33,9 @@ manager reviews what it did, by exception, never each step before it happens.
    learned or told, override the industry's defaults.
 6. **Code for what's settled, the model for what isn't.** Counting, matching and applying known rules run in code,
    on whole files; the model decides only what the rules and evidence leave open, and says what it went on.
+7. **Read the primary source (user, 2026-12-13).** A fact is read where it's issued or first kept: a bill from the
+   invoice or the provider's own account, not from a site that copies it from there (bookkeeping that syncs or
+   records it). A copy is used only when the primary source can't be reached or doesn't show it, and the agent says so.
 
 ## Safety without runtime approvals
 Working on its own is safe because of what's decided in advance, not because a person approves each step (doc 00,

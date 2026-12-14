@@ -8,12 +8,15 @@
 {% if (run.flags or {}).get('engine') == 'coordinator' %}<p><a href="/runs/{{ run.id }}/coordinator"><b>Coordinator log</b></a>: every turn, what each subagent was given, every step it took, and its report</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if run.status == 'waiting_for_answer' and pending %}
-<h2>Questions before the agent starts</h2>
-<p class="muted">Nothing has been touched yet. Your answers are read like the prompt: they can't grant anything the role forbids.</p>
+{% if (run.flags or {}).get('engine') == 'coordinator' %}<h2>The agent's questions</h2>
+<p class="muted">Each says what it looked at and its best guess: answer “yes” to take the guess. Your answers are kept for later runs, so it won't ask again, and can't grant anything the role forbids.</p>
+{% else %}<h2>Questions before the agent starts</h2>
+<p class="muted">Nothing has been touched yet. Your answers are read like the prompt: they can't grant anything the role forbids.</p>{% endif %}
 <form method="post" action="/runs/{{ run.id }}/answer">
-{% for q in pending['items'] %}<label>{{ loop.index }}. {{ q.text }}
+{% for q in pending['items'] %}<label style="white-space:pre-wrap">{{ loop.index }}. {{ q.text }}
+
 {% if q.options %}<select name="answer_{{ loop.index0 }}">{% for o in q.options %}<option>{{ o }}</option>{% endfor %}</select>
-{% else %}<input name="answer_{{ loop.index0 }}" required style="width:60%">{% endif %}</label>{% endfor %}
+{% else %}<input name="answer_{{ loop.index0 }}" required style="width:60%">{% endif %}</label><br>{% endfor %}
 <p><button>Answer and continue</button></p></form>{% endif %}
 
 <h2>Report</h2>

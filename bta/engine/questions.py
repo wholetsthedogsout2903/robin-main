@@ -62,6 +62,10 @@ def answer(run_id: str, user_id: str, answers: list[str]) -> None:
     if kinds:
         raise AnswerRejected(f"An answer looks like it contains a secret ({', '.join(kinds)}), so it wasn't saved. "
                              "Never put credentials in an answer.")
+    if (run["flags"] or {}).get("engine") == "coordinator":  # it goes on from its last turn, keeping the answers
+        from bta.coordinator import loop
+        loop.answer(run_id, answers, user_id)
+        return
     db.update("questions", {"id": q["id"]}, answers=answers, answered_by=user_id, answered_at=db.now())
     from bta.knowledge import memory
     for item, a in zip(q["items"], answers):  # BK-9.5: what the requester said is the run's to refer back to

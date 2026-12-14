@@ -587,10 +587,10 @@ class Coordinator:
         for h in store.open_sessions(self.run_id):
             store.close_session(h["id"], "the run is waiting for answers")
         self.ctx.flags["pending_reports"] = []
-        db.update("runs", {"id": self.run_id}, status="waiting_for_answers", tokens=self.ctx.meter.used,
+        db.update("runs", {"id": self.run_id}, status="waiting_for_answer", tokens=self.ctx.meter.used,
                   flags=self.ctx.flags)
         self.ctx.emit(None, "questions", f"Turn {turn}: asked the requester {len(items)} question(s)")
-        return {"status": "waiting_for_answers", "questions": [r["text"] for r in rows]}
+        return {"status": "waiting_for_answer", "questions": [r["text"] for r in rows]}
 
     def _keep_lessons(self) -> list[str]:
         """What subagents of a learning type found, kept for later runs whatever the coordinator keeps and however
@@ -705,11 +705,14 @@ def resume(run_id: str) -> None:
     db.update("runs", {"id": run_id}, status="queued", stop_requested=0, token_base=run["tokens"] or 0)
 
 
-def answer(run_id: str, answers: list[str]) -> None:
+def answer(run_id: str, answers: list[str], user_id: str | None = None) -> None:
+    """The run's open round answered, from the run page (checked first by the questions module) or the CLI. Each
+    answer is kept for later runs, and the run is queued to go on from its last turn."""
     q = db.one("SELECT * FROM questions WHERE run_id = ? AND answers IS NULL ORDER BY id DESC LIMIT 1", run_id)
     if q is None:
         raise ValueError("this run isn't waiting for answers")
-    db.update("questions", {"id": q["id"]}, answers=[scrub(a) for a in answers], answered_at=db.now())
+    db.update("questions", {"id": q["id"]}, answers=[scrub(a) for a in answers], answered_by=user_id,
+              answered_at=db.now())
     db.update("runs", {"id": run_id}, status="queued")
     _keep_answers(run_id, q["items"] or [], answers)
 

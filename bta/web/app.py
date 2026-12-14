@@ -239,7 +239,10 @@ def logout():
 # --- 1. New task ------------------------------------------------------------------------------------------
 
 def _start(run_id: str) -> None:
-    task = asyncio.create_task(orchestrator.execute(run_id))
+    from bta.coordinator import loop
+    run = db.get_run(run_id)
+    coordinator = ((run or {}).get("flags") or {}).get("engine") == "coordinator"
+    task = asyncio.create_task(loop.execute(run_id) if coordinator else orchestrator.execute(run_id))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 

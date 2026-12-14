@@ -264,13 +264,37 @@ def test_CO_1_each_part_of_the_objective_must_quote_its_source_else_it_is_asked_
     assert len(store.turns(run_id)) == 2
 
 
+def test_CO_1_5_TE_2_3b_the_run_page_answers_a_coordinator_run_and_it_goes_on(fake, monkeypatch):
+    from fastapi.testclient import TestClient
+    from tests.test_security import login
+    from bta.web import app as web
+    started = []
+    monkeypatch.setattr(web, "_start", started.append)  # the run goes on here, not in the background
+    db.init()
+    fake.responses["Decision"] = [_decision(ask=[loop.Question(question="which one?", looked_at="the records",
+                                                               best_guess="the first")]),
+                                  _decision(finish="cannot", answer="not enough")]
+    run_id = loop.submit("a task", "alice")
+    asyncio.run(loop.execute(run_id))
+    with TestClient(web.app) as c:
+        login(c, "alice", "dev-alice")
+        page = c.get(f"/runs/{run_id}").text
+        assert "which one?" in page and "My best guess: the first" in page and 'name="answer_0"' in page
+        c.post(f"/runs/{run_id}/answer", data={"answer_0": "the second"})
+    assert started == [run_id] and db.get_run(run_id)["status"] == "queued"
+    [q] = db.query("SELECT * FROM questions WHERE run_id = ?", run_id)
+    assert q["answers"] == ["the second"] and q["answered_by"] == "alice"
+    asyncio.run(loop.execute(run_id))
+    assert "A: the second" in store.turns(run_id)[1]["shown_user"]
+
+
 def test_CO_1_5_asking_pauses_the_run_and_the_answer_resumes_the_coordinator(fake):
     db.init()
     fake.responses["Decision"] = [_decision(ask=[loop.Question(question="which one?", looked_at="the records")]),
                                   _decision(finish="cannot", answer="not enough")]
     run_id = loop.submit("a task", "alice")
     out = asyncio.run(loop.execute(run_id))
-    assert out["status"] == "waiting_for_answers" and db.get_run(run_id)["status"] == "waiting_for_answers"
+    assert out["status"] == "waiting_for_answer" and db.get_run(run_id)["status"] == "waiting_for_answer"
     loop.answer(run_id, ["the second"])
     rep = asyncio.run(loop.execute(run_id))
     assert not rep["objective_met"]
@@ -1235,7 +1259,7 @@ def test_CO_1_5_once_the_question_rounds_are_used_the_run_goes_on_without_asking
         _decision(finish="cannot", answer="stopped")]
     run_id = loop.submit("a task", "alice")
     for _ in range(rounds):
-        assert asyncio.run(loop.execute(run_id))["status"] == "waiting_for_answers"
+        assert asyncio.run(loop.execute(run_id))["status"] == "waiting_for_answer"
         loop.answer(run_id, ["yes"])
     rep = asyncio.run(loop.execute(run_id))
     assert rep["engine"] == "coordinator"  # it finished: no third stop
