@@ -1284,3 +1284,12 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   or the provider's own account), not from a site that syncs or records it, such as bookkeeping; a copy only when the
   primary can't be reached, said so. Principle 7, the coordinator and checker prompts, and pack v26's glossary
   ("utility bill"). Run `5a3095c90904`'s predecessor case read a Ferndale water bill's payment in Stessa.
+- Site maps by route (user, 2026-12-14: "Sites change constantly, how do we get the agent to be more resilient?";
+  "Keep your design. We'll have to update how site maps are organized all together"). DTE moved its sign-in; the
+  agent signed in and saw so, but code's check looked for a menu id on a page that no longer exists, and every DTE run
+  stopped on "unknown security challenge". Doc 04 SP-2.1 to SP-2.8, proposed: people set what a site may be used
+  for, runs learn how to get around it; routes kept by kind of goal, filed by code after a run from its outcome,
+  marked stale where they broke; a failed route is a hint, not a stop; sign-in is a route whose outcome code checks
+  in general terms (sign-out control, no password field, allowed domain); safety from structure, not button text.
+  Takes CO-2.10's place. Eval paths stay concrete routes (user: "We still need to know that the agent followed
+  certain routes").
