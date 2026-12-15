@@ -1293,3 +1293,13 @@ the platform; `~/Development/browser-task-agent` is no longer kept in step); pro
   in general terms (sign-out control, no password field, allowed domain); safety from structure, not button text.
   Takes CO-2.10's place. Eval paths stay concrete routes (user: "We still need to know that the agent followed
   certain routes").
+- Texts through Messages on the owner's Mac (user, 2026-12-15: "I want to be able to say 'Categorize December
+  transactions' from my iMessage or send that same command from another phone"; Twilio and toll-free numbers both
+  wanted carrier registration forms). A texts backend that reads Messages' own database read-only, only the rows from
+  confirmed numbers, and sends through the Messages app (`bta/accounts/imessage.py`); the conversation by text
+  (`bta/accounts/texting.py`) starts coordinator runs, texts back their questions and answers, confirms a number by
+  a code, and handles STOP and HELP. The user chose their own number (not a spare iPhone's Apple ID): their texts to
+  themselves count, and the agent's replies start with its name so they're never read back. Simplest reading: one
+  text in flight per listener (a run blocks the next text), and a texted task runs under the coordinator like
+  `bta co run`. Narrow: it works only on a Mac signed in to Messages, not on the hosted install (OQ-8 still open);
+  site codes by text (SM-1.2) aren't read yet.

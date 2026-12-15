@@ -437,19 +437,41 @@ def cmd_review(args) -> None:
 
 
 def cmd_conversation(args) -> None:
-    """CV-1: register a member's email (CV-1.1), or read the agent's mailbox and answer the team (CV-1.2 to CV-1.9)."""
+    """CV-1: register a member's email or number (CV-1.1), connect the agent's number (SM-1.1), or read the agent's
+    mailbox or texts and answer the team (CV-1.2 to CV-1.9)."""
     import time
     from bta import db
-    from bta.accounts import conversation
+    from bta.accounts import conversation, imessage, texting
     db.init()
+    if args.action == "texts":
+        if not args.number:
+            sys.exit("Usage: bta conversation texts --number <the number signed in to Messages on this Mac>")
+        try:
+            print(f"Connected {texting.connect(args.number)} as the agent's number. Next: "
+                  "bta conversation member <user> --phone <their number>")
+        except (texting.TextingError, imessage.MessagesError) as e:
+            sys.exit(str(e))
+        return
     if args.action == "member":
+        if args.user and args.phone:
+            try:
+                texting.ask_to_confirm(args.user, args.phone)
+            except (texting.TextingError, imessage.MessagesError) as e:
+                sys.exit(str(e))
+            print(f"Texted a code to {args.phone}. It's {args.user}'s number once they text the code back within 15 "
+                  "minutes, while `bta conversation listen --texts` runs.")
+            return
         if not (args.user and args.email):
-            sys.exit("Usage: bta conversation member <user> <email>")
+            sys.exit("Usage: bta conversation member <user> <email>, or bta conversation member <user> --phone <number>")
         conversation.set_member_email(args.user, args.email)
         print(f"{args.user} gets the agent's questions and reports by email, and can email it tasks.")
         return
     while True:
-        for run_id in conversation.poll():
+        try:
+            touched = texting.poll() if args.texts else conversation.poll()
+        except (texting.TextingError, imessage.MessagesError) as e:
+            sys.exit(str(e))
+        for run_id in touched:
             print(f"Handled a message for run {run_id}")
         if args.once:
             return
@@ -743,10 +765,13 @@ def main() -> None:
     s.add_argument("--user", default="mgr")
     s.set_defaults(fn=cmd_review)
 
-    s = sub.add_parser("conversation", help="the team's conversation with the agent by email (doc 09 CV-1)")
-    s.add_argument("action", choices=["member", "listen"])
+    s = sub.add_parser("conversation", help="the team's conversation with the agent by email or text (doc 09 CV-1)")
+    s.add_argument("action", choices=["member", "listen", "texts"])
     s.add_argument("user", nargs="?", help="member: the user id")
     s.add_argument("email", nargs="?", help="member: their email address (the preferred channel)")
+    s.add_argument("--phone", help="member: their mobile number; a code is texted to it to confirm (CV-1.1)")
+    s.add_argument("--number", help="texts: the number signed in to Messages on this Mac, the agent's number")
+    s.add_argument("--texts", action="store_true", help="listen: texts through Messages on this Mac, not email")
     s.add_argument("--once", action="store_true", help="listen: one pass, then stop")
     s.add_argument("--interval", type=int, default=20, help="listen: seconds between passes")
     s.set_defaults(fn=cmd_conversation)
