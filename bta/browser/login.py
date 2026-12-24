@@ -23,6 +23,8 @@ from bta.accounts import verification
 from bta.config import SiteProfile, settings
 from bta.engine.run_context import RunContext, StopRun
 from bta import prompts
+from bta.browser import routes
+from bta.safety.guardrails import domain_allowed
 
 # LG-1.6: anything that looks like one of these stops the run. The agent never tries to get past them.
 BLOCKER_TEXT = [
@@ -94,7 +96,7 @@ async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds
         if "challenge" in want and await verification.present(ctx, site):  # VF-1.1
             return "challenge"
         try:  # signed in wins: some sites load an invisible reCAPTCHA on every page, signed in or not
-            if "ok" in want and await ctx.runtime.exists(lc.logged_in_selector):
+            if "ok" in want and (await ctx.runtime.exists(lc.logged_in_selector) or await _looks_signed_in(ctx, site)):
                 return "ok"
         except Exception:
             continue  # page is mid-navigation
@@ -110,6 +112,26 @@ async def _wait_for(ctx: RunContext, site: SiteProfile, want: list[str], seconds
         except Exception:
             continue  # page is mid-navigation
     return "unknown"
+
+
+# SP-2.6: what a sign-in that code couldn't confirm ran into, from the page or the sign-in agent's report.
+SEEN_TEXT = [
+    ("site_down_for_maintenance", r"maintenance|temporarily unavailable|be back (online|shortly|soon)"),
+    ("sign_in_page_not_found", r"page (was )?not found|\b404\b|page (you requested )?(doesn'?t|does not) exist"),
+    ("site_error", r"an error (has )?occurred|something went wrong|service unavailable|\b50[023]\b"),
+]
+
+
+async def _what_was_seen(ctx: RunContext) -> str:
+    try:
+        text = (await ctx.runtime.page_text())["text"]
+    except Exception:
+        text = ""
+    for source in (text, ctx.flags.get("sign_in_report", "")):
+        for kind, pattern in SEEN_TEXT:
+            if re.search(pattern, source or "", re.I):
+                return kind
+    return "sign_in_not_confirmed"
 
 
 def _fail(ctx: RunContext, site: SiteProfile, kind: str, reason: str, account: str | None = None) -> StopRun:
@@ -168,7 +190,8 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
     with credentials.fetch(ctx.agent.id, credentials.key(site.id, account), ctx.run_id) as creds:  # CR-2.4
         values = {"site_username": creds.username, "site_password": creds.password}
     model = llm.chat("executor", ctx.meter)
-    agent = Agent(task=prompts.load("agent_login", name=site.name, login_url=lc.login_url), llm=model,
+    agent = Agent(task=prompts.load("agent_login", name=site.name, login_url=lc.login_url, base_url=site.base_url),
+                  llm=model,
                   page_extraction_llm=model, browser_session=ctx.runtime.session,
                   sensitive_data={_domain_pattern(d): values for d in site.allowed_domains},
                   # LG-1.1a: needed to see an embedded form load. Password fields render masked; the username can
@@ -181,6 +204,7 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
         history = await asyncio.wait_for(agent.run(max_steps=AGENT_LOGIN_MAX_STEPS), timeout=AGENT_LOGIN_SECONDS)
         report = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<email>", history.final_result() or "no report")
         ctx.emit(None, "login", f"Browser Use sign-in report: {report[:300]}")  # UO-1.2; scrubbed by emit too
+        ctx.flags["sign_in_report"] = report
     except asyncio.TimeoutError:
         ctx.emit(None, "error_trace", "agent sign-in: timed out")
     finally:
@@ -204,21 +228,74 @@ async def _agent_attempt(ctx: RunContext, site: SiteProfile, account: str | None
 
 async def _session_holds(ctx: RunContext, site: SiteProfile) -> bool:
     """LG-1.6a: whether the site counts this browser as signed in: its signed-in marker here, or on its check page."""
-    lc = site.login_config
     try:
-        if await _signed_in(ctx, lc.logged_in_selector, seconds=3):
+        if await _signed_in(ctx, site, seconds=3):
             return True
-        await ctx.runtime.goto(lc.check_url)
-        return await _signed_in(ctx, lc.logged_in_selector)
+        return await _signed_in_at_known_pages(ctx, site)
     except Exception:
         return False
 
 
-async def _signed_in(ctx: RunContext, selector: str, seconds: float = SESSION_CHECK_SECONDS) -> bool:
-    """LG-1.2: pages built by JavaScript show the signed-in marker a moment after loading, so wait for it."""
+SIGNED_IN_PAGE = routes.SIGNED_IN_PAGE
+
+
+def _known_pages(ctx: RunContext, site: SiteProfile) -> list[str]:
+    """Where to check a session, in order: the page this run confirmed it on, the one a past run did (the site
+    map's route), the profile's session check page, and the site's main address. A site may move any of them."""
+    pages = [(getattr(ctx, "flags", None) or {}).get("signed_in_pages", {}).get(site.id)]
+    try:
+        kept = routes.current(ctx.agent.customer_id, site.id, SIGNED_IN_PAGE)
+        pages.append(kept["steps"].removeprefix("open ") if kept else None)
+    except Exception:
+        pass
+    pages += [site.login_config.check_url, site.base_url]
+    return list(dict.fromkeys(p for p in pages if p))
+
+
+async def _signed_in_here(ctx: RunContext, site: SiteProfile) -> bool:
+    """A browser already on the site (a held session, where the last subagent left it) is checked where it is first:
+    opening a page again can land elsewhere on a site that sends old addresses to an error page."""
+    try:
+        return domain_allowed(await ctx.runtime.url(), site.allowed_domains) and await _signed_in(ctx, site, seconds=3)
+    except Exception:
+        return False
+
+
+async def _signed_in_at_known_pages(ctx: RunContext, site: SiteProfile) -> bool:
+    for i, page in enumerate(_known_pages(ctx, site)):
+        await ctx.runtime.goto(page)
+        if await _signed_in(ctx, site) if i == 0 else await _signed_in(ctx, site, seconds=5):
+            return True
+    return False
+
+
+def _remember_page(ctx: RunContext, site: SiteProfile, url: str) -> None:
+    """The page a session was confirmed on, for the next check in this run, and filed in the site map after it."""
+    flags = getattr(ctx, "flags", None)
+    if isinstance(flags, dict) and url and domain_allowed(url, site.allowed_domains):
+        flags.setdefault("signed_in_pages", {})[site.id] = url.split("#")[0]
+
+
+async def _looks_signed_in(ctx: RunContext, site: SiteProfile) -> bool:
+    """SP-2.6: signed in in general terms, on any site: on one of its allowed domains, a sign-out control in some
+    frame, and no password field showing. Pages and their ids change; these signs don't."""
+    try:
+        if not domain_allowed(await ctx.runtime.url(), site.allowed_domains):
+            return False
+        state = await ctx.runtime.sign_in_state()
+    except Exception:
+        return False
+    return state["signout"] and not state["password"]
+
+
+async def _signed_in(ctx: RunContext, site: SiteProfile, seconds: float = SESSION_CHECK_SECONDS) -> bool:
+    """LG-1.2: pages built by JavaScript show the signed-in marker a moment after loading, so wait for it. The
+    profile's marker is a quick check; the general signs (SP-2.6) count too."""
+    selector = site.login_config.logged_in_selector
     for _ in range(int(seconds / 0.5)):
         try:
-            if await ctx.runtime.frames_exists(selector):  # also inside frames and shadow DOM
+            if (selector and await ctx.runtime.frames_exists(selector)) or await _looks_signed_in(ctx, site):
+                _remember_page(ctx, site, await ctx.runtime.url())
                 return True
         except Exception:
             pass  # mid-navigation
@@ -234,8 +311,7 @@ async def ensure_session(ctx: RunContext, site: SiteProfile, account: str | None
         ctx.emit(None, "session", f"{site.name} is public; no sign-in needed")
         return
     who = f" as {account}" if account else ""
-    await ctx.runtime.goto(lc.check_url)
-    if await _signed_in(ctx, lc.logged_in_selector):
+    if await _signed_in_here(ctx, site) or await _signed_in_at_known_pages(ctx, site):
         # A site with one login: whatever session the profile holds is that login, so there's nothing to switch.
         if not account or ctx.signed_in.get(site.id) == account \
                 or credentials.accounts(ctx.agent.id, site.id) == [account]:
@@ -258,7 +334,7 @@ async def ensure_session(ctx: RunContext, site: SiteProfile, account: str | None
             ctx.emit(None, "login", f"Signed in to {site.name}{who}")
             return
         if outcome == "unknown":
-            raise _fail(ctx, site, "unknown_security_challenge", "login_blocked", account)
+            raise _fail(ctx, site, await _what_was_seen(ctx), "login_blocked", account)
         if outcome != "invalid":
             raise _fail(ctx, site, outcome, "login_blocked", account)
     raise _fail(ctx, site, "invalid_credentials", "login_failed", account)
@@ -273,5 +349,5 @@ async def _sign_out(ctx: RunContext, site: SiteProfile) -> None:
     ctx.signed_in.pop(site.id, None)
     ctx.emit(None, "session", f"Signed out of {site.name} to switch logins")
     await ctx.runtime.goto(lc.check_url)
-    if await _signed_in(ctx, lc.logged_in_selector):
+    if await _signed_in(ctx, site):
         raise _fail(ctx, site, "sign_out_failed", "login_blocked")

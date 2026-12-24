@@ -185,6 +185,16 @@ FRAME_EXISTS_JS = """(s) => {""" + DEEP_JS + """
   return deep(s).some(visible);
 }"""
 
+# SP-2.6: the general signs of a signed-in page, on any site: a sign-out control (shown, or kept in a menu) and no
+# password field showing. Read in every frame, so a sign-in form in an embedded frame counts.
+SIGN_IN_STATE_JS = """() => {""" + DEEP_JS + """
+  const out = /^(sign|log)[\\s-]*(out|off)$/i;
+  const signout = deep('a, button, [role=button], [role=menuitem], [role=link]').some(e =>
+    out.test((e.innerText || e.textContent || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()));
+  const password = deep('input[type=password]').some(visible);
+  return {signout, password};
+}"""
+
 HAS_PASSWORD_FIELD_JS = "() => !!document.querySelector('input[type=password]:not([data-bta-redacted])')"
 
 
@@ -357,6 +367,11 @@ class Runtime:
 
     async def frames_exists(self, selector: str) -> bool:
         return any(r is True for r in await self.frames_eval(FRAME_EXISTS_JS, selector))
+
+    async def sign_in_state(self) -> dict:
+        """SP-2.6: whether any frame shows a sign-out control, and whether any shows a password field."""
+        states = [r for r in await self.frames_eval(SIGN_IN_STATE_JS) if isinstance(r, dict)]
+        return {"signout": any(r.get("signout") for r in states), "password": any(r.get("password") for r in states)}
 
     async def frames_click(self, selector: str = "", text: str = "") -> bool:
         """Click the first visible element matching `selector`, or whose first line of text is `text`."""

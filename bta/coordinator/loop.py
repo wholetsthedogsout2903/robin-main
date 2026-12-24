@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from bta import db, prompts
 from bta.accounts import credentials
-from bta.browser import login, site_map
+from bta.browser import login, routes, site_map
 from bta.browser.runtime import Runtime
 from bta.config import agent_and_role, industry_pack, service_profiles, site_profiles
 from bta.coordinator import catalog, checker, coder, store, workers
@@ -231,10 +231,12 @@ class Coordinator:
             if p is None:
                 continue
             m = site_map.summary(self.ctx.agent.customer_id, sid)
+            kept = routes.listing(self.ctx.agent.customer_id, sid)
             out.append(f"- {sid}: {p.name}, {p.base_url}; sign-in: "
                        f"{'yes' if p.login_config else 'no, public'}; logins: {', '.join(logins.get(sid, [])) or '-'}"
                        f"\n  notes: {(p.notes or 'none')[:1200]}"
-                       f"\n  site map: {json.dumps(m, ensure_ascii=False)[:1500] if m else 'none yet'}")
+                       f"\n  site map: {json.dumps(m, ensure_ascii=False)[:1500] if m else 'none yet'}"
+                       f"\n  routes by kind of goal: {json.dumps(kept, ensure_ascii=False)[:2500] if kept else 'none yet'}")
         return "\n".join(out) or "none"
 
     def _services_text(self) -> str:
@@ -618,6 +620,16 @@ class Coordinator:
     def _finish(self, d: Decision | None, stop: StopRun | None) -> dict:
         for h in store.open_sessions(self.run_id):
             store.close_session(h["id"], "the run ended")
+        # SP-2.3: the site map changes only now, after the run: each browser subagent's route, filed by how it ended
+        filed = routes.file_run(self.ctx.agent.customer_id, self.run_id, store.subagents(self.run_id))
+        for sid, page in (self.ctx.flags.get("signed_in_pages") or {}).items():  # SP-2.6: where sign-in was confirmed
+            if re.search(r"\d{5,}", page):  # an address holding an account or record number isn't kept
+                continue
+            page = page.split("?")[0] if re.search(r"\?.*\d", page) else page
+            routes.file(self.ctx.agent.customer_id, sid, login.SIGNED_IN_PAGE, self.run_id, f"open {page}", True)
+            filed += 1
+        if filed:
+            self.ctx.emit(None, "site_map", f"Filed {filed} route(s) in the site map")
         kept = self._keep_lessons()
         if d is not None:
             for fact in d.keep:

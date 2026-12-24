@@ -42,6 +42,10 @@ class Brief(BaseModel):
                                                  "Leave empty for every other type")
     login: str = Field(default="", description="The login label to use on the site, when it has several")
     start_url: str = Field(default="", description="Optional: the page to start from")
+    goal_kind: str = Field(default="", description=(
+        "Site types: the kind of goal in a few words, naming the thing and how it's picked rather than the item "
+        "('a utility bill for an address', 'add a bill on a lease'). Use a kind from the site's routes when it's "
+        "the same kind of goal, so its route is handed on"))
     use_held_session: bool = Field(default=False, description="Work in the held session open for its site")
     service_id: str = Field(default="", description="Service types: the one service")
     files: list[str] = Field(default=[], description="A learner working on files only: the files it learns from, "

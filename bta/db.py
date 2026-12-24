@@ -104,6 +104,10 @@ CREATE TABLE IF NOT EXISTS site_map (
   customer_id TEXT, site_id TEXT, path TEXT, data TEXT, first_run TEXT, last_run TEXT, seen_at REAL,
   PRIMARY KEY (customer_id, site_id, path)
 );
+CREATE TABLE IF NOT EXISTS site_routes (
+  id TEXT PRIMARY KEY, customer_id TEXT, site_id TEXT, kind TEXT, steps TEXT, state TEXT, broke_at TEXT,
+  runs TEXT, replaced_by TEXT, created_at REAL, updated_at REAL
+);
 CREATE TABLE IF NOT EXISTS agent_steps (
   id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, subtask_index INTEGER, step INTEGER, ts REAL,
   url TEXT, title TEXT, seconds REAL, tokens INTEGER, screenshot_ref TEXT, data TEXT

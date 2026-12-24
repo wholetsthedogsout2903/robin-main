@@ -102,6 +102,10 @@ def login_form(site: str, error: str = "") -> HTMLResponse:
 
 
 def ledger_nav() -> str:
+    if STATE["scenario"].get("redesigned"):  # the site's new look: the profile's #user-menu is gone (SP-2.6)
+        return ('<header class="top-bar"><a href="/invoices">Invoices</a> · <a href="/statements">Statements</a> · '
+                '<details><summary>agent-1</summary><a href="/settings">Settings</a> <a href="/logout">Sign Out</a>'
+                '</details></header>')
     return ('<nav id="user-menu">Signed in as agent-1 · <a href="/invoices">Invoices</a> · '
             '<a href="/statements">Statements</a> · <a href="/settings">Settings</a></nav>')
 

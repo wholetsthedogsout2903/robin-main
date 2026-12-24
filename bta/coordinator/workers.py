@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import re
+import time
 import typing
 from decimal import Decimal, InvalidOperation
 
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from bta import config, db, prompts
 from bta.browser import executor as browser
-from bta.browser import login, site_map
+from bta.browser import login, routes, site_map
 from bta.browser.executor import Guard
 from bta.config import SiteProfile, service_profiles
 from bta.coordinator import store
@@ -62,6 +63,9 @@ class BrowserOutput(BaseModel):
     actions: list[Step] = Field(default=[], description=(
         "The steps to use for this goal next time, in order from the page you started on: only the ones that got "
         "you there, leaving out wrong turns, retries, scrolling and reading. Each one a step you took."))
+    route_broke: str = Field(default="", description=(
+        "Only when you were handed a route that worked before: the first step of it that no longer matched the site, "
+        "and what was there instead. Empty when it matched or none was handed"))
 
 
 class Change(BaseModel):
@@ -264,6 +268,29 @@ def _row_of(b: Brief, said: str, i: int, n: int) -> dict:
 
 # --- browser: one site, or the public web ---------------------------------------------------------------------
 
+GONE_TITLE = r"not found|\b404\b|\berror\b|maintenance|unavailable"
+
+
+async def _page_gone(ctx) -> bool:
+    """A page that isn't there any more: its title says not found, an error or maintenance."""
+    try:
+        title = str(await ctx.runtime.eval("() => document.title") or "")
+    except Exception:
+        return False
+    return bool(re.search(GONE_TITLE, title, re.I))
+
+
+def _route_text(route: dict | None, site) -> str:
+    """SP-2.5: the route that last worked for this kind of goal, as a hint."""
+    if not route:
+        return "none kept yet for this kind of goal: find your own way"
+    runs = json.loads(route["runs"] or "[]")
+    when = time.strftime("%Y-%m-%d", time.localtime(runs[-1]["at"])) if runs else "an earlier run"
+    return (f"{route['steps']}\n(worked last on {when}. Sites change: when a step doesn't match what you see, don't stop "
+            f"there; start again from {site.base_url} and look for the goal, and say under route_broke which step no "
+            f"longer matched and what was there)")
+
+
 async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     t = cat.types[b.type]
     ctx = co.ctx
@@ -291,6 +318,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     task = ""
     guard = None
     rt, seen, downloaded = None, set(), []
+    handed = None
     try:
         if not web:
             hs = store.held(ctx.run_id, site.id) if b.use_held_session else None
@@ -307,6 +335,11 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
         start = b.start_url if b.start_url and (web or browser.domain_allowed(b.start_url, site.allowed_domains)) \
             else site.base_url
         await ctx.runtime.goto(start)
+        if start != site.base_url and await _page_gone(ctx):  # SP-2.5: a start page that's gone is a hint that failed
+            ctx.emit(sub["seq"], "recovery", f"{start} is gone; starting from {site.base_url}")
+            await ctx.runtime.goto(site.base_url)
+        handed = None if web or routes.kind_of(b.goal_kind) == routes.SIGNED_IN_PAGE \
+            else routes.current(ctx.agent.customer_id, site.id, b.goal_kind)
         rt, seen = ctx.runtime, ctx.runtime.downloads()
         task = prompts.load(
             "subagent_browser",
@@ -315,7 +348,7 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
             given_facts=_given(b, cat), row=_row_text(b),
             write=_write_text(b, perm, hold) if perm
             else "You only read: nothing you do may confirm a payment, send, or save a change.",
-            site_notes=(site.notes or "none")[:3000],
+            site_notes=(site.notes or "none")[:3000], route=_route_text(handed, site),
             site_map=("none" if web else json.dumps(site_map.summary(ctx.agent.customer_id, site.id) or "none yet",
                                                     ensure_ascii=False)[:5000]),
             session_knowledge=store.facts_text(ctx.run_id, limit=5000))
@@ -423,6 +456,11 @@ async def browser_task(co, sub: dict, b: Brief, cat: Catalog) -> dict:
     already = [{k: scrub(str(c.get(k) or ""))[:300] for k in ("what", "evidence")}
                for c in ((guard.output or {}).get("already_done") or [] if guard and perm else [])
                if str(c.get("what") or "").strip()][:max(10, 2 * len(b.rows))]
+    if handed:
+        extra["route_handed"] = handed["id"]
+        broke = str((guard.output or {}).get("route_broke") or "").strip() if guard else ""
+        if broke:
+            extra["route_broke"] = scrub(broke)[:300]
     if already:  # found done before it touched them: nothing written, and nothing left to write for these
         extra["already_done"] = already
     unconfirmed = [w["description"] for w in clicks if perm and not w["verified"]]
